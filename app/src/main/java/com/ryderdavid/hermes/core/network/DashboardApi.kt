@@ -189,6 +189,41 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
         call("GET", "sessions", mapOf("archived" to "only", "order" to "recent", "limit" to 100, "offset" to offset))
             .listOrWrapped("sessions", "data").mapNotNull(Session::parse)
 
+    // Raw access for feature clients (files, Gemini routes): same auth, profile scoping and 401 retry.
+    suspend fun request(
+        method: String,
+        endpoint: String,
+        query: Map<String, Any?> = emptyMap(),
+        body: JsonElement? = null,
+        scoped: Boolean = true,
+    ): JsonElement = call(method, endpoint, query, body, scoped)
+
+    /** A binary GET (downloads): the body bytes and the response headers. */
+    suspend fun bytes(
+        endpoint: String,
+        query: Map<String, Any?> = emptyMap(),
+        scoped: Boolean = true,
+        retried: Boolean = false,
+    ): Pair<ByteArray, okhttp3.Headers> = withContext(Dispatchers.IO) {
+        val url = "$base/api/${endpoint.trimStart('/')}".toHttpUrl().newBuilder().apply {
+            query.forEach { (k, v) -> if (v != null) addQueryParameter(k, v.toString()) }
+            if (scoped) profile?.let { addQueryParameter("profile", it) }
+        }.build()
+        val builder = Request.Builder().url(url).get()
+        ensureAuth()?.let { (k, v) -> builder.header(k, v) }
+        val response = Http.client.newCall(builder.build()).await()
+        if (response.code == 401 && !retried) {
+            response.close()
+            authLock.withLock { authHeader = null }
+            return@withContext bytes(endpoint, query, scoped, retried = true)
+        }
+        if (!response.isSuccessful) {
+            response.jsonOrThrow()
+            throw HttpException(response.code, "HTTP ${response.code}")
+        }
+        response.use { it.body.bytes() to it.headers }
+    }
+
     companion object {
         private val COOKIE = Regex("""((?:__Host-|__Secure-)?)hermes_session_at=([^;]+)""")
         private val TOKEN = Regex("""window\.__HERMES_SESSION_TOKEN__\s*=\s*"([^"]+)"""")

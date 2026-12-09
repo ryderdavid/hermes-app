@@ -22,6 +22,7 @@ class AppContainer(val context: Context) {
     val preferences = AppPreferences(context)
     val connections = ConnectionRepository(context)
     val notifier = TurnNotifier(context, this)
+    init { com.ryderdavid.hermes.data.chat.TurnJournals.installed = com.ryderdavid.hermes.data.chat.DataStoreTurnJournal(context) }
 
     private val _workspace = MutableStateFlow<Workspace?>(null)
     /** The server the app is bound to, or null before one is chosen. */

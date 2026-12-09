@@ -28,3 +28,7 @@ sealed interface TopLevel : NavKey
 @Serializable data object ServersRoute : NavKey
 @Serializable data class ServerEditRoute(val id: String? = null) : NavKey
 @Serializable data object AboutRoute : NavKey
+@Serializable data class FilesRoute(val path: String? = null, val pickForChat: String? = null, val sessionId: String? = null) : NavKey
+@Serializable data object SpacesRoute : NavKey
+@Serializable data object GeminiRoute : NavKey
+@Serializable data object SessionSourcesRoute : NavKey

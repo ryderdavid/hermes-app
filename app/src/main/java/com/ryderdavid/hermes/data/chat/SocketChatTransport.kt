@@ -7,9 +7,11 @@ import com.ryderdavid.hermes.core.json.str
 import com.ryderdavid.hermes.core.model.PendingRequest
 import com.ryderdavid.hermes.core.network.GatewaySocket
 import com.ryderdavid.hermes.core.network.RpcException
+import com.ryderdavid.hermes.core.network.SocketState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -38,7 +40,20 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
                 runCatching { resume(stored) }
             }
         }
+        // Turn recovery: tell the chat when the socket under it drops.
+        scope.launch {
+            var wasReady = false
+            socket.state.collect { st ->
+                if (st == SocketState.Ready) wasReady = true
+                else if (wasReady) {
+                    wasReady = false
+                    sink?.invoke(ChatEvent.Detached)
+                }
+            }
+        }
     }
+
+    override val supportsRecovery: Boolean get() = true
 
     override fun events(): Flow<ChatEvent> = callbackFlow {
         sink = { trySend(it) }
@@ -103,6 +118,7 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
         } else if (inflight?.str("error") != null) {
             sink?.invoke(ChatEvent.TurnError(inflight.str("error")!!))
         }
+        sink?.invoke(ChatEvent.Reattached(running = r.bool("running") == true, error = inflight?.str("error")))
     }
 
     private suspend fun <T> withSession(block: suspend (String) -> T): T {
@@ -130,7 +146,14 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
                 ).obj?.str("ref_text")
             }
             val full = if (refs.isEmpty()) text else text + "\n\n" + refs.joinToString("\n")
-            socket.call("prompt.submit", buildJsonObject { put("session_id", sid); put("text", full) }, timeoutMs = 120_000)
+            try {
+                socket.call("prompt.submit", buildJsonObject { put("session_id", sid); put("text", full) }, timeoutMs = 120_000)
+            } catch (e: RpcException) {
+                // Written, then the socket closed before the answer: outcome unknown, never resend.
+                if (e.reason == "connection_closed") throw PromptOutcomeUnknown(e) else throw e
+            } catch (e: TimeoutCancellationException) {
+                throw PromptOutcomeUnknown(e)
+            }
         }
     }
 

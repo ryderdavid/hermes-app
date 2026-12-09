@@ -9,6 +9,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Workspaces
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Key
@@ -67,6 +69,8 @@ fun MoreScreen(onNavigate: (NavKey) -> Unit) {
                             onClick = { runCatching { uri.openUri(workspace.connection.dashboardBaseUrl) } },
                         )
                     }
+                    item { GroupRow("Files", supporting = "Browse files on the gateway's computer", icon = Icons.Rounded.Folder, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute()) }) }
+                    item { GroupRow("Spaces", supporting = "Group chats on this phone", icon = Icons.Rounded.Workspaces, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.SpacesRoute) }) }
                 }
             }
             item {

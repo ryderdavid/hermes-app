@@ -23,6 +23,9 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Workspaces
+import com.ryderdavid.hermes.data.spaces.withoutExcludedSources
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -138,6 +141,12 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
     val vm = viewModel(key = "chats-${workspace.connection.id}") { ChatsViewModel(workspace) }
     val state by vm.state.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf(ChatFilter.All) }
+    val spaceStore = com.ryderdavid.hermes.ui.spaces.rememberSpaceStore()
+    val spaces by spaceStore.state.collectAsStateWithLifecycle(com.ryderdavid.hermes.data.spaces.ChatSpaceState())
+    val spaceScope by spaceStore.scope.collectAsStateWithLifecycle()
+    val sourcesPref = com.ryderdavid.hermes.data.spaces.SessionSourcesPreference.get(androidx.compose.ui.platform.LocalContext.current)
+    val excludedSources by remember(workspace.connection.id) { sourcesPref.excluded(workspace.connection.id) }.collectAsStateWithLifecycle(emptySet())
+    var moving by remember { mutableStateOf<Session?>(null) }
 
     HermesScaffold(
         title = "Chats",
@@ -150,10 +159,11 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
         },
     ) { padding ->
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { sessions ->
+            val visible = spaces.sessionsFor(sessions.withoutExcludedSources(excludedSources), spaceScope)
             val filtered = when (filter) {
-                ChatFilter.All -> sessions
-                ChatFilter.Active -> sessions.filter { it.isActive() }
-                ChatFilter.Pinned -> sessions.filter { it.pinned }
+                ChatFilter.All -> visible
+                ChatFilter.Active -> visible.filter { it.isActive() }
+                ChatFilter.Pinned -> visible.filter { it.pinned }
             }
             val listState = rememberLazyListState()
             val nearEnd by remember { derivedStateOf { (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > listState.layoutInfo.totalItemsCount - 6 } }
@@ -168,6 +178,14 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
                         ChatFilter.entries.forEach { f ->
                             FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label) })
                         }
+                        if (spaces.spaces.isNotEmpty()) {
+                            FilterChip(
+                                selected = spaceScope != com.ryderdavid.hermes.data.spaces.ChatSpaceScope.All,
+                                onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.SpacesRoute) },
+                                label = { Text(if (spaceScope == com.ryderdavid.hermes.data.spaces.ChatSpaceScope.All) "Space" else spaces.label(spaceScope)) },
+                                trailingIcon = { Icon(Icons.Rounded.KeyboardArrowDown, null) },
+                            )
+                        }
                     }
                 }
                 if (filtered.isEmpty()) {
@@ -177,13 +195,14 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
                         }
                     }
                 }
-                sessionGroups(filtered, onOpen = { onNavigate(ChatRoute(sessionId = it.id)) }, onRename = vm::rename, onDelete = vm::delete)
+                sessionGroups(filtered, onOpen = { onNavigate(ChatRoute(sessionId = it.id)) }, onRename = vm::rename, onDelete = vm::delete, onMoveToSpace = { moving = it })
                 if (vm.canLoadMore && filter == ChatFilter.All && filtered.isNotEmpty()) {
                     item(key = "more") { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(36.dp)) } }
                 }
             }
         }
     }
+    moving?.let { s -> com.ryderdavid.hermes.ui.spaces.MoveToSpaceDialog(s.id, onDismiss = { moving = null }) }
 }
 
 /** Sessions grouped by day, each group a segmented M3E list. */
@@ -192,6 +211,7 @@ fun LazyListScope.sessionGroups(
     onOpen: (Session) -> Unit,
     onRename: ((Session, String) -> Unit)? = null,
     onDelete: ((Session) -> Unit)? = null,
+    onMoveToSpace: ((Session) -> Unit)? = null,
 ) {
     val groups = sessions.sortedWith(compareByDescending<Session> { it.pinned }.thenByDescending { it.sortTime })
         .groupBy { if (it.pinned) "Pinned" else dayBucket(it.sortTime) }
@@ -205,7 +225,7 @@ fun LazyListScope.sessionGroups(
             )
         }
         itemsIndexed(list, key = { _, s -> s.id }) { index, s ->
-            SessionRow(s, segmentShape(index, list.size), onOpen, onRename, onDelete, Modifier.padding(bottom = 2.dp).animateItem())
+            SessionRow(s, segmentShape(index, list.size), onOpen, onRename, onDelete, Modifier.padding(bottom = 2.dp).animateItem(), onMoveToSpace)
         }
     }
 }
@@ -218,6 +238,7 @@ fun SessionRow(
     onRename: ((Session, String) -> Unit)?,
     onDelete: ((Session) -> Unit)?,
     modifier: Modifier = Modifier,
+    onMoveToSpace: ((Session) -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -262,6 +283,10 @@ fun SessionRow(
                 if (onRename != null) DropdownMenuItem(
                     text = { Text("Rename") }, leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) },
                     onClick = { menu = false; renaming = true }, shape = MenuDefaults.leadingItemShape,
+                )
+                if (onMoveToSpace != null) DropdownMenuItem(
+                    text = { Text("Move to space") }, leadingIcon = { Icon(Icons.Rounded.Workspaces, null) },
+                    onClick = { menu = false; onMoveToSpace(s) }, shape = MenuDefaults.itemShape(1, 3).shape,
                 )
                 if (onDelete != null) DropdownMenuItem(
                     text = { Text("Delete") }, leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },

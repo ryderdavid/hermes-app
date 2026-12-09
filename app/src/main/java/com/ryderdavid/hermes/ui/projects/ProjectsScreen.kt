@@ -20,6 +20,10 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.FolderOff
+import androidx.compose.material.icons.rounded.Folder
+import com.ryderdavid.hermes.data.files.createProjectWithFolder
+import com.ryderdavid.hermes.data.files.projectFolder
+import kotlinx.coroutines.launch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -107,9 +111,9 @@ fun ProjectsScreen(onNavigate: (NavKey) -> Unit) {
         }
     }
     if (creating) {
-        NewProjectDialog(onDismiss = { creating = false }) { name, description ->
+        NewProjectDialog(onDismiss = { creating = false }) { name, description, folder ->
             creating = false
-            vm.mutate { workspace.createProject(name, description) }
+            vm.mutate { workspace.createProjectWithFolder(name, description, folder) }
         }
     }
 }
@@ -143,9 +147,12 @@ private fun ProjectCard(project: Project, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, String?) -> Unit) {
+private fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, String?, String?) -> Unit) {
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
+    var folder by remember { mutableStateOf<String?>(null) }
+    var picking by remember { mutableStateOf(false) }
+    val workspace = LocalWorkspace.current
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.CreateNewFolder, null) },
@@ -154,12 +161,21 @@ private fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, String?) 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, shape = MaterialTheme.shapes.large)
                 OutlinedTextField(description, { description = it }, label = { Text("Description (optional)") }, shape = MaterialTheme.shapes.large)
-                Text("The gateway creates a folder for it.", style = MaterialTheme.typography.bodySmall)
+                Text(folder ?: "The gateway creates a folder for it.", style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                TextButton(onClick = { picking = true }) { Text(if (folder == null) "Use a folder on the server" else "Choose another folder") }
             }
         },
-        confirmButton = { TextButton(onClick = { onCreate(name.trim(), description.trim().ifEmpty { null }) }, enabled = name.isNotBlank()) { Text("Create") } },
+        confirmButton = { TextButton(onClick = { onCreate(name.trim(), description.trim().ifEmpty { null }, folder) }, enabled = name.isNotBlank()) { Text("Create") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+    if (picking) {
+        val source = remember { com.ryderdavid.hermes.data.files.DashboardFolderSource(workspace.dashboard) }
+        com.ryderdavid.hermes.ui.files.ServerFolderPickerDialog(source, onDismiss = { picking = false }) { path ->
+            folder = path
+            if (name.isBlank()) name = com.ryderdavid.hermes.data.files.serverFolderName(path)
+            picking = false
+        }
+    }
 }
 
 class ProjectViewModel(workspace: Workspace, id: String) : LoadViewModel<List<Session>>({
@@ -172,10 +188,19 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     val workspace = LocalWorkspace.current
     val vm = viewModel(key = "project-$id") { ProjectViewModel(workspace, id) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val coroutines = androidx.compose.runtime.rememberCoroutineScope()
     HermesScaffold(
         title = name,
         subtitle = "Project",
         onBack = onBack,
+        actions = {
+            com.ryderdavid.hermes.ui.components.TooltipIconButton(Icons.Rounded.Folder, "Project files", {
+                coroutines.launch {
+                    val folder = runCatching { workspace.projectFolder(id) }.getOrNull()
+                    onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute(path = folder))
+                }
+            })
+        },
         floatingActionButton = {
             HermesExtendedFab("New chat", Icons.Rounded.Add, { onNavigate(ChatRoute()) })
         },
