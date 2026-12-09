@@ -122,6 +122,7 @@ fun ThreadScreen(route: ThreadRoute, onBack: () -> Unit) {
                                 ThreadCardActions(
                                     controller = controller,
                                     openThread = {},
+                                    canOpenThread = false,
                                     sendPrompt = { prompt -> workspace.chatByKey(route.chatKey)?.send(prompt) },
                                     notify = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
                                 ),

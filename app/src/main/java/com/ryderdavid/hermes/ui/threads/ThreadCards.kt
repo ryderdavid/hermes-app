@@ -68,6 +68,8 @@ class ThreadCardActions(
     val sendPrompt: (String) -> Unit,
     /** Shows a short message (snackbar). */
     val notify: (String) -> Unit,
+    /** False on a thread's own page, where "Open thread" would lead nowhere. */
+    val canOpenThread: Boolean = true,
 )
 
 /** One thread decoration row of the chat transcript. */
@@ -218,16 +220,16 @@ fun ThreadMessageCard(message: ThreadMessageAnnotation, state: ThreadsState, act
                                     enabled = !sending,
                                 ) { Text("Let coordinator decide") }
                                 Spacer(Modifier.weight(1f))
-                                TextButton(onClick = { actions.openThread(message.subagentId) }) { Text("Open thread") }
+                                if (actions.canOpenThread) TextButton(onClick = { actions.openThread(message.subagentId) }) { Text("Open thread") }
                             }
                         }
                         else -> {
                             Text(questionOutcome(record.state, record.answer, record.answeredBy), style = MaterialTheme.typography.labelLarge)
-                            TextButton(onClick = { actions.openThread(message.subagentId) }) { Text("Open thread") }
+                            if (actions.canOpenThread) TextButton(onClick = { actions.openThread(message.subagentId) }) { Text("Open thread") }
                         }
                     }
                 } else {
-                    TextButton(onClick = { actions.openThread(message.subagentId) }, modifier = Modifier.align(Alignment.End)) { Text("Open thread") }
+                    if (actions.canOpenThread) TextButton(onClick = { actions.openThread(message.subagentId) }, modifier = Modifier.align(Alignment.End)) { Text("Open thread") }
                 }
             }
         }
@@ -296,7 +298,7 @@ private fun ReportEntry(entry: ThreadReportEntry, state: ThreadsState, actions: 
                     TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Show less" else "Show more") }
                 }
                 val id = entry.subagentId
-                if (id != null) {
+                if (id != null && actions.canOpenThread) {
                     TextButton(onClick = {
                         actions.controller.rememberFinished(id, entry.goal, entry.status, entry.toolCount, entry.durationSeconds, entry.summary, entry.childSessionId)
                         actions.openThread(id)
