@@ -60,18 +60,57 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Build & Test
 
-_Add your build and test commands here_
+The native Jetpack Compose client for a Hermes Agent gateway. It started as
+`compose/` in `ryderdavid/hermes-android` (the Flutter app, `~/Code/hermes-material`)
+and moved here with its history on 2026-12-09.
 
 ```bash
-# Example:
-# npm install
-# npm test
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug   # the checks
+./gradlew :app:assembleRelease                                       # signed release APK
 ```
+
+- `local.properties` (gitignored) holds `sdk.dir`.
+- Release signing reads `key.properties` at the repository root (gitignored; on
+  Ryder's Mac a link to `~/Code/hermes-material/key.properties`) or the file
+  `HERMES_KEY_PROPERTIES` names. It is the same key as the Flutter app. Without it
+  the release APK is unsigned; it never falls back to the debug key.
+- Debug installs as `com.ryderdavid.hermes_you.compose.dev`, release as
+  `com.ryderdavid.hermes_you.compose`, beside the Flutter app.
+
+## Releases
+
+- Version: `versionName = "3.0.0-compose.N"`, `versionCode = N` in
+  `app/build.gradle.kts`, bumped in a `chore(compose): version ...` commit.
+- Tag `v3.0.0-compose.N` here, on the commit the APK was built from.
+- The in-app update check reads GitHub's public API without signing in, so it
+  cannot see this private repository. The APK is published as a pre-release on
+  `ryderdavid/hermes-android` (the public fork; the app keeps only `-compose.`
+  tags from that list) and archived in a release here.
+- The APK is also copied to `~/Code/hermes-material-releases/hermes-compose-<version>.apk`.
+- Release notes: changes since the last build, source commit, APK SHA-256 and
+  signer SHA-256.
 
 ## Architecture Overview
 
-_Add a brief overview of your project architecture_
+- `app/src/main/java/com/ryderdavid/hermes/` (package `com.ryderdavid.hermes`):
+  - `core/`: models (transcript, requests) shared by data and UI.
+  - `data/`: connections, REST clients, chat transports (gateway WebSocket
+    JSON-RPC and OpenAI-compatible SSE), workspace, updates, voice.
+  - `service/`: notifications, keep-alive foreground service, turn notifier.
+  - `ui/`: screens by feature; `ui/theme` is the only place colours, type,
+    shapes and motion are decided; `ui/components` holds shared widgets.
+- `docs/gateway-protocol.md`: the gateway protocol this client speaks.
+- `tools/mock`: HTML mocks.
 
 ## Conventions & Patterns
 
-_Add your project-specific conventions here_
+- New UI defaults to Material 3 Expressive (`openspec/specs/material-expressive-design`):
+  Compose Material 3 Expressive components, theme tokens, `MotionScheme.expressive()`;
+  record any deviation and its reason.
+- Colours come from `MaterialTheme.colorScheme`; never hardcode colours outside `ui/theme`.
+- OpenSpec owns requirements; Beads owns coordination. Any change to what a
+  person sees or does goes through an OpenSpec change. Close a bead with
+  `--reason "... spec: <change or requirement>"`, or `spec: none - <why>`.
+  Label checks that need a phone `needs-device-check`.
+- The Fold8 is the test device (adb over Tailscale).

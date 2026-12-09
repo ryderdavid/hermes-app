@@ -1,0 +1,22 @@
+schema: spec-driven
+
+context: |
+  UI work in this app defaults to the Material 3 Expressive spec (m3.material.io). Before
+  proposing or designing any UI, read openspec/specs/material-expressive-design: build from the
+  Compose Material 3 Expressive components and the app's theme (app/src/main/java/com/ryderdavid/
+  hermes/ui/theme), take values from the spec with the source cited, use MotionScheme.expressive()
+  for motion, meet the accessibility floors, and deviate only on purpose with the reason recorded.
+  Every change to what a person sees or does in the app is described in OpenSpec: OpenSpec owns
+  requirements, Beads owns coordination. A bead that changes behaviour links to its OpenSpec change
+  (or names the requirement it restores), and its close reason says "spec: <change or requirement>",
+  or "spec: none - <why>" for work with no behaviour change (builds, research, docs). Small changes
+  get small OpenSpec changes.
+
+rules:
+  proposal:
+    - A proposal that touches UI names the M3 Expressive components and tokens it uses (colour roles, type scale, shape scale, motion).
+  design:
+    - A design that touches UI has a "Material Expressive conformance" section listing the components and tokens used and every deviation from the spec, each with its reason.
+  tasks:
+    - 'Each task group that changes behaviour names its bead, and closing that bead cites this change ("spec: <change>").'
+    - Tasks for UI work include a Material Expressive conformance check (against openspec/specs/material-expressive-design) before any device build.

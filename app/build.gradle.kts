@@ -1,3 +1,4 @@
+import java.io.File
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -7,11 +8,13 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-// The release key is the fork's distribution key, read from the repository
-// root (the same key.properties the Flutter build uses). Without it the
-// release APK stays unsigned; it never falls back to the debug key.
+// The release key is the fork's distribution key (shared with the Flutter app),
+// read from key.properties at the repository root (gitignored; usually a link to
+// the Flutter checkout's copy) or from the file HERMES_KEY_PROPERTIES names.
+// Without it the release APK stays unsigned; it never falls back to the debug key.
 val keystoreProperties = Properties()
-val keystorePath = rootProject.projectDir.parentFile.resolve("key.properties")
+val keystorePath = System.getenv("HERMES_KEY_PROPERTIES")?.takeIf { it.isNotBlank() }?.let(::File)
+    ?: rootProject.file("key.properties")
 if (keystorePath.exists()) {
     keystoreProperties.load(FileInputStream(keystorePath))
 }
@@ -36,10 +39,8 @@ android {
     signingConfigs {
         create("release") {
             if (keystoreProperties.containsKey("storeFile")) {
-                storeFile = rootProject.projectDir.parentFile.resolve("android/app")
-                    .resolve(keystoreProperties["storeFile"] as String)
-                    .takeIf { it.exists() }
-                    ?: file(keystoreProperties["storeFile"] as String)
+                // An absolute path, or one relative to key.properties.
+                storeFile = keystorePath.canonicalFile.parentFile.resolve(keystoreProperties["storeFile"] as String)
                 storePassword = keystoreProperties["storePassword"] as String
                 keyAlias = keystoreProperties["keyAlias"] as String
                 keyPassword = keystoreProperties["keyPassword"] as String
