@@ -5,6 +5,8 @@ import com.ryderdavid.hermes.BuildConfig
 import com.ryderdavid.hermes.core.model.Connection
 import com.ryderdavid.hermes.core.model.ConnectionSecrets
 import com.ryderdavid.hermes.data.prefs.ClientPreferences
+import com.ryderdavid.hermes.data.spaces.ChatSpacesBackup
+import com.ryderdavid.hermes.data.spaces.SessionSourcesPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -53,7 +55,7 @@ class ConfigBackupService(private val container: AppContainer) {
                 dashboardUsername = c.dashboardUsername, dashboardPassword = s.dashboardPassword, gatewayProfile = c.gatewayProfile,
             )
         }
-        val prefs = BackupPreferences.export(container.preferences.settings.first(), client.current(), readPassthrough())
+        val prefs = BackupPreferences.export(container.preferences.settings.first(), client.current(), readPassthrough() + liveSharedPrefs())
         val backup = ConfigBackup(
             createdAt = Instant.now().truncatedTo(ChronoUnit.MILLIS).toString(),
             appVersion = BuildConfig.VERSION_NAME + "+" + BuildConfig.VERSION_CODE,
@@ -114,6 +116,27 @@ class ConfigBackupService(private val container: AppContainer) {
         plan.notifications?.let { client.setNotifications(it) }
         val merged = readPassthrough() + plan.passthrough
         client.setPassthrough(if (merged.isEmpty()) null else encodePrefs(merged))
+        applySharedPrefs(plan.passthrough)
+    }
+
+    /** Session-source filters and chat spaces, read live from their own stores (same keys as Flutter). */
+    private suspend fun liveSharedPrefs(): Map<String, BackupPref> = buildMap {
+        SessionSourcesPreference.get(container.context).all().forEach { (id, set) ->
+            put(SessionSourcesPreference.PREFIX + id, BackupPref.StringListPref(set.sorted()))
+        }
+        ChatSpacesBackup.all(container.context).forEach { (key, json) -> put(key, BackupPref.StringPref(json)) }
+    }
+
+    private suspend fun applySharedPrefs(prefs: Map<String, BackupPref>) {
+        val sources = SessionSourcesPreference.get(container.context)
+        prefs.forEach { (key, value) ->
+            when {
+                key.startsWith(SessionSourcesPreference.PREFIX) && value is BackupPref.StringListPref ->
+                    sources.replace(key.removePrefix(SessionSourcesPreference.PREFIX), value.value.toSet())
+                key.startsWith(ChatSpacesBackup.PREFIX) && value is BackupPref.StringPref ->
+                    ChatSpacesBackup.put(container.context, key, value.value)
+            }
+        }
     }
 
     private suspend fun readPassthrough(): Map<String, BackupPref> = client.passthrough()?.let { raw ->

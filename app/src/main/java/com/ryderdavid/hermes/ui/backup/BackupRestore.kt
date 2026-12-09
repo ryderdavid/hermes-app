@@ -101,8 +101,22 @@ class BackupViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun import(contents: String, passphrase: String, mode: ImportMode) = run {
-        service.importEncrypted(contents, passphrase, mode).summary
+    /** Restores [contents]; [onFinished] gets null on success or the error to show beside the passphrase. */
+    fun import(contents: String, passphrase: String, mode: ImportMode, onFinished: (String?) -> Unit) {
+        _state.value = BackupUiState(busy = true)
+        viewModelScope.launch {
+            val error = try {
+                _state.value = BackupUiState(status = service.importEncrypted(contents, passphrase, mode).summary)
+                null
+            } catch (e: ConfigBackupException) {
+                e.message ?: "The backup could not be restored."
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                "The backup could not be restored."
+            }
+            if (error != null) _state.value = BackupUiState()
+            onFinished(error)
+        }
     }
 
     fun read(context: Context, uri: Uri, onRead: (String) -> Unit) {
@@ -230,9 +244,8 @@ fun BackupRestoreGroup() {
     importContents?.let { contents ->
         ImportOptionsSheet(
             onDismiss = { importContents = null },
-            onConfirm = { passphrase, mode ->
-                importContents = null
-                vm.import(contents, passphrase, mode)
+            onConfirm = { passphrase, mode, report ->
+                vm.import(contents, passphrase, mode) { error -> if (error == null) importContents = null; report(error) }
             },
         )
     }
@@ -300,13 +313,18 @@ private fun ExportPassphraseSheet(onDismiss: () -> Unit, onConfirm: (String) -> 
 }
 
 @Composable
-private fun ImportOptionsSheet(onDismiss: () -> Unit, onConfirm: (String, ImportMode) -> Unit) {
+private fun ImportOptionsSheet(onDismiss: () -> Unit, onConfirm: (String, ImportMode, (String?) -> Unit) -> Unit) {
     var passphrase by remember { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf(ImportMode.Merge) }
     var error by remember { mutableStateOf<String?>(null) }
+    var working by remember { mutableStateOf(false) }
     fun submit() {
-        if (passphrase.isBlank()) error = "Enter the passphrase for this backup." else onConfirm(passphrase, mode)
+        if (working) return
+        if (passphrase.isBlank()) { error = "Enter the passphrase for this backup."; return }
+        working = true
+        // The sheet stays open on a wrong passphrase, so the file needn't be picked again.
+        onConfirm(passphrase, mode) { failure -> working = false; error = failure }
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -336,8 +354,8 @@ private fun ImportOptionsSheet(onDismiss: () -> Unit, onConfirm: (String, Import
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onDismiss) { Text("Cancel") }
                 Spacer(Modifier.weight(1f))
-                Button(onClick = ::submit) {
-                    Icon(Icons.Rounded.Restore, null, Modifier.size(18.dp))
+                Button(onClick = ::submit, enabled = !working) {
+                    if (working) LoadingIndicator(Modifier.size(18.dp)) else Icon(Icons.Rounded.Restore, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Restore")
                 }
@@ -381,7 +399,9 @@ fun RestoreFromBackupButton(modifier: Modifier = Modifier) {
     importContents?.let { contents ->
         ImportOptionsSheet(
             onDismiss = { importContents = null },
-            onConfirm = { passphrase, mode -> importContents = null; vm.import(contents, passphrase, mode) },
+            onConfirm = { passphrase, mode, report ->
+                vm.import(contents, passphrase, mode) { error -> if (error == null) importContents = null; report(error) }
+            },
         )
     }
 }

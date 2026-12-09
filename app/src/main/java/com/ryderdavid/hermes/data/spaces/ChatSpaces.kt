@@ -137,6 +137,20 @@ object ChatSpaceCodec {
 
 private val Context.spacesStore: DataStore<Preferences> by preferencesDataStore("chat_spaces")
 
+/** Raw access to every server's stored spaces JSON (Flutter key `chat_spaces_v1_<id>`), for backups. */
+object ChatSpacesBackup {
+    const val PREFIX = "chat_spaces_v1_"
+
+    suspend fun all(context: Context): Map<String, String> =
+        context.applicationContext.spacesStore.data.first().asMap()
+            .mapNotNull { (k, v) -> if (k.name.startsWith(PREFIX) && v is String) k.name to v else null }.toMap()
+
+    suspend fun put(context: Context, key: String, json: String) {
+        require(key.startsWith(PREFIX))
+        context.applicationContext.spacesStore.edit { it[stringPreferencesKey(key)] = json }
+    }
+}
+
 /** One server's spaces, persisted in DataStore; [scope] is the Chats screen's current filter (in memory). */
 class ChatSpaceStore(private val store: DataStore<Preferences>, val connectionId: String) {
     private val key = stringPreferencesKey("chat_spaces_v1_$connectionId")
@@ -215,7 +229,19 @@ class SessionSourcesPreference(private val store: DataStore<Preferences>) {
         }
     }
 
+    /** Every server's excluded set, keyed by connection id (for backups). */
+    suspend fun all(): Map<String, Set<String>> = store.data.first().asMap().mapNotNull { (k, v) ->
+        val id = k.name.removePrefix(PREFIX).takeIf { k.name.startsWith(PREFIX) } ?: return@mapNotNull null
+        @Suppress("UNCHECKED_CAST")
+        (v as? Set<String>)?.let { id to it }
+    }.toMap()
+
+    suspend fun replace(connectionId: String, excluded: Set<String>) {
+        store.edit { it[key(connectionId)] = excluded }
+    }
+
     companion object {
+        const val PREFIX = "excluded_session_sources_"
         fun get(context: Context) = SessionSourcesPreference(context.applicationContext.sourcesStore)
     }
 }
