@@ -11,7 +11,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
 
 /** Manual dependency container: one instance per process, owned by [HermesApplication]. */
@@ -31,9 +33,11 @@ class AppContainer(val context: Context) {
         val resolved = connections.resolve(connectionId) ?: return null
         _workspace.value?.close()
         val ws = Workspace(resolved)
-        _workspace.value = ws
-        connections.setLast(connectionId)
+        // Attach before publishing: publishing recomposes the UI, which can
+        // cancel the caller's coroutine before anything after it runs.
         notifier.attach(ws)
+        _workspace.value = ws
+        withContext(NonCancellable) { connections.setLast(connectionId) }
         ws
     }
 

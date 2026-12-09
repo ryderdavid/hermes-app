@@ -59,7 +59,7 @@ class TurnNotifier(private val context: Context, private val container: AppConta
                     val settings = container.preferences.settings.first()
                     if (!settings.notifyOnReply || !inBackground) return@collect
                     val title = outcome.title ?: "Hermes"
-                    val text = outcome.error ?: outcome.preview?.takeIf { it.isNotBlank() } ?: "Reply finished"
+                    val text = outcome.error ?: outcome.preview?.let(::plainText)?.takeIf { it.isNotBlank() } ?: "Reply finished"
                     post(outcome.chatKey.hashCode(), CHANNEL_REPLIES, title, text, outcome.chatKey, outcome.sessionId)
                 }
             },
@@ -150,6 +150,15 @@ class TurnNotifier(private val context: Context, private val container: AppConta
     }
 
     companion object {
+        /** Markdown reduced to plain text for a notification line. */
+        fun plainText(markdown: String): String = markdown
+            .replace(Regex("```[A-Za-z0-9]*"), "")
+            .replace(Regex("""\[([^\]]+)]\([^)]*\)"""), "$1")
+            .replace(Regex("""\*\*|__|`|~~"""), "")
+            .replace(Regex("""(?m)^\s{0,3}(#{1,6}|>|[-*+])\s+"""), "")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+
         const val CHANNEL_REPLIES = "hermes_replies"
         const val CHANNEL_ATTENTION = "hermes_attention"
         const val CHANNEL_KEEPALIVE = "hermes_keepalive"
