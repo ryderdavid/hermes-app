@@ -61,6 +61,7 @@ import com.ryderdavid.hermes.core.model.Session
 import com.ryderdavid.hermes.core.network.friendlyMessage
 import com.ryderdavid.hermes.data.workspace.Workspace
 import com.ryderdavid.hermes.ui.chat.RenameDialog
+import com.ryderdavid.hermes.ui.components.FluentIcons
 import com.ryderdavid.hermes.ui.components.HermesScaffold
 import com.ryderdavid.hermes.ui.components.Load
 import com.ryderdavid.hermes.ui.components.LoadContent
@@ -69,6 +70,7 @@ import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import com.ryderdavid.hermes.ui.components.segmentShape
 import com.ryderdavid.hermes.ui.navigation.ChatRoute
 import com.ryderdavid.hermes.ui.navigation.SearchRoute
+import com.ryderdavid.hermes.ui.shell.LocalCompactFloatingNav
 import com.ryderdavid.hermes.ui.shell.ServerMenuButton
 import com.ryderdavid.hermes.ui.util.LocalWorkspace
 import com.ryderdavid.hermes.ui.util.dayBucket
@@ -148,14 +150,20 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
     val excludedSources by remember(workspace.connection.id) { sourcesPref.excluded(workspace.connection.id) }.collectAsStateWithLifecycle(emptySet())
     var moving by remember { mutableStateOf<Session?>(null) }
 
+    val compactFloatingNav = LocalCompactFloatingNav.current
     HermesScaffold(
         title = "Chats",
+        enterAlways = true,
         actions = {
-            TooltipIconButton(Icons.Rounded.Search, "Search", { onNavigate(SearchRoute) })
+            if (!compactFloatingNav) {
+                TooltipIconButton(FluentIcons.Search, "Search", { onNavigate(SearchRoute) })
+            }
             ServerMenuButton(onNavigate)
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { onNavigate(ChatRoute()) }) { Icon(Icons.Rounded.Add, "New chat") }
+            if (!compactFloatingNav) {
+                FloatingActionButton(onClick = { onNavigate(ChatRoute()) }) { Icon(FluentIcons.ChatAddFilled, "New chat") }
+            }
         },
     ) { padding ->
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { sessions ->
@@ -191,7 +199,7 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
                 if (filtered.isEmpty()) {
                     item(key = "empty") {
                         Box(Modifier.fillMaxWidth().heightIn(min = 360.dp)) {
-                            MessageState(Icons.Rounded.ChatBubbleOutline, "No chats here", body = "Start one with the + button.")
+                            MessageState(FluentIcons.ChatRegular, "No chats here", body = "Start one with the + button.")
                         }
                     }
                 }

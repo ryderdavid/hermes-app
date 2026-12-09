@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
+import com.ryderdavid.hermes.ui.components.FluentIcons
 import com.ryderdavid.hermes.ui.components.GroupRow
 import com.ryderdavid.hermes.ui.components.HermesScaffold
 import com.ryderdavid.hermes.ui.components.ListGroup
@@ -43,16 +44,16 @@ import com.ryderdavid.hermes.ui.util.LocalWorkspace
 fun MoreScreen(onNavigate: (NavKey) -> Unit) {
     val workspace = LocalWorkspace.current
     val uri = LocalUriHandler.current
-    HermesScaffold(title = "More", actions = { ServerMenuButton(onNavigate) }) { padding ->
+    HermesScaffold(title = "More", enterAlways = true, actions = { ServerMenuButton(onNavigate) }) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             item {
                 ListGroup(title = "Automation") {
-                    item { GroupRow("Scheduled jobs", supporting = "Cron prompts that run on their own", icon = Icons.Rounded.Schedule, onClick = { onNavigate(CronRoute) }) }
-                    item { GroupRow("Skills", supporting = "What Hermes knows how to do", icon = Icons.Rounded.AutoStories, onClick = { onNavigate(SkillsRoute) }) }
+                    item { GroupRow("Scheduled jobs", supporting = "Cron prompts that run on their own", icon = FluentIcons.Clock, onClick = { onNavigate(CronRoute) }) }
+                    item { GroupRow("Skills", supporting = "What Hermes knows how to do", icon = FluentIcons.Sparkle, onClick = { onNavigate(SkillsRoute) }) }
                     item { GroupRow("Memory", supporting = "What Hermes remembers about you", icon = Icons.Rounded.Memory, onClick = { onNavigate(MemoryRoute) }) }
                 }
             }
@@ -69,13 +70,13 @@ fun MoreScreen(onNavigate: (NavKey) -> Unit) {
                             onClick = { runCatching { uri.openUri(workspace.connection.dashboardBaseUrl) } },
                         )
                     }
-                    item { GroupRow("Files", supporting = "Browse files on the gateway's computer", icon = Icons.Rounded.Folder, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute()) }) }
+                    item { GroupRow("Files", supporting = "Browse files on the gateway's computer", icon = FluentIcons.FolderRegular, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute()) }) }
                     item { GroupRow("Spaces", supporting = "Group chats on this phone", icon = Icons.Rounded.Workspaces, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.SpacesRoute) }) }
                 }
             }
             item {
                 ListGroup(title = "App") {
-                    item { GroupRow("Settings", icon = Icons.Rounded.Settings, onClick = { onNavigate(SettingsRoute) }) }
+                    item { GroupRow("Settings", icon = FluentIcons.Settings, onClick = { onNavigate(SettingsRoute) }) }
                     item { GroupRow("Appearance", icon = Icons.Rounded.Palette, onClick = { onNavigate(AppearanceRoute) }) }
                     item { GroupRow("Servers", icon = Icons.Rounded.Dns, onClick = { onNavigate(ServersRoute) }) }
                     item { GroupRow("About", icon = Icons.Rounded.Info, onClick = { onNavigate(AboutRoute) }) }

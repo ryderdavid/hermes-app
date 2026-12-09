@@ -44,6 +44,7 @@ import com.ryderdavid.hermes.core.model.PendingRequest
 import com.ryderdavid.hermes.core.model.Session
 import com.ryderdavid.hermes.core.network.SocketState
 import com.ryderdavid.hermes.data.workspace.Workspace
+import com.ryderdavid.hermes.ui.components.FluentIcons
 import com.ryderdavid.hermes.ui.components.GroupRow
 import com.ryderdavid.hermes.ui.components.HermesExtendedFab
 import com.ryderdavid.hermes.ui.components.HermesScaffold
@@ -53,6 +54,7 @@ import com.ryderdavid.hermes.ui.components.LoadViewModel
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import com.ryderdavid.hermes.ui.navigation.ChatRoute
 import com.ryderdavid.hermes.ui.navigation.SearchRoute
+import com.ryderdavid.hermes.ui.shell.LocalCompactFloatingNav
 import com.ryderdavid.hermes.ui.shell.ServerMenuButton
 import com.ryderdavid.hermes.ui.util.LocalWorkspace
 import com.ryderdavid.hermes.ui.util.relativeTime
@@ -78,15 +80,21 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
         hadRunning = running.isNotEmpty()
     }
 
+    val compactFloatingNav = LocalCompactFloatingNav.current
     HermesScaffold(
         title = greeting(),
         subtitle = workspace.connection.label,
+        enterAlways = true,
         actions = {
-            TooltipIconButton(Icons.Rounded.Search, "Search chats", { onNavigate(SearchRoute) })
+            if (!compactFloatingNav) {
+                TooltipIconButton(FluentIcons.Search, "Search chats", { onNavigate(SearchRoute) })
+            }
             ServerMenuButton(onNavigate)
         },
         floatingActionButton = {
-            HermesExtendedFab("New chat", Icons.Rounded.Add, { onNavigate(ChatRoute()) })
+            if (!compactFloatingNav) {
+                HermesExtendedFab("New chat", FluentIcons.ChatAddFilled, { onNavigate(ChatRoute()) })
+            }
         },
     ) { padding ->
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { sessions ->
@@ -104,7 +112,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                             attention.forEach { a ->
                                 item {
                                     val (icon, text) = when (val r = a.request) {
-                                        is PendingRequest.Approval -> Icons.Rounded.Shield to "Approve: ${r.command}"
+                                        is PendingRequest.Approval -> FluentIcons.Shield to "Approve: ${r.command}"
                                         is PendingRequest.Clarify -> Icons.Rounded.HelpOutline to (r.questions.firstOrNull()?.text ?: "A question")
                                         is PendingRequest.Secret -> Icons.Rounded.Key to r.prompt
                                         is PendingRequest.Scope -> Icons.Rounded.FolderOpen to r.summary
@@ -148,7 +156,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                                     GroupRow(
                                         headline = s.displayTitle,
                                         supporting = listOfNotNull(relativeTime(s.sortTime), s.model).joinToString(" · "),
-                                        icon = Icons.Rounded.ChatBubbleOutline,
+                                        icon = FluentIcons.ChatRegular,
                                         onClick = { onNavigate(ChatRoute(sessionId = s.id)) },
                                     )
                                 }

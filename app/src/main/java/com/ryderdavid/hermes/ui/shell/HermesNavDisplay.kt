@@ -69,7 +69,7 @@ fun HermesNavDisplay(backStack: NavBackStack<NavKey>) {
     val placeholder = ListDetailSceneStrategy.listPane(
         detailPlaceholder = {
             MessageState(
-                icon = Icons.Rounded.Forum,
+                icon = com.ryderdavid.hermes.ui.components.FluentIcons.ChatRegular,
                 title = "Pick a chat",
                 body = "Choose a chat from the list, or start a new one.",
             )

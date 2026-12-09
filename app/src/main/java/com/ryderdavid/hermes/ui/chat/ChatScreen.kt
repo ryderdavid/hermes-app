@@ -306,7 +306,7 @@ private fun EmptyChat(connecting: Boolean, failed: Boolean, onRetry: () -> Unit)
     when {
         failed -> MessageState(Icons.Rounded.CloudOff, "Can't reach the gateway", body = "Check that Hermes is running, then try again.", actionLabel = "Retry", onAction = onRetry, isError = true)
         else -> MessageState(
-            Icons.Rounded.ChatBubbleOutline,
+            com.ryderdavid.hermes.ui.components.FluentIcons.ChatRegular,
             if (connecting) "Connecting…" else "What can I do for you?",
             body = "Ask anything. Hermes can run tools on your computer and will ask before risky steps.",
         )
