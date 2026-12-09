@@ -24,6 +24,10 @@ sealed interface ChatEvent {
     data class Notice(val text: String, val isError: Boolean = false) : ChatEvent
     /** The gateway assigned or confirmed the durable session id. */
     data class Bound(val storedSessionId: String) : ChatEvent
+    /** The socket under this chat dropped; a running turn continues on the server. */
+    data object Detached : ChatEvent
+    /** The chat's session was resumed on a (new) socket: whether a turn still runs there, or how it failed. */
+    data class Reattached(val running: Boolean, val error: String?) : ChatEvent
 }
 
 /** What the person chose on a request card. */
@@ -46,4 +50,6 @@ interface ChatTransport {
     suspend fun setModel(provider: String?, model: String)
     fun events(): kotlinx.coroutines.flow.Flow<ChatEvent>
     fun close()
+    /** Whether a turn can outlive its connection and be resumed (the socket gateway); see TurnRecovery. */
+    val supportsRecovery: Boolean get() = false
 }

@@ -83,6 +83,8 @@ class Workspace(val resolved: ResolvedConnection) {
 
     init {
         socket?.start()
+        // Turn recovery: reopen chats whose turn was in flight when the app last died.
+        com.ryderdavid.hermes.data.chat.recoverJournaledTurns(this)
     }
 
     /** The live controller for [sessionId], or a new draft chat when null. */
@@ -100,6 +102,8 @@ class Workspace(val resolved: ResolvedConnection) {
             onTurnFinished = { _outcomes.tryEmit(it) },
             onRequest = { c, r -> _attentionEvents.tryEmit(AttentionItem(c.key, c.state.value.sessionId, c.state.value.title, r)) },
             supportsRequests = socket != null,
+            journal = com.ryderdavid.hermes.data.chat.TurnJournals.installed,
+            connectionId = connection.id,
         )
         chats[key] = controller
         _chatList.update { it + controller }

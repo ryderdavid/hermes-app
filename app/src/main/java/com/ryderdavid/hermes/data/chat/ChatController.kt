@@ -30,6 +30,8 @@ data class ChatState(
     val contextMax: Long? = null,
     val model: ModelOption? = null,
     val canAnswerRequests: Boolean = true,
+    /** A turn sent from here is being settled after a dropped socket, an unanswered send or a restart. */
+    val recovering: Boolean = false,
 ) {
     val pendingRequests: List<TranscriptItem.Request>
         get() = items.filterIsInstance<TranscriptItem.Request>().filter { it.answered == null }
@@ -51,6 +53,11 @@ class ChatController(
     private val onTurnFinished: (TurnOutcome) -> Unit,
     private val onRequest: (ChatController, PendingRequest) -> Unit,
     supportsRequests: Boolean,
+    // Turn recovery (TurnRecovery.kt); off when no journal or connection is given.
+    private val journal: TurnJournal? = null,
+    private val connectionId: String? = null,
+    private val historySource: ChatHistorySource = ApiHistorySource(api),
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val _state = MutableStateFlow(ChatState(sessionId = initialSessionId, canAnswerRequests = supportsRequests))
     val state: StateFlow<ChatState> = _state.asStateFlow()
@@ -60,6 +67,15 @@ class ChatController(
     private var started = false
     private var sendJob: Job? = null
 
+    // Turn recovery state. [activeTurn] is the journaled turn sent from here;
+    // [pending] is set while it is being settled from stored history.
+    private val recoveryEnabled get() = journal != null && connectionId != null && transport.supportsRecovery
+    private var lastRows: List<kotlinx.serialization.json.JsonObject> = emptyList()
+    private var activeTurn: JournaledTurn? = null
+    private var pending: JournaledTurn? = null
+    private var connected = true
+    private var resyncJob: Job? = null
+
     fun start() {
         if (started) return
         started = true
@@ -67,6 +83,7 @@ class ChatController(
         scope.launch {
             val sid = _state.value.sessionId
             if (sid != null) loadHistory(sid)
+            if (sid != null) restoreJournaledTurn(sid)
             connect()
         }
     }
@@ -88,13 +105,14 @@ class ChatController(
     private suspend fun loadHistory(sessionId: String) {
         _state.update { it.copy(loadingHistory = true) }
         try {
-            val rows = api.messages(sessionId, limit = 200)
+            val rows = historySource.rows(sessionId)
+            lastRows = rows
             val items = HistoryMapper.map(rows)
-            val session = runCatching { api.session(sessionId) }.getOrNull()
+            val title = runCatching { historySource.title(sessionId) }.getOrNull()
             _state.update { s ->
                 // Keep anything live that arrived while history loaded.
                 val live = s.items.filter { item -> items.none { it.key == item.key } }
-                s.copy(items = items + live, loadingHistory = false, title = session?.title ?: s.title)
+                s.copy(items = items + live, loadingHistory = false, title = title ?: s.title)
             }
         } catch (e: Throwable) {
             _state.update { it.copy(loadingHistory = false, error = e.friendlyMessage()) }
@@ -128,9 +146,13 @@ class ChatController(
         sendJob = scope.launch {
             try {
                 if (_state.value.sessionId == null || _state.value.connecting) connect()
+                journalTurn()
                 transport.send(trimmed, history, attachments, _state.value.model?.id)
+            } catch (e: PromptOutcomeUnknown) {
+                holdUnconfirmedSend()
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
+                dropJournaledTurn()
                 _state.update { s ->
                     s.copy(items = s.items.map { if (it.key == userItem.key) userItem.copy(failed = true) else it })
                 }
@@ -189,8 +211,8 @@ class ChatController(
                 if (!event.text.isNullOrBlank()) replaceCurrentText(event.text)
                 sealMessage()
             }
-            ChatEvent.TurnEnd -> finishTurn(null)
-            is ChatEvent.TurnError -> finishTurn(event.message)
+            ChatEvent.TurnEnd -> finishTurnAfterRecovery(null)
+            is ChatEvent.TurnError -> finishTurnAfterRecovery(event.message)
             is ChatEvent.Status -> _state.update { it.copy(status = event.text) }
             is ChatEvent.Reasoning -> updateCurrent { m ->
                 m.copy(reasoning = if (event.replace) event.text else (m.reasoning.orEmpty() + event.text))
@@ -238,6 +260,8 @@ class ChatController(
             }
             is ChatEvent.Notice -> _state.update { it.copy(items = it.items + TranscriptItem.Notice("notice-${UUID.randomUUID()}", event.text, event.isError)) }
             is ChatEvent.Bound -> _state.update { it.copy(sessionId = event.storedSessionId) }
+            ChatEvent.Detached -> onDetached()
+            is ChatEvent.Reattached -> onReattached(event)
         }
     }
 
@@ -301,6 +325,7 @@ class ChatController(
     private fun finishTurn(error: String?) {
         sealMessage()
         currentToolsKey = null
+        settleRecovery()
         val wasRunning = _state.value.running
         _state.update { s ->
             val items = s.items.map { item ->
@@ -315,7 +340,7 @@ class ChatController(
             val withError = if (error != null) {
                 items + TranscriptItem.Notice("notice-${UUID.randomUUID()}", if (error == "Stopped") "Stopped" else error, isError = error != "Stopped")
             } else items
-            s.copy(items = withError, running = false, status = null, turnStartedAt = null)
+            s.copy(items = withError, running = false, status = null, turnStartedAt = null, recovering = false)
         }
         if (wasRunning) {
             val s = _state.value
@@ -326,13 +351,165 @@ class ChatController(
             val sid = s.sessionId
             if (sid != null && s.title.isNullOrBlank()) {
                 scope.launch {
-                    runCatching { api.session(sid) }.getOrNull()?.title?.let { t -> _state.update { it.copy(title = t) } }
+                    runCatching { historySource.title(sid) }.getOrNull()?.let { t -> _state.update { it.copy(title = t) } }
                 }
             }
+            // Keep the recovery watermark current without touching the transcript.
+            if (sid != null && recoveryEnabled) scope.launch { runCatching { historySource.rows(sid) }.onSuccess { lastRows = it } }
         }
     }
 
     fun close() {
+        resyncJob?.cancel()
         transport.close()
     }
+
+    // ---- Turn recovery ----
+
+    /** Write-ahead: record the turn before the prompt leaves, so a crash mid-send can still settle it. */
+    private suspend fun journalTurn() {
+        if (!recoveryEnabled) return
+        val sid = _state.value.sessionId ?: return
+        val turn = JournaledTurn(
+            connectionId = connectionId!!,
+            sessionId = sid,
+            submittedAt = clock(),
+            watermark = TurnRecovery.highestRowId(lastRows),
+            legacyTerminalCount = TurnRecovery.legacyTerminalCount(lastRows),
+        )
+        activeTurn = turn
+        runCatching { journal!!.put(turn) }
+    }
+
+    private fun dropJournaledTurn() {
+        val turn = activeTurn ?: pending ?: return
+        activeTurn = null
+        pending = null
+        scope.launch { runCatching { journal?.remove(turn.connectionId, turn.sessionId) } }
+    }
+
+    /** A restarted app finds a turn it sent before it died: show it running and settle it once resumed. */
+    private suspend fun restoreJournaledTurn(sessionId: String) {
+        if (!recoveryEnabled) return
+        val turn = runCatching { journal!!.find(connectionId!!, sessionId) }.getOrNull() ?: return
+        activeTurn = turn
+        pending = turn
+        _state.update {
+            it.copy(running = true, recovering = true, turnStartedAt = turn.submittedAt, status = "Recovering the reply")
+        }
+    }
+
+    /** The send was written but never answered (Flutter `_holdUnconfirmedSend`): keep the bubble, settle from history. */
+    private fun holdUnconfirmedSend() {
+        val turn = (activeTurn ?: return).copy(awaitingUserTurn = true)
+        activeTurn = turn
+        val alreadyRecovering = pending != null
+        pending = turn
+        scope.launch { runCatching { journal?.put(turn) } }
+        _state.update { s ->
+            val withNotice = if (alreadyRecovering) s.items
+            else s.items + TranscriptItem.Notice("notice-${UUID.randomUUID()}", "Sent. Waiting for Hermes to confirm.")
+            s.copy(items = withNotice, running = true, recovering = true, status = "Waiting for Hermes to confirm")
+        }
+        requestResync()
+    }
+
+    private fun onDetached() {
+        connected = false
+        resyncJob?.cancel()
+        val turn = activeTurn ?: return
+        if (!_state.value.running) return
+        val newlyPending = pending == null
+        pending = pending ?: turn
+        _state.update { s ->
+            val withNotice = if (newlyPending) {
+                s.items + TranscriptItem.Notice(
+                    "notice-${UUID.randomUUID()}",
+                    "Connection lost. The reply continues on the server and appears here when Hermes reconnects.",
+                )
+            } else s.items
+            s.copy(items = withNotice, recovering = true, status = "Reconnecting")
+        }
+    }
+
+    private fun onReattached(event: ChatEvent.Reattached) {
+        connected = true
+        if (pending == null) return
+        // An inflight error was already reported as TurnError, which settled the turn.
+        if (event.error != null) return
+        _state.update { it.copy(status = if (event.running) "Reconnected, still working" else "Fetching the reply") }
+        requestResync()
+    }
+
+    /** Terminal events: while recovering, a success means history now holds the reply, so it replaces the transcript. */
+    private fun finishTurnAfterRecovery(error: String?) {
+        val wasPending = pending
+        if (wasPending == null) {
+            finishTurn(error)
+            return
+        }
+        if (error != null) {
+            finishTurn(if (error == "Stopped") error else "The detached reply failed: $error")
+            return
+        }
+        finishTurn(null)
+        val sid = _state.value.sessionId ?: return
+        scope.launch {
+            val rows = runCatching { historySource.rows(sid) }.getOrNull() ?: return@launch
+            if (TurnRecovery.hasTerminalAssistantAfter(rows, wasPending.watermark, wasPending.legacyTerminalCount) && !_state.value.running) {
+                lastRows = rows
+                _state.update { it.copy(items = HistoryMapper.map(rows)) }
+            }
+        }
+    }
+
+    /** Clears recovery bookkeeping when a turn ends, however it ends. */
+    private fun settleRecovery() {
+        resyncJob?.cancel()
+        resyncJob = null
+        dropJournaledTurn()
+    }
+
+    private fun requestResync() {
+        if (!connected || pending == null) return
+        resyncJob?.cancel()
+        resyncJob = scope.launch {
+            var attempt = 0
+            while (pending != null && connected) {
+                if (resyncOnce()) return@launch
+                kotlinx.coroutines.delay(TurnRecovery.retryDelayMs(attempt++))
+            }
+        }
+    }
+
+    /** One look at stored history; true when the turn settled. Failures and gaps retry; nothing is resent. */
+    private suspend fun resyncOnce(): Boolean {
+        var turn = pending ?: return true
+        val sid = _state.value.sessionId ?: turn.sessionId
+        val rows = try {
+            historySource.rows(sid)
+        } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            return false // A 404 or network blip is not an empty transcript.
+        }
+        if (pending == null) return true
+        if (turn.awaitingUserTurn) {
+            // The gateway has not recorded the unconfirmed prompt (yet): keep the bubble and look again.
+            if (!TurnRecovery.hasUserTurnAfter(rows, turn.watermark)) return false
+            turn = turn.copy(awaitingUserTurn = false)
+            pending = turn
+            activeTurn = turn
+            runCatching { journal?.put(turn) }
+            _state.update { it.copy(status = "Hermes is working") }
+        }
+        if (!TurnRecovery.hasTerminalAssistantAfter(rows, turn.watermark, turn.legacyTerminalCount)) return false
+        lastRows = rows
+        currentMessageKey = null
+        currentToolsKey = null
+        _state.update { it.copy(items = HistoryMapper.map(rows)) }
+        resyncJob = null // finishTurn must not cancel the coroutine running it
+        finishTurn(null)
+        return true
+    }
 }
+
