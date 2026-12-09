@@ -55,7 +55,9 @@ fun mapGatewayEvent(type: String, p: JsonObject): List<ChatEvent> = when (type) 
         listOf(ChatEvent.ToolUpdated(it, p.str("preview", "detail"), p.str("purpose")))
     }.orEmpty()
     "tool.complete" -> p.toolId()?.let {
-        listOf(ChatEvent.ToolFinished(it, p.str("summary"), p.str("error"), p.double("duration_s")))
+        // A refused or blocked tool reports its error inside the result ({"error": "BLOCKED: ..."}).
+        val error = p.str("error") ?: p.objAt("result")?.str("error")?.takeIf { it.isNotBlank() }
+        listOf(ChatEvent.ToolFinished(it, p.str("summary"), error, p.double("duration_s")))
     }.orEmpty()
     "session.title" -> p.str("title")?.let { listOf(ChatEvent.Title(it)) }.orEmpty()
     "session.usage", "session.info" -> listOfNotNull(usage(p.objAt("usage")), if (type == "session.info") ChatEvent.ThreadSignal(type, p) else null)
@@ -102,6 +104,8 @@ fun parseTool(p: JsonObject): ToolActivity? {
 }
 
 /** Maps a gateway server request (approval, clarify, sudo, secret) to a card. */
+private const val RECOMMENDED_SUFFIX = " (Recommended)"
+
 fun parseServerRequest(wireId: String, method: String, p: JsonObject): PendingRequest? {
     val requestId = p.str("request_id") ?: wireId
     return when (method) {
@@ -119,11 +123,15 @@ fun parseServerRequest(wireId: String, method: String, p: JsonObject): PendingRe
             wireId = wireId,
             questions = p.arrAt("questions")?.mapNotNull { q ->
                 val o = q.obj ?: return@mapNotNull null
+                // The gateway marks its suggestion in the text ("staging (Recommended)"); show the
+                // plain choice with the app's own mark, and answer with the plain choice.
+                val raw = o.arrAt("choices")?.mapNotNull { c -> (c as? JsonPrimitive)?.content ?: c.obj?.str("label", "text") }.orEmpty()
+                val marked = raw.firstOrNull { it.endsWith(RECOMMENDED_SUFFIX) }?.removeSuffix(RECOMMENDED_SUFFIX)?.trim()
                 PendingRequest.Clarify.Question(
                     id = o.str("qid", "id") ?: "q",
                     text = o.str("question", "text") ?: "",
-                    choices = o.arrAt("choices")?.mapNotNull { c -> (c as? JsonPrimitive)?.content ?: c.obj?.str("label", "text") }.orEmpty(),
-                    recommended = o.str("recommended"),
+                    choices = raw.map { it.removeSuffix(RECOMMENDED_SUFFIX).trim() },
+                    recommended = o.str("recommended") ?: marked,
                     multiSelect = o.bool("multi_select") ?: false,
                 )
             } ?: listOfNotNull(

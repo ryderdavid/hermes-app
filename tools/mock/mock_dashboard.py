@@ -336,7 +336,6 @@ async def handler(ws):
     async def send(o): await ws.send(json.dumps(o))
     async def event(sid, typ, payload): await send({"jsonrpc": "2.0", "method": "event", "params": {"type": typ, "session_id": sid, "payload": payload}})
     pending = {}
-    clarify_waiters = {}
     await event(None, "gateway.ready", {"version": "mock"})
 
     async def say(sid, reply):
@@ -347,12 +346,16 @@ async def handler(ws):
     async def clarify_turn(sid, text):
         await event(sid, "message.start", {})
         k = next(counter); wid = f"srv-{k}"
-        fut = asyncio.get_running_loop().create_future(); clarify_waiters[wid] = fut
-        await send({"jsonrpc": "2.0", "id": wid, "method": "clarify", "params": {"session_id": sid, "request_id": wid,
-                    "questions": [{"qid": "q1", "question": "Which branch should I deploy?", "choices": ["main", "staging", "release/3.0"], "recommended": "staging"}]}})
-        try: answer = await asyncio.wait_for(fut, 120)
-        except asyncio.TimeoutError: answer = "(no answer)"
-        await say(sid, f"Deploying **{answer}**.")
+        # As the real gateway does (tui_gateway/server.py _clarify_block): a server request whose
+        # suggested choice is marked in its text, answered by one response frame {"answers": {qid: ...}};
+        # an empty result is Skip. There is no clarify.respond method.
+        fut = asyncio.get_running_loop().create_future(); pending[wid] = fut
+        await send({"jsonrpc": "2.0", "id": wid, "method": "clarify", "params": {"session_id": sid,
+                    "questions": [{"qid": "q1", "question": "Which branch should I deploy?", "choices": ["staging (Recommended)", "main", "release/3.0"], "multi_select": False}]}})
+        try: res = await asyncio.wait_for(fut, 120)
+        except asyncio.TimeoutError: res = {}
+        answer = (res.get("answers") or {}).get("q1")
+        await say(sid, f"Deploying **{answer}**." if answer else "Skipped, so I won't deploy.")
 
     async def secret_turn(sid, text):
         await event(sid, "message.start", {})
@@ -537,10 +540,6 @@ async def handler(ws):
                 asyncio.create_task(surface_turn(params["session_id"], params.get("text", "")))
             else:
                 asyncio.create_task(turn(params["session_id"], params.get("text", "")))
-            result = {"ok": True}
-        elif method == "clarify.respond":
-            w = clarify_waiters.pop(params.get("request_id"), None)
-            if w: w.set_result(params.get("answer"))
             result = {"ok": True}
         elif method == "projects.list": result = {"projects": PROJECTS}
         elif method == "projects.project_sessions": result = {"project": {"sessions": [{"id": "s1"}]}}

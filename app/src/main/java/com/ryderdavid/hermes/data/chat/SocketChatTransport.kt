@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -185,13 +186,23 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
             } else {
                 socket.call("secret.respond", buildJsonObject { put("request_id", request.requestId); put("value", answer.value.orEmpty()) })
             }
-            is RequestAnswer.Clarify -> {
+            is RequestAnswer.Clarify -> if (wire != null) {
+                // Current gateways ask with a server request and take one reply carrying every
+                // answer (null = that question skipped); an empty result is Skip for the batch.
+                val skipped = answer.answers.values.all { it.isBlank() }
+                socket.respond(wire, buildJsonObject {
+                    if (!skipped) put("answers", buildJsonObject {
+                        answer.answers.forEach { (qid, text) -> if (text.isBlank()) put(qid, JsonNull) else put(qid, text) }
+                    })
+                })
+            } else {
+                // Older gateways: a clarify.request event answered through clarify.respond.
                 val entries = answer.answers.entries.toList()
                 entries.forEach { (qid, text) ->
                     socket.call(
                         "clarify.respond",
                         buildJsonObject {
-                            put("request_id", wire ?: request.requestId); put("answer", text)
+                            put("request_id", request.requestId); put("answer", text)
                             if (entries.size > 1) put("question_id", qid)
                         },
                     )

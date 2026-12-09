@@ -66,6 +66,23 @@ class EventMappingTest {
         assertEquals("w", single.requestId)
     }
 
+    @Test fun clarifyRecommendedLabelBecomesTheSuggestion() {
+        // The gateway's wire (tui_gateway/server.py _clarify_block) marks its suggestion in the choice text.
+        val r = parseServerRequest("srq-1", "clarify", json("""{"questions":[{"qid":"q1","question":"Where?","choices":["staging (Recommended)","production"],"multi_select":false}]}""")) as PendingRequest.Clarify
+        val q = r.questions.single()
+        assertEquals(listOf("staging", "production"), q.choices)
+        assertEquals("staging", q.recommended)
+        assertEquals("srq-1", r.wireId)
+    }
+
+    @Test fun toolBlockedInsideItsResultIsAFailure() {
+        val events = mapGatewayEvent("tool.complete", json("""{"tool_id":"t1","name":"terminal","result":{"output":"","exit_code":-1,"error":"BLOCKED: Command denied by user."}}"""))
+        val done = events.single() as ChatEvent.ToolFinished
+        assertEquals("BLOCKED: Command denied by user.", done.error)
+        val ok = mapGatewayEvent("tool.complete", json("""{"tool_id":"t2","name":"terminal","result":{"output":"hi","exit_code":0,"error":null}}""")).single() as ChatEvent.ToolFinished
+        assertNull(ok.error)
+    }
+
     @Test fun unknownRequestIsNull() {
         assertNull(parseServerRequest("w", "mystery", json("{}")))
     }
