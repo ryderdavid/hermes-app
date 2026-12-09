@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -117,6 +118,16 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
         if (result == SnackbarResult.ActionPerformed && state.sessionId == null) vm.retry()
         vm.dismissError()
     }
+    LaunchedEffect(vm.controller.key) {
+        // "Add to chat" in Files hands a server path back to this chat's composer.
+        com.ryderdavid.hermes.data.files.FileReferences.pending.collect { pending ->
+            if (vm.controller.key in pending) {
+                val path = com.ryderdavid.hermes.data.files.FileReferences.take(vm.controller.key) ?: return@collect
+                val next = com.ryderdavid.hermes.data.files.FileReferences.insert(text.text, path)
+                text = TextFieldValue(next, TextRange(next.length))
+            }
+        }
+    }
     LaunchedEffect(composer.attachError) {
         composer.attachError?.let { snackbar.showSnackbar(it); vm.clearAttachError() }
     }
@@ -143,6 +154,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                             }
                             context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, transcript) }, null))
                         },
+                        onInsertFile = { onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute(pickForChat = vm.controller.key, sessionId = state.sessionId)) },
                     )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -281,7 +293,7 @@ private fun EmptyChat(connecting: Boolean, failed: Boolean, onRetry: () -> Unit)
 }
 
 @Composable
-private fun ChatMenu(canRename: Boolean, onRename: () -> Unit, onRefresh: () -> Unit, onShare: () -> Unit) {
+private fun ChatMenu(canRename: Boolean, onRename: () -> Unit, onRefresh: () -> Unit, onShare: () -> Unit, onInsertFile: (() -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     Box {
         TooltipIconButton(Icons.Rounded.MoreVert, "More options", { open = true })
@@ -291,6 +303,7 @@ private fun ChatMenu(canRename: Boolean, onRename: () -> Unit, onRefresh: () -> 
                     if (canRename) add(Triple("Rename", Icons.Rounded.DriveFileRenameOutline, onRename))
                     add(Triple("Refresh", Icons.Rounded.Refresh, onRefresh))
                     add(Triple("Share transcript", Icons.Rounded.Share, onShare))
+                    if (onInsertFile != null) add(Triple("Insert server file", Icons.Rounded.FolderOpen, onInsertFile))
                 }
                 items.forEachIndexed { i, (label, icon, action) ->
                     DropdownMenuItem(

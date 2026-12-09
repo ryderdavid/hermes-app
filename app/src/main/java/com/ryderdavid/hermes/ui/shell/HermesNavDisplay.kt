@@ -100,6 +100,10 @@ fun HermesNavDisplay(backStack: NavBackStack<NavKey>) {
             entry<AboutRoute> { AboutScreen(onBack = back) }
             entry<ServersRoute> { ServersScreen(onNavigate = push, onBack = back) }
             entry<ServerEditRoute> { r -> ServerEditScreen(r.id, onDone = back) }
+            entry<com.ryderdavid.hermes.ui.navigation.FilesRoute> { r -> com.ryderdavid.hermes.ui.files.FilesScreen(r.path, r.pickForChat, r.sessionId, onBack = back) }
+            entry<com.ryderdavid.hermes.ui.navigation.SpacesRoute> { com.ryderdavid.hermes.ui.spaces.SpacesScreen(onBack = back) }
+            entry<com.ryderdavid.hermes.ui.navigation.GeminiRoute> { com.ryderdavid.hermes.ui.gemini.GeminiSettingsScreen(onBack = back) }
+            entry<com.ryderdavid.hermes.ui.navigation.SessionSourcesRoute> { com.ryderdavid.hermes.ui.spaces.SessionSourcesScreen(onBack = back) }
         },
     )
 }
