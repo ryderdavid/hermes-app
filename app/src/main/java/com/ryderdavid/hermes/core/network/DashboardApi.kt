@@ -82,6 +82,9 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
 
     suspend fun authHeaders(): Map<String, String> = ensureAuth()?.let { mapOf(it) } ?: emptyMap()
 
+    /** Drops the cached sign-in so the next request signs in again (it was refused). */
+    suspend fun forgetAuth() = authLock.withLock { authHeader = null }
+
     private suspend fun call(
         method: String,
         endpoint: String,

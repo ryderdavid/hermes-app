@@ -141,8 +141,10 @@ class GatewaySocket(
      * single-use ticket. A loopback gateway (`hermes dashboard` on this
      * machine, reached through a tunnel) has no sign-in to mint one from and
      * refuses with 401; it takes the page's session token on the URL instead.
+     * A sign-in that has expired (12 hours on a password gateway) is also a
+     * 401: sign in again once, as the REST calls do, before giving up.
      */
-    private suspend fun socketCredential(): String {
+    private suspend fun socketCredential(retried: Boolean = false): String {
         val headers = dashboard.authHeaders()
         val response = Http.client.newCall(
             Request.Builder().url("$base/api/auth/ws-ticket").apply {
@@ -153,6 +155,11 @@ class GatewaySocket(
         if (response.code == 401 && token != null) {
             response.close()
             return "token=" + java.net.URLEncoder.encode(token, "UTF-8")
+        }
+        if (response.code == 401 && headers.isNotEmpty() && !retried) {
+            response.close()
+            dashboard.forgetAuth()
+            return socketCredential(retried = true)
         }
         val ticket = response.jsonOrThrow().obj?.str("ticket") ?: throw IllegalStateException("Gateway gave no WebSocket ticket")
         return "ticket=" + java.net.URLEncoder.encode(ticket, "UTF-8")
