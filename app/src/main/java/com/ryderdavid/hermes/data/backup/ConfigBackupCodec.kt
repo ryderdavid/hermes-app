@@ -40,6 +40,7 @@ object ConfigBackupCodec {
     private const val NONCE_LENGTH = 12
     private const val TAG_BITS = 128
     private const val TAG_BYTES = TAG_BITS / 8
+    private val BYTE_ORDER_MARK = Char(0xFEFF).toString()
 
     private val random = SecureRandom()
 
@@ -96,7 +97,7 @@ object ConfigBackupCodec {
     /** Opens the envelope and returns the inner JSON text. */
     internal fun decryptToJson(armored: String, passphrase: String): String {
         val envelope = try {
-            BackupJson.parseToJsonElement(armored.trim().removePrefix("﻿")) as JsonObject
+            BackupJson.parseToJsonElement(armored.trim().removePrefix(BYTE_ORDER_MARK)) as JsonObject
         } catch (_: Exception) {
             throw ConfigBackupException(BackupMessages.NOT_A_BACKUP)
         }

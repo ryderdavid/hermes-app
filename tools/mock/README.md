@@ -21,3 +21,18 @@ may already listen there.
 Every turn on the dashboard mock waits 3 s, starts a tool, then asks for
 approval with a fresh request id, which is enough to background the app and
 check the approval notification.
+
+`POST /api/model/set` on the dashboard mock updates what `/api/model/info`
+reports, for Settings → Profile default model.
+
+`sample-config-backup.json` is an encrypted config backup made by the
+Flutter client's own `ConfigBackupCodec` (passphrase `mock-backup-pass`).
+It holds two test connections: "Mock dashboard" (`10.0.2.2:18778`,
+proxied) and "Mock API" (`10.0.2.2:18777`, key `mock-test-key`), plus dark
+theme, compact chat density, message metadata on and notification content
+hidden. Push it to the emulator and restore it from Settings → Backup &
+restore, or from "Restore from backup" on the welcome page:
+
+```bash
+adb push compose/tools/mock/sample-config-backup.json /sdcard/Download/
+```
