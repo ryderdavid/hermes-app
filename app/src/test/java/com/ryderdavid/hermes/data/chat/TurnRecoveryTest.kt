@@ -32,7 +32,7 @@ private class RecoverableTransport(private val storedId: String = "ws-1") : Chat
     /** What `session.resume` reports when bind() resumes a stored chat (process restart). */
     var resumeOnBind: ChatEvent.Reattached? = null
     override val supportsRecovery = true
-    override suspend fun bind(storedSessionId: String?, model: String?): String? {
+    override suspend fun bind(storedSessionId: String?, model: String?, projectId: String?): String? {
         resumeOnBind?.let { events.emit(it) }
         return storedSessionId ?: storedId
     }

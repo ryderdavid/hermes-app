@@ -97,7 +97,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     val workspace = LocalWorkspace.current
     val container = LocalAppContainer.current
     val vm = viewModel(key = "chat-${route.sessionId ?: route.chatKey ?: route.hashCode()}") {
-        ChatViewModel(workspace, route.sessionId, route.chatKey)
+        ChatViewModel(workspace, route.sessionId, route.chatKey, route.projectId)
     }
     val state by vm.chat.collectAsStateWithLifecycle()
     val composer by vm.composer.collectAsStateWithLifecycle()

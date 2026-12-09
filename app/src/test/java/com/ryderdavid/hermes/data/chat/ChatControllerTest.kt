@@ -22,7 +22,7 @@ private class FakeTransport : ChatTransport {
     val events = MutableSharedFlow<ChatEvent>(extraBufferCapacity = 64)
     val sent = mutableListOf<String>()
     var failSend = false
-    override suspend fun bind(storedSessionId: String?, model: String?): String? = null
+    override suspend fun bind(storedSessionId: String?, model: String?, projectId: String?): String? = null
     override suspend fun send(text: String, history: List<Pair<String, String>>, attachments: List<Attachment>, model: String?) {
         if (failSend) error("offline")
         sent += text

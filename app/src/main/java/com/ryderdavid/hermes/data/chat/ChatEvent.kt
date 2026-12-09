@@ -51,6 +51,8 @@ sealed interface RequestAnswer {
     data class Approval(val choice: String) : RequestAnswer
     data class Clarify(val answers: Map<String, String>) : RequestAnswer
     data class Secret(val value: String?) : RequestAnswer
+    /** bind | switch | allow_once | deny; [chosenProjectId] for bind and switch. */
+    data class Scope(val decision: String, val chosenProjectId: String?) : RequestAnswer
 }
 
 /** A file staged for the next message. */
@@ -58,7 +60,7 @@ data class Attachment(val name: String, val mimeType: String, val dataUrl: Strin
 
 interface ChatTransport {
     /** Binds to [storedSessionId] (or a new chat) and returns the durable id, if known yet. */
-    suspend fun bind(storedSessionId: String?, model: String?): String?
+    suspend fun bind(storedSessionId: String?, model: String?, projectId: String? = null): String?
     suspend fun send(text: String, history: List<Pair<String, String>>, attachments: List<Attachment>, model: String?)
     suspend fun interrupt()
     suspend fun answer(request: PendingRequest, answer: RequestAnswer)

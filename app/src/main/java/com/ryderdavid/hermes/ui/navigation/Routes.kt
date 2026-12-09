@@ -12,7 +12,8 @@ sealed interface TopLevel : NavKey
 @Serializable data object MoreRoute : TopLevel
 
 /** A chat: an existing session, or a new draft (sessionId null) with optional prefilled text. */
-@Serializable data class ChatRoute(val sessionId: String? = null, val chatKey: String? = null, val prefill: String? = null) : NavKey
+/** [projectId] starts a new chat inside that project, so the agent may work in its folders. */
+@Serializable data class ChatRoute(val sessionId: String? = null, val chatKey: String? = null, val prefill: String? = null, val projectId: String? = null) : NavKey
 
 @Serializable data class ProjectRoute(val id: String, val name: String) : NavKey
 @Serializable data object SearchRoute : NavKey

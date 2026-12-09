@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.WifiOff
@@ -106,6 +107,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                                         is PendingRequest.Approval -> Icons.Rounded.Shield to "Approve: ${r.command}"
                                         is PendingRequest.Clarify -> Icons.Rounded.HelpOutline to (r.questions.firstOrNull()?.text ?: "A question")
                                         is PendingRequest.Secret -> Icons.Rounded.Key to r.prompt
+                                        is PendingRequest.Scope -> Icons.Rounded.FolderOpen to r.summary
                                     }
                                     GroupRow(
                                         headline = a.title ?: "Chat",

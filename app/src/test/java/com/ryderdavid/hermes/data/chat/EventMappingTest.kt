@@ -83,6 +83,32 @@ class EventMappingTest {
         assertNull(ok.error)
     }
 
+    @Test fun scopeDecisionRequest() {
+        // As agent/session_scope_confinement.py ScopeConsentRequest.to_wire sends it.
+        val r = parseServerRequest("srq-9", "scope_decision", json("""{"session_id":"rt","request_id":"sd_1","stored_session_id":"s1","revision":3,
+            "current_scope":{"mode":"unscoped","project_id":null,"project_name":null},
+            "destination":{"project_id":"p1","project_name":"hermes-material","root":"/Users/r/Code/hermes-material"},
+            "actor":"main","subagent_id":null,"subagent_goal":null,"operation":"write_file","access_mode":"write",
+            "target_path":"/Users/r/Code/hermes-material/x.html","effect_summary":null,
+            "allowed_decisions":["bind","allow_once","deny"],"expires_at":1.0}""")) as PendingRequest.Scope
+        assertEquals("sd_1", r.requestId)
+        assertEquals("srq-9", r.wireId)
+        assertEquals(3, r.revision)
+        assertEquals("Unassigned", r.currentLabel)
+        assertEquals("hermes-material", r.destinationLabel)
+        assertEquals("p1", r.destinationProjectId)
+        assertEquals(listOf("bind", "allow_once", "deny"), r.allowedDecisions)
+        assertEquals(false, r.crossProject)
+    }
+
+    @Test fun scopeDecisionWithoutProjectNamesTheFolder() {
+        val r = parseServerRequest("srq-2", "scope_decision", json("""{"request_id":"sd_2","current_scope":{"mode":"project","project_name":"A"},
+            "destination":{"root":"/tmp/other/"},"allowed_decisions":[]}""")) as PendingRequest.Scope
+        assertEquals("other", r.destinationLabel)
+        assertEquals(true, r.crossProject)
+        assertEquals(listOf("deny"), r.allowedDecisions)
+    }
+
     @Test fun unknownRequestIsNull() {
         assertNull(parseServerRequest("w", "mystery", json("{}")))
     }

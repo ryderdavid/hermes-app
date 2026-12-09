@@ -57,6 +57,8 @@ class ChatController(
     private val journal: TurnJournal? = null,
     private val connectionId: String? = null,
     private val historySource: ChatHistorySource = ApiHistorySource(api),
+    /** A new chat's project: its session is created inside it. */
+    private val projectId: String? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val _state = MutableStateFlow(ChatState(sessionId = initialSessionId, canAnswerRequests = supportsRequests))
@@ -109,7 +111,7 @@ class ChatController(
     private suspend fun connect() {
         _state.update { it.copy(connecting = true, error = null) }
         try {
-            val bound = transport.bind(_state.value.sessionId, _state.value.model?.id)
+            val bound = transport.bind(_state.value.sessionId, _state.value.model?.id, projectId)
             _state.update { it.copy(sessionId = bound ?: it.sessionId, connecting = false) }
             surfaces.setReady(true)
         } catch (e: Throwable) {

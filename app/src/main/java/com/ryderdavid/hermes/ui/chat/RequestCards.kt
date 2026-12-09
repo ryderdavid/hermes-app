@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Shield
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.ryderdavid.hermes.core.model.PendingRequest
 import com.ryderdavid.hermes.core.model.TranscriptItem
+import com.ryderdavid.hermes.core.model.friendlyToolName
 import com.ryderdavid.hermes.data.chat.RequestAnswer
 import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 
@@ -63,6 +65,8 @@ fun RequestCard(
         is PendingRequest.Approval -> Icons.Rounded.Shield to "Approve this command?"
         is PendingRequest.Clarify -> Icons.Rounded.HelpOutline to "Hermes has a question"
         is PendingRequest.Secret -> Icons.Rounded.Key to if ((item.request as PendingRequest.Secret).isSudo) "Sudo password" else "Secret needed"
+        is PendingRequest.Scope -> Icons.Rounded.FolderOpen to
+            if ((item.request as PendingRequest.Scope).crossProject) "Cross-project access request" else "Project access request"
     }
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -80,12 +84,14 @@ fun RequestCard(
                     is PendingRequest.Approval -> ApprovalBody(r, enabled, onAnswer)
                     is PendingRequest.Clarify -> ClarifyBody(r, enabled, onAnswer)
                     is PendingRequest.Secret -> SecretBody(r, enabled, onAnswer)
+                    is PendingRequest.Scope -> ScopeBody(r, enabled, onAnswer)
                 }
             } else {
                 when (val r = item.request) {
                     is PendingRequest.Approval -> CommandBlock(r.command)
                     is PendingRequest.Clarify -> r.questions.forEach { Text(it.text, style = MaterialTheme.typography.bodyMedium) }
                     is PendingRequest.Secret -> Text(r.prompt, style = MaterialTheme.typography.bodyMedium)
+                    is PendingRequest.Scope -> (r.targetPath ?: r.destinationRoot)?.let { CommandBlock(it) }
                 }
             }
             AnimatedContent(answered, label = "answered") { a ->
@@ -245,5 +251,67 @@ private fun SecretBody(r: PendingRequest.Secret, enabled: Boolean, onAnswer: (Re
             enabled = enabled && value.isNotEmpty(),
             shapes = ButtonDefaults.shapes(),
         ) { Text("Send") }
+    }
+}
+
+@Composable
+private fun ScopeDetail(label: String, value: String) {
+    Row(verticalAlignment = Alignment.Top) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.75f),
+            modifier = Modifier.weight(0.38f),
+        )
+        Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(0.62f))
+    }
+}
+
+/**
+ * The gateway's `scope_decision`: the agent wants a folder outside this chat's project. Only the
+ * choices the gateway offers are shown; binding or switching moves the whole chat to that project.
+ */
+@Composable
+private fun ScopeBody(r: PendingRequest.Scope, enabled: Boolean, onAnswer: (RequestAnswer, String) -> Unit) {
+    r.effectSummary?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+    (r.targetPath ?: r.destinationRoot)?.let { CommandBlock(it) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ScopeDetail("Current scope", r.currentLabel)
+        ScopeDetail("Destination", r.destinationLabel)
+        ScopeDetail("Actor", if (r.subagentId != null || r.subagentGoal != null) "Worker${r.subagentId?.let { " ($it)" }.orEmpty()}" else "Main chat agent")
+        r.subagentGoal?.let { ScopeDetail("Worker goal", it) }
+        r.operation?.let { op ->
+            ScopeDetail("Operation", friendlyToolName(op) + r.accessMode?.let { " · $it" }.orEmpty())
+        }
+    }
+    val chosen = r.destinationProjectId
+    val allowed = r.allowedDecisions
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if ("deny" in allowed) {
+                OutlinedButton(
+                    onClick = { onAnswer(RequestAnswer.Scope("deny", null), "Denied") }, enabled = enabled,
+                    modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes(),
+                ) { Text("Deny") }
+            }
+            if ("allow_once" in allowed) {
+                Button(
+                    onClick = { onAnswer(RequestAnswer.Scope("allow_once", null), "Allowed once") }, enabled = enabled,
+                    modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes(),
+                ) { Text("Allow once") }
+            }
+        }
+        if ("bind" in allowed) {
+            FilledTonalButton(
+                onClick = { onAnswer(RequestAnswer.Scope("bind", chosen), "Bound to ${r.destinationLabel}") }, enabled = enabled,
+                modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes(),
+            ) { Text("Bind chat to ${r.destinationLabel}") }
+        }
+        if ("switch" in allowed) {
+            FilledTonalButton(
+                onClick = { onAnswer(RequestAnswer.Scope("switch", chosen), "Switched to ${r.destinationLabel}") }, enabled = enabled,
+                modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes(),
+            ) { Text("Switch chat to ${r.destinationLabel}") }
+        }
     }
 }

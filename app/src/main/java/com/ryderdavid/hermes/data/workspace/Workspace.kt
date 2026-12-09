@@ -87,8 +87,8 @@ class Workspace(val resolved: ResolvedConnection) {
         com.ryderdavid.hermes.data.chat.recoverJournaledTurns(this)
     }
 
-    /** The live controller for [sessionId], or a new draft chat when null. */
-    fun chat(sessionId: String?): ChatController {
+    /** The live controller for [sessionId], or a new draft chat when null (inside [projectId], if given). */
+    fun chat(sessionId: String?, projectId: String? = null): ChatController {
         sessionId?.let { id -> chats.values.firstOrNull { it.state.value.sessionId == id }?.let { return it } }
         val key = sessionId ?: "draft-${UUID.randomUUID()}"
         chats[key]?.let { return it }
@@ -104,6 +104,7 @@ class Workspace(val resolved: ResolvedConnection) {
             supportsRequests = socket != null,
             journal = com.ryderdavid.hermes.data.chat.TurnJournals.installed,
             connectionId = connection.id,
+            projectId = if (sessionId == null) projectId else null,
         )
         chats[key] = controller
         _chatList.update { it + controller }

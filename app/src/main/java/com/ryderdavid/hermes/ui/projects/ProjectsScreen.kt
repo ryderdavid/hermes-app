@@ -206,7 +206,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
             TooltipIconButton(Icons.Rounded.ViewKanban, "Board", { onNavigate(com.ryderdavid.hermes.ui.navigation.ProjectBoardRoute(id, name)) })
         },
         floatingActionButton = {
-            HermesExtendedFab("New chat", Icons.Rounded.Add, { onNavigate(ChatRoute()) })
+            HermesExtendedFab("New chat", Icons.Rounded.Add, { onNavigate(ChatRoute(projectId = id)) })
         },
     ) { padding ->
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { sessions ->

@@ -73,6 +73,43 @@ sealed interface PendingRequest {
         val envVar: String?,
         val isSudo: Boolean,
     ) : PendingRequest
+
+    /**
+     * The agent wants a path outside the chat's project (`scope_decision`). Unanswered, the gateway
+     * denies it as expired, and its shell sandbox keeps the agent out of that folder.
+     */
+    @Immutable
+    data class Scope(
+        override val requestId: String,
+        override val wireId: String?,
+        val revision: Int?,
+        /** unscoped | quick_chat | project */
+        val currentMode: String,
+        val currentProjectName: String?,
+        val destinationProjectId: String?,
+        val destinationProjectName: String?,
+        val destinationRoot: String?,
+        val subagentId: String?,
+        val subagentGoal: String?,
+        val operation: String?,
+        val accessMode: String?,
+        val targetPath: String?,
+        val effectSummary: String?,
+        /** In the gateway's order, from bind | switch | allow_once | deny. */
+        val allowedDecisions: List<String>,
+    ) : PendingRequest {
+        val crossProject: Boolean get() = currentMode == "project"
+        val destinationLabel: String
+            get() = destinationProjectName ?: destinationRoot?.trimEnd('/')?.substringAfterLast('/')?.ifEmpty { null } ?: "the project"
+        val currentLabel: String
+            get() = when (currentMode) {
+                "project" -> currentProjectName ?: "Current project"
+                "quick_chat" -> "Quick Chat (unassigned)"
+                else -> "Unassigned"
+            }
+        /** One line for lists and notifications. */
+        val summary: String get() = "Open ${targetPath ?: destinationRoot ?: destinationLabel}?"
+    }
 }
 
 enum class Role { User, Assistant }

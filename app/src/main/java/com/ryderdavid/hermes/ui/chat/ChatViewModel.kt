@@ -35,8 +35,9 @@ class ChatViewModel(
     private val workspace: Workspace,
     sessionId: String?,
     chatKey: String?,
+    projectId: String? = null,
 ) : ViewModel() {
-    val controller: ChatController = chatKey?.let { workspace.chatByKey(it) } ?: workspace.chat(sessionId)
+    val controller: ChatController = chatKey?.let { workspace.chatByKey(it) } ?: workspace.chat(sessionId, projectId)
     val chat: StateFlow<ChatState> = controller.state
 
     private val _composer = MutableStateFlow(ComposerState())

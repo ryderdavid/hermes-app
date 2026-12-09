@@ -43,7 +43,7 @@ class SseChatTransport(private val resolved: ResolvedConnection) : ChatTransport
 
     override fun events(): Flow<ChatEvent> = out
 
-    override suspend fun bind(storedSessionId: String?, model: String?): String {
+    override suspend fun bind(storedSessionId: String?, model: String?, projectId: String?): String {
         val id = storedSessionId ?: "mob-${System.currentTimeMillis()}-${UUID.randomUUID()}"
         sessionId = id
         return id

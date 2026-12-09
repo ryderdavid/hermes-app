@@ -22,7 +22,7 @@ import org.junit.Test
 private class SurfaceTransport : ChatTransport {
     val events = MutableSharedFlow<ChatEvent>(extraBufferCapacity = 64)
     val calls = mutableListOf<Pair<String, JsonObject>>()
-    override suspend fun bind(storedSessionId: String?, model: String?): String? = null
+    override suspend fun bind(storedSessionId: String?, model: String?, projectId: String?): String? = null
     override suspend fun send(text: String, history: List<Pair<String, String>>, attachments: List<Attachment>, model: String?) = Unit
     override suspend fun interrupt() = Unit
     override suspend fun answer(request: PendingRequest, answer: RequestAnswer) = Unit

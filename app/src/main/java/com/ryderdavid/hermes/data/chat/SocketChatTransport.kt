@@ -78,7 +78,7 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
         }
     }
 
-    override suspend fun bind(storedSessionId: String?, model: String?): String? {
+    override suspend fun bind(storedSessionId: String?, model: String?, projectId: String?): String? {
         socket.awaitReady()
         if (storedSessionId != null) {
             try {
@@ -88,7 +88,15 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
                 if (!e.sessionGone) throw e
             }
         }
-        val result = socket.call("session.create", buildJsonObject { if (model != null) put("model", model) }).obj
+        val result = socket.call(
+            "session.create",
+            buildJsonObject {
+                if (model != null) put("model", model)
+                // Without a project the session is unscoped: the gateway asks before every path
+                // outside its scratch folder and sandboxes the shell away from the project.
+                if (projectId != null) put("project_id", projectId)
+            },
+        ).obj
             ?: throw RpcException(-1, "Gateway did not create a session")
         runtimeId = result.str("session_id")
         storedId = result.str("stored_session_id") ?: runtimeId
@@ -185,6 +193,20 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
                 socket.respond(wire, buildJsonObject { if (answer.value != null) put("value", answer.value) else put("error", "declined") })
             } else {
                 socket.call("secret.respond", buildJsonObject { put("request_id", request.requestId); put("value", answer.value.orEmpty()) })
+            }
+            is RequestAnswer.Scope -> {
+                val payload = buildJsonObject {
+                    put("request_id", request.requestId); put("decision", answer.decision)
+                    (request as? PendingRequest.Scope)?.revision?.let { put("revision", it) }
+                    answer.chosenProjectId?.let { put("chosen_project_id", it) }
+                }
+                if (wire != null && wire != request.requestId) {
+                    // The live server request the tool call is blocked on.
+                    socket.respond(wire, payload)
+                } else {
+                    // A consent restored by id: answer it by RPC, which also releases the tool call.
+                    withSession { sid -> socket.call("scope.decision.respond", JsonObject(payload + ("session_id" to kotlinx.serialization.json.JsonPrimitive(sid)))) }
+                }
             }
             is RequestAnswer.Clarify -> if (wire != null) {
                 // Current gateways ask with a server request and take one reply carrying every

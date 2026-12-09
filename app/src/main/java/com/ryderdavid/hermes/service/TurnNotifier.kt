@@ -77,6 +77,7 @@ class TurnNotifier(private val context: Context, private val container: AppConta
                         is PendingRequest.Approval -> "Approval needed" to r.command
                         is PendingRequest.Clarify -> "Hermes has a question" to (r.questions.firstOrNull()?.text ?: "")
                         is PendingRequest.Secret -> "Hermes needs a secret" to r.prompt
+                        is PendingRequest.Scope -> "Hermes wants folder access" to r.summary
                     }
                     // Hidden content also drops Approve/Deny: nobody should approve a command they cannot see.
                     post(

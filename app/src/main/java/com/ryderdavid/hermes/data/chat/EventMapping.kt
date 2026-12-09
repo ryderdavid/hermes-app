@@ -138,6 +138,29 @@ fun parseServerRequest(wireId: String, method: String, p: JsonObject): PendingRe
                 p.str("question")?.let { PendingRequest.Clarify.Question("q", it, emptyList(), null, false) },
             ),
         )
+        "scope_decision" -> {
+            val current = p.objAt("current_scope")
+            val dest = p.objAt("destination")
+            PendingRequest.Scope(
+                // The gateway's consent id (sd_...): what scope.decision.respond takes.
+                requestId = p.str("request_id") ?: wireId,
+                wireId = wireId,
+                revision = p.double("revision")?.toInt(),
+                currentMode = current?.str("mode") ?: "unscoped",
+                currentProjectName = current?.str("project_name"),
+                destinationProjectId = dest?.str("project_id"),
+                destinationProjectName = dest?.str("project_name"),
+                destinationRoot = dest?.str("root"),
+                subagentId = p.str("subagent_id"),
+                subagentGoal = p.str("subagent_goal"),
+                operation = p.str("operation"),
+                accessMode = p.str("access_mode"),
+                targetPath = p.str("target_path"),
+                effectSummary = p.str("effect_summary"),
+                allowedDecisions = p.arrAt("allowed_decisions")?.mapNotNull { (it as? JsonPrimitive)?.content }
+                    ?.takeIf { it.isNotEmpty() } ?: listOf("deny"),
+            )
+        }
         "sudo" -> PendingRequest.Secret(requestId, wireId, "The agent needs your sudo password", null, isSudo = true)
         "secret", "agent_credential" -> PendingRequest.Secret(
             requestId, wireId, p.str("prompt") ?: "The agent needs a secret", p.str("env_var"), isSudo = false,
