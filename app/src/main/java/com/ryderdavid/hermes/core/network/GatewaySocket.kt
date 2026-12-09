@@ -14,6 +14,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +26,10 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -61,12 +66,17 @@ class RpcException(val code: Int, message: String, val reason: String? = null) :
 
 enum class SocketState { Idle, Connecting, Ready, Reconnecting, Failed }
 
+/** [GatewaySocket.awaitReady] ran out of time: an ordinary failure, not a cancellation. */
+class SocketNotReadyException(message: String) : java.io.IOException(message)
+
 /**
  * One JSON-RPC 2.0 socket to the desktop gateway (`/api/ws`), shared by
  * every chat on a connection. It mints a single-use ticket per connect,
  * waits for `gateway.ready`, advertises server-request support, pings every
  * 15 s, and reconnects with jittered backoff (1–30 s). After a reconnect,
  * [reconnects] ticks so chats can `session.resume` their stored ids.
+ * [reconnectNow] skips the backoff when there is reason to expect success
+ * (foreground, network back, the person asked).
  */
 class GatewaySocket(
     private val resolved: ResolvedConnection,
@@ -96,9 +106,13 @@ class GatewaySocket(
     private val pending = ConcurrentHashMap<Long, CompletableDeferred<JsonElement>>()
     @Volatile private var socket: WebSocket? = null
     @Volatile private var lastFrameAt = 0L
+    @Volatile private var attemptStartedAt = 0L
+    @Volatile private var inBackoff = false
     private var loop: Job? = null
-    private var connectedOnce = false
+    @Volatile private var connectedOnce = false
+    private val restartLock = Mutex()
 
+    @Synchronized
     fun start() {
         if (loop?.isActive == true) return
         loop = scope.launch { runLoop() }
@@ -112,7 +126,55 @@ class GatewaySocket(
 
     suspend fun awaitReady(timeoutMs: Long = 20_000) {
         start()
-        withTimeout(timeoutMs) { state.first { it == SocketState.Ready } }
+        withTimeoutOrNull(timeoutMs) { state.first { it == SocketState.Ready } }
+            ?: throw SocketNotReadyException(lastError?.let { "Not connected to the gateway yet. $it" } ?: "Not connected to the gateway yet.")
+    }
+
+    /**
+     * Reconnects now if the socket is not connected: drops the backoff wait or
+     * the stale attempt and starts a fresh one with the backoff reset. A
+     * connected socket silent for over [ReconnectPolicy.STALE_AFTER_MS] is
+     * pinged and replaced only if nothing comes back; a healthy one is kept.
+     */
+    fun reconnectNow(reason: String) {
+        scope.launch {
+            restartLock.withLock {
+                val action = ReconnectPolicy.decide(_state.value, inBackoff, attemptStartedAt, lastFrameAt, System.currentTimeMillis())
+                when (action) {
+                    ReconnectAction.None -> Unit
+                    ReconnectAction.Restart -> {
+                        Log.i(TAG, "reconnecting now ($reason, was ${_state.value})")
+                        restartLoop()
+                    }
+                    ReconnectAction.Probe -> if (!probe()) {
+                        Log.i(TAG, "socket silent after a ping ($reason); reconnecting")
+                        restartLoop()
+                    }
+                }
+            }
+        }
+    }
+
+    /** Pings the connected socket; true when any frame arrives within [PROBE_TIMEOUT_MS]. */
+    private suspend fun probe(): Boolean {
+        val ws = socket ?: return false
+        val sentAt = System.currentTimeMillis()
+        if (!ws.send("""{"jsonrpc":"2.0","id":"probe-$sentAt","method":"gateway.ping","params":{}}""")) return false
+        return withTimeoutOrNull(PROBE_TIMEOUT_MS) {
+            while (lastFrameAt < sentAt) delay(100)
+            true
+        } ?: false
+    }
+
+    /** Cancels the running loop (its backoff wait or attempt) and starts a fresh one, attempt counter at zero. */
+    private suspend fun restartLoop() {
+        val old = synchronized(this) { loop }
+        old?.cancelAndJoin()
+        failPending("connection_closed")
+        synchronized(this) {
+            // start() may already have replaced the cancelled loop.
+            if (loop === old || loop?.isActive != true) loop = scope.launch { runLoop() }
+        }
     }
 
     private suspend fun runLoop() {
@@ -120,10 +182,12 @@ class GatewaySocket(
         while (scope.isActive) {
             _state.value = if (connectedOnce) SocketState.Reconnecting else SocketState.Connecting
             val startedAt = System.currentTimeMillis()
+            attemptStartedAt = startedAt
+            inBackoff = false
             try {
                 connectOnce()
             } catch (e: Throwable) {
-                if (e is kotlinx.coroutines.CancellationException && !scope.isActive) throw e
+                if (e is kotlinx.coroutines.CancellationException && !currentCoroutineContext().isActive) throw e
                 lastError = e.friendlyMessage()
                 Log.w(TAG, "socket ended: ${e.message}")
             }
@@ -131,7 +195,9 @@ class GatewaySocket(
             if (System.currentTimeMillis() - startedAt > 10_000) attempt = 0
             attempt++
             if (attempt > 3 && !connectedOnce) _state.value = SocketState.Failed
+            else if (_state.value == SocketState.Ready) _state.value = SocketState.Reconnecting
             val backoff = (1000L shl (attempt - 1).coerceAtMost(5)).coerceAtMost(30_000)
+            inBackoff = true
             delay(backoff / 2 + Random.nextLong(backoff / 2 + 1))
         }
     }
@@ -176,14 +242,19 @@ class GatewaySocket(
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                closed.complete(IllegalStateException("closed $code $reason"))
+                val cause = IllegalStateException("closed $code $reason")
+                closed.complete(cause)
+                // Closed before the gateway was ready: end the attempt now, not at the ready timeout.
+                ready.completeExceptionally(cause)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 closed.complete(t)
+                ready.completeExceptionally(t)
             }
         })
         socket = ws
+        var heartbeat: Job? = null
         try {
             withTimeout(15_000) { ready.await() }
             val extras = ClientCapabilities.extras()
@@ -192,7 +263,7 @@ class GatewaySocket(
             _state.value = SocketState.Ready
             if (connectedOnce) _reconnects.value++
             connectedOnce = true
-            val heartbeat = scope.launch {
+            heartbeat = scope.launch {
                 var n = 0
                 while (isActive) {
                     delay(15_000)
@@ -205,10 +276,11 @@ class GatewaySocket(
                 }
             }
             val cause = closed.await()
-            heartbeat.cancel()
             throw cause ?: IllegalStateException("closed")
         } finally {
-            socket = null
+            heartbeat?.cancel()
+            // A restart may already have installed the next attempt's socket.
+            if (socket === ws) socket = null
             ws.cancel()
         }
     }
@@ -293,6 +365,7 @@ class GatewaySocket(
 
     companion object {
         private const val TAG = "GatewaySocket"
+        private const val PROBE_TIMEOUT_MS = 3_000L
     }
 }
 

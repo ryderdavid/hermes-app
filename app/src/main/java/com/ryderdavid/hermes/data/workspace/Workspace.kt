@@ -57,6 +57,17 @@ class Workspace(val resolved: ResolvedConnection) {
 
     val socketState: StateFlow<SocketState> = socket?.state ?: MutableStateFlow(SocketState.Ready)
 
+    /** The server's name as the person saved it, for "Reconnecting to …". */
+    val serverName: String get() = connection.label.ifBlank { connection.host }
+
+    /**
+     * Reconnects the socket at once when it is down (foreground, network back,
+     * "Try now"); a healthy socket is kept. No-op without the desktop gateway.
+     */
+    fun reconnectNow(reason: String) {
+        socket?.reconnectNow(reason)
+    }
+
     private val chats = linkedMapOf<String, ChatController>()
     private val _chatList = MutableStateFlow<List<ChatController>>(emptyList())
 
