@@ -1,0 +1,124 @@
+package com.ryderdavid.hermes.ui.chat
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.util.Base64
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.ryderdavid.hermes.core.model.ModelOption
+import com.ryderdavid.hermes.core.model.ModelProvider
+import com.ryderdavid.hermes.core.model.TranscriptItem
+import com.ryderdavid.hermes.core.network.friendlyMessage
+import com.ryderdavid.hermes.data.chat.Attachment
+import com.ryderdavid.hermes.data.chat.ChatController
+import com.ryderdavid.hermes.data.chat.ChatState
+import com.ryderdavid.hermes.data.chat.RequestAnswer
+import com.ryderdavid.hermes.data.workspace.Workspace
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class ComposerState(
+    val attachments: List<Attachment> = emptyList(),
+    val attaching: Boolean = false,
+    val attachError: String? = null,
+)
+
+data class ModelsState(val loading: Boolean = false, val providers: List<ModelProvider> = emptyList(), val error: String? = null)
+
+class ChatViewModel(
+    private val workspace: Workspace,
+    sessionId: String?,
+    chatKey: String?,
+) : ViewModel() {
+    val controller: ChatController = chatKey?.let { workspace.chatByKey(it) } ?: workspace.chat(sessionId)
+    val chat: StateFlow<ChatState> = controller.state
+
+    private val _composer = MutableStateFlow(ComposerState())
+    val composer: StateFlow<ComposerState> = _composer.asStateFlow()
+
+    private val _models = MutableStateFlow(ModelsState())
+    val models: StateFlow<ModelsState> = _models.asStateFlow()
+
+    fun send(text: String) {
+        val attachments = _composer.value.attachments
+        controller.send(text, attachments)
+        _composer.update { it.copy(attachments = emptyList()) }
+    }
+
+    fun stop() = controller.stop()
+    fun answer(item: TranscriptItem.Request, answer: RequestAnswer, label: String) = controller.answer(item, answer, label)
+    fun rename(title: String) = controller.rename(title)
+    fun refresh() = controller.refresh()
+    fun dismissError() = controller.dismissError()
+    fun retry() = controller.retryConnect()
+
+    fun loadModels() {
+        if (_models.value.providers.isNotEmpty() || _models.value.loading) return
+        _models.value = ModelsState(loading = true)
+        viewModelScope.launch {
+            _models.value = try {
+                ModelsState(providers = workspace.modelProviders())
+            } catch (e: Throwable) {
+                ModelsState(error = e.friendlyMessage())
+            }
+        }
+    }
+
+    fun selectModel(option: ModelOption) = controller.setModel(option)
+
+    fun attach(context: Context, uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        _composer.update { it.copy(attaching = true, attachError = null) }
+        viewModelScope.launch {
+            val added = mutableListOf<Attachment>()
+            var error: String? = null
+            withContext(Dispatchers.IO) {
+                uris.forEach { uri ->
+                    try {
+                        val resolver = context.contentResolver
+                        val mime = resolver.getType(uri) ?: "application/octet-stream"
+                        var name = "attachment"
+                        var size = -1L
+                        resolver.query(uri, null, null, null, null)?.use { c ->
+                            if (c.moveToFirst()) {
+                                c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { name = c.getString(it) ?: name }
+                                c.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 }?.let { size = c.getLong(it) }
+                            }
+                        }
+                        if (size > MAX_BYTES) {
+                            error = "$name is larger than 20 MB."
+                            return@forEach
+                        }
+                        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return@forEach
+                        if (bytes.size > MAX_BYTES) {
+                            error = "$name is larger than 20 MB."
+                            return@forEach
+                        }
+                        val data = "data:$mime;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+                        added += Attachment(name, mime, data, if (mime.startsWith("image/")) uri.toString() else null)
+                    } catch (e: Throwable) {
+                        error = e.friendlyMessage()
+                    }
+                }
+            }
+            _composer.update { it.copy(attachments = it.attachments + added, attaching = false, attachError = error) }
+        }
+    }
+
+    fun removeAttachment(a: Attachment) = _composer.update { it.copy(attachments = it.attachments - a) }
+    fun clearAttachError() = _composer.update { it.copy(attachError = null) }
+
+    override fun onCleared() {
+        workspace.release(controller.key)
+    }
+
+    private companion object {
+        const val MAX_BYTES = 20L * 1024 * 1024
+    }
+}

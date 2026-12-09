@@ -1,0 +1,206 @@
+package com.ryderdavid.hermes.ui.chat
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.ryderdavid.hermes.data.chat.Attachment
+
+/**
+ * The chat composer: a floating extraLarge card on surfaceContainerHigh with
+ * the text field on top and one row of controls under it. Send becomes Stop
+ * while a turn runs (icon swap with a spatial scale; the button's shape
+ * morphs on press via IconButtonDefaults.shapes()).
+ */
+@Composable
+fun Composer(
+    text: TextFieldValue,
+    onTextChange: (TextFieldValue) -> Unit,
+    attachments: List<Attachment>,
+    attaching: Boolean,
+    running: Boolean,
+    canSend: Boolean,
+    sendOnEnter: Boolean,
+    modelLabel: String?,
+    onSend: () -> Unit,
+    onStop: () -> Unit,
+    onPickImages: () -> Unit,
+    onPickFiles: () -> Unit,
+    onRemoveAttachment: (Attachment) -> Unit,
+    onOpenModels: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.extraLarge,
+        shadowElevation = 2.dp,
+        modifier = modifier.widthIn(max = 840.dp).fillMaxWidth(),
+    ) {
+        Column(Modifier.animateContentSize().padding(top = 6.dp, bottom = 6.dp)) {
+            AnimatedVisibility(attachments.isNotEmpty() || attaching) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(attachments, key = { it.dataUrl.hashCode() }) { a ->
+                        InputChip(
+                            selected = false,
+                            onClick = { onRemoveAttachment(a) },
+                            label = { Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp)) },
+                            avatar = {
+                                if (a.previewUri != null) {
+                                    AsyncImage(a.previewUri, null, contentScale = ContentScale.Crop, modifier = Modifier.size(24.dp).clip(MaterialTheme.shapes.small))
+                                } else {
+                                    Icon(Icons.Rounded.Description, null, Modifier.size(18.dp))
+                                }
+                            },
+                            trailingIcon = { Icon(Icons.Rounded.Close, "Remove ${a.name}", Modifier.size(18.dp)) },
+                        )
+                    }
+                    if (attaching) item { LoadingIndicator(Modifier.size(32.dp)) }
+                }
+            }
+            Box(Modifier.padding(horizontal = 18.dp, vertical = 8.dp).heightIn(min = 28.dp)) {
+                if (text.text.isEmpty()) {
+                    Text(
+                        if (running) "Steer the agent…" else "Message Hermes",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                BasicTextField(
+                    value = text,
+                    onValueChange = onTextChange,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    maxLines = 8,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = if (sendOnEnter) ImeAction.Send else ImeAction.Default,
+                    ),
+                    keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                AttachMenu(onPickImages, onPickFiles)
+                Surface(
+                    onClick = onOpenModels,
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.heightIn(min = 40.dp),
+                ) {
+                    Row(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.size(6.dp))
+                        Text(
+                            modelLabel ?: "Default model",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 180.dp),
+                        )
+                        Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                val showStop = running && !canSend
+                FilledIconButton(
+                    onClick = { if (showStop) onStop() else onSend() },
+                    enabled = showStop || canSend,
+                    shapes = IconButtonDefaults.shapes(),
+                    colors = if (showStop) IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.tertiary,
+                        contentColor = MaterialTheme.colorScheme.onTertiary,
+                    ) else IconButtonDefaults.filledIconButtonColors(),
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    AnimatedContent(showStop, transitionSpec = { scaleIn() togetherWith scaleOut() }, label = "send") { stop ->
+                        if (stop) Icon(Icons.Rounded.Stop, "Stop") else Icon(Icons.Rounded.ArrowUpward, "Send")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttachMenu(onPickImages: () -> Unit, onPickFiles: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Add, "Attach") }
+        DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                DropdownMenuItem(
+                    text = { Text("Photos") },
+                    leadingIcon = { Icon(Icons.Rounded.Image, null) },
+                    onClick = { open = false; onPickImages() },
+                    shape = MenuDefaults.leadingItemShape,
+                )
+                DropdownMenuItem(
+                    text = { Text("Files") },
+                    leadingIcon = { Icon(Icons.Rounded.AttachFile, null) },
+                    onClick = { open = false; onPickFiles() },
+                    shape = MenuDefaults.trailingItemShape,
+                )
+            }
+        }
+    }
+}

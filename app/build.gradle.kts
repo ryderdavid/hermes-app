@@ -93,6 +93,10 @@ kotlin {
         optIn.addAll(
             "androidx.compose.material3.ExperimentalMaterial3Api",
             "androidx.compose.material3.ExperimentalMaterial3ExpressiveApi",
+            "androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi",
+            "androidx.compose.foundation.ExperimentalFoundationApi",
+            "kotlinx.coroutines.ExperimentalCoroutinesApi",
+            "kotlinx.coroutines.FlowPreview",
             "androidx.compose.foundation.layout.ExperimentalLayoutApi",
             "kotlinx.serialization.ExperimentalSerializationApi",
         )

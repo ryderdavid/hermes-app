@@ -1,0 +1,105 @@
+package com.ryderdavid.hermes.ui.shell
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
+import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
+import androidx.compose.runtime.Composable
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import com.ryderdavid.hermes.ui.chat.ChatScreen
+import com.ryderdavid.hermes.ui.chats.ArchivedScreen
+import com.ryderdavid.hermes.ui.chats.ChatsScreen
+import com.ryderdavid.hermes.ui.chats.SearchScreen
+import com.ryderdavid.hermes.ui.components.MessageState
+import com.ryderdavid.hermes.ui.cron.CronEditScreen
+import com.ryderdavid.hermes.ui.cron.CronRunsScreen
+import com.ryderdavid.hermes.ui.cron.CronScreen
+import com.ryderdavid.hermes.ui.home.HomeScreen
+import com.ryderdavid.hermes.ui.more.MoreScreen
+import com.ryderdavid.hermes.ui.navigation.AboutRoute
+import com.ryderdavid.hermes.ui.navigation.AppearanceRoute
+import com.ryderdavid.hermes.ui.navigation.ArchivedRoute
+import com.ryderdavid.hermes.ui.navigation.ChatRoute
+import com.ryderdavid.hermes.ui.navigation.ChatsRoute
+import com.ryderdavid.hermes.ui.navigation.CronEditRoute
+import com.ryderdavid.hermes.ui.navigation.CronRoute
+import com.ryderdavid.hermes.ui.navigation.CronRunsRoute
+import com.ryderdavid.hermes.ui.navigation.HomeRoute
+import com.ryderdavid.hermes.ui.navigation.KeysRoute
+import com.ryderdavid.hermes.ui.navigation.MemoryRoute
+import com.ryderdavid.hermes.ui.navigation.MoreRoute
+import com.ryderdavid.hermes.ui.navigation.ProjectRoute
+import com.ryderdavid.hermes.ui.navigation.ProjectsRoute
+import com.ryderdavid.hermes.ui.navigation.SearchRoute
+import com.ryderdavid.hermes.ui.navigation.ServerEditRoute
+import com.ryderdavid.hermes.ui.navigation.ServersRoute
+import com.ryderdavid.hermes.ui.navigation.SettingsRoute
+import com.ryderdavid.hermes.ui.navigation.SkillsRoute
+import com.ryderdavid.hermes.ui.projects.ProjectScreen
+import com.ryderdavid.hermes.ui.projects.ProjectsScreen
+import com.ryderdavid.hermes.ui.servers.ServerEditScreen
+import com.ryderdavid.hermes.ui.servers.ServersScreen
+import com.ryderdavid.hermes.ui.settings.AboutScreen
+import com.ryderdavid.hermes.ui.settings.AppearanceScreen
+import com.ryderdavid.hermes.ui.settings.SettingsScreen
+import com.ryderdavid.hermes.ui.workspace.KeysScreen
+import com.ryderdavid.hermes.ui.workspace.MemoryScreen
+import com.ryderdavid.hermes.ui.workspace.SkillsScreen
+
+@Composable
+fun HermesNavDisplay(backStack: NavBackStack<NavKey>) {
+    val listDetail = rememberListDetailSceneStrategy<NavKey>()
+    val back: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
+    val push: (NavKey) -> Unit = { key ->
+        // A chat opened from a list replaces the chat already in the detail pane.
+        if (key is ChatRoute && backStack.lastOrNull() is ChatRoute) backStack.removeAt(backStack.lastIndex)
+        backStack.add(key)
+    }
+    val placeholder = ListDetailSceneStrategy.listPane(
+        detailPlaceholder = {
+            MessageState(
+                icon = Icons.Rounded.Forum,
+                title = "Pick a chat",
+                body = "Choose a chat from the list, or start a new one.",
+            )
+        },
+    )
+
+    NavDisplay(
+        backStack = backStack,
+        onBack = back,
+        sceneStrategies = listOf(listDetail),
+        entryDecorators = listOf(
+            rememberSaveableStateHolderNavEntryDecorator(),
+            rememberViewModelStoreNavEntryDecorator(),
+        ),
+        entryProvider = entryProvider {
+            entry<HomeRoute>(metadata = placeholder) { HomeScreen(onNavigate = push) }
+            entry<ChatsRoute>(metadata = placeholder) { ChatsScreen(onNavigate = push) }
+            entry<ProjectsRoute>(metadata = placeholder) { ProjectsScreen(onNavigate = push) }
+            entry<MoreRoute> { MoreScreen(onNavigate = push) }
+            entry<ProjectRoute>(metadata = placeholder) { r -> ProjectScreen(r.id, r.name, onNavigate = push, onBack = back) }
+            entry<SearchRoute>(metadata = placeholder) { SearchScreen(onNavigate = push, onBack = back) }
+            entry<ArchivedRoute>(metadata = placeholder) { ArchivedScreen(onNavigate = push, onBack = back) }
+            entry<ChatRoute>(metadata = ListDetailSceneStrategy.detailPane()) { r ->
+                ChatScreen(route = r, onBack = back, onNavigate = push)
+            }
+            entry<CronRoute> { CronScreen(onNavigate = push, onBack = back) }
+            entry<CronEditRoute> { r -> CronEditScreen(r.id, onBack = back) }
+            entry<CronRunsRoute>(metadata = placeholder) { r -> CronRunsScreen(r.id, r.name, onNavigate = push, onBack = back) }
+            entry<SkillsRoute> { SkillsScreen(onBack = back) }
+            entry<MemoryRoute> { MemoryScreen(onBack = back) }
+            entry<KeysRoute> { KeysScreen(onBack = back) }
+            entry<SettingsRoute> { SettingsScreen(onNavigate = push, onBack = back) }
+            entry<AppearanceRoute> { AppearanceScreen(onBack = back) }
+            entry<AboutRoute> { AboutScreen(onBack = back) }
+            entry<ServersRoute> { ServersScreen(onNavigate = push, onBack = back) }
+            entry<ServerEditRoute> { r -> ServerEditScreen(r.id, onDone = back) }
+        },
+    )
+}

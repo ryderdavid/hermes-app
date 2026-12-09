@@ -1,0 +1,318 @@
+package com.ryderdavid.hermes.ui.chat
+
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavKey
+import androidx.window.core.layout.WindowSizeClass
+import com.ryderdavid.hermes.core.model.Role
+import com.ryderdavid.hermes.core.model.TranscriptItem
+import com.ryderdavid.hermes.data.prefs.Settings
+import com.ryderdavid.hermes.ui.components.LoadingState
+import com.ryderdavid.hermes.ui.components.MessageState
+import com.ryderdavid.hermes.ui.components.TooltipIconButton
+import com.ryderdavid.hermes.ui.navigation.ChatRoute
+import com.ryderdavid.hermes.ui.util.LocalAppContainer
+import com.ryderdavid.hermes.ui.util.LocalWorkspace
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@Composable
+fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Unit) {
+    val workspace = LocalWorkspace.current
+    val container = LocalAppContainer.current
+    val vm = viewModel(key = "chat-${route.sessionId ?: route.chatKey ?: route.hashCode()}") {
+        ChatViewModel(workspace, route.sessionId, route.chatKey)
+    }
+    val state by vm.chat.collectAsStateWithLifecycle()
+    val composer by vm.composer.collectAsStateWithLifecycle()
+    val models by vm.models.collectAsStateWithLifecycle()
+    val settings by container.preferences.settings.collectAsStateWithLifecycle(initialValue = Settings())
+    val context = LocalContext.current
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(route.prefill.orEmpty(), TextRange(route.prefill?.length ?: 0)))
+    }
+    var showModels by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+
+    val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(8)) { vm.attach(context, it) }
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.attach(context, it) }
+
+    LaunchedEffect(state.error) {
+        val error = state.error ?: return@LaunchedEffect
+        val result = snackbar.showSnackbar(error, actionLabel = if (state.sessionId == null) "Retry" else "Dismiss")
+        if (result == SnackbarResult.ActionPerformed && state.sessionId == null) vm.retry()
+        vm.dismissError()
+    }
+    LaunchedEffect(composer.attachError) {
+        composer.attachError?.let { snackbar.showSnackbar(it); vm.clearAttachError() }
+    }
+
+    val compact = !currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+    val listState = rememberLazyListState()
+    val atBottom by remember { derivedStateOf { listState.firstVisibleItemIndex <= 1 } }
+    val reversed = remember(state.items) { state.items.asReversed() }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(state.title?.takeIf { it.isNotBlank() } ?: if (state.sessionId == null) "New chat" else "Chat", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                subtitle = { ChatSubtitle(state.running, state.turnStartedAt, state.connecting, state.model?.label, state.contextUsed, state.contextMax) },
+                navigationIcon = { if (compact) TooltipIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) },
+                actions = {
+                    ChatMenu(
+                        canRename = state.sessionId != null,
+                        onRename = { renaming = true },
+                        onRefresh = vm::refresh,
+                        onShare = {
+                            val transcript = state.items.filterIsInstance<TranscriptItem.Message>().joinToString("\n\n") {
+                                (if (it.role == Role.User) "You: " else "Hermes: ") + it.text
+                            }
+                            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, transcript) }, null))
+                        },
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+        contentWindowInsets = WindowInsets(0),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    state.loadingHistory && state.items.isEmpty() -> LoadingState()
+                    state.items.isEmpty() && !state.running -> EmptyChat(state.connecting, state.sessionId == null && state.error != null, vm::retry)
+                    else -> LazyColumn(
+                        state = listState,
+                        reverseLayout = true,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        if (state.running) {
+                            item(key = "status") { WorkingLine(state.status, state.turnStartedAt, Modifier.widthIn(max = 840.dp).animateItem()) }
+                        }
+                        items(reversed, key = { it.key }, contentType = { it::class }) { item ->
+                            val m = Modifier.widthIn(max = 840.dp).animateItem()
+                            when (item) {
+                                is TranscriptItem.Message -> if (item.role == Role.User) UserMessage(item, m)
+                                    else AssistantMessage(item, settings.showReasoning, m)
+                                is TranscriptItem.Tools -> if (settings.showToolActivity) ToolGroup(item, m)
+                                is TranscriptItem.Notice -> NoticeRow(item, m)
+                                is TranscriptItem.Request -> RequestCard(item, state.canAnswerRequests, { a, label -> vm.answer(item, a, label) }, m)
+                            }
+                        }
+                    }
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !atBottom && state.items.isNotEmpty(),
+                    enter = scaleIn() + fadeIn(),
+                    exit = scaleOut() + fadeOut(),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                ) {
+                    SmallFloatingActionButton(onClick = { scope.launch { listState.animateScrollToItem(0) } }) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, "Scroll to latest")
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                Composer(
+                    text = text,
+                    onTextChange = { text = it },
+                    attachments = composer.attachments,
+                    attaching = composer.attaching,
+                    running = state.running,
+                    canSend = text.text.isNotBlank() || composer.attachments.isNotEmpty(),
+                    sendOnEnter = settings.sendOnEnter,
+                    modelLabel = state.model?.label,
+                    onSend = {
+                        vm.send(text.text)
+                        text = TextFieldValue("")
+                        scope.launch { listState.animateScrollToItem(0) }
+                    },
+                    onStop = vm::stop,
+                    onPickImages = { pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    onPickFiles = { pickFiles.launch(arrayOf("*/*")) },
+                    onRemoveAttachment = vm::removeAttachment,
+                    onOpenModels = { vm.loadModels(); showModels = true },
+                )
+            }
+        }
+    }
+
+    if (showModels) {
+        ModelSheet(models, state.model, onSelect = { vm.selectModel(it); showModels = false }, onDismiss = { showModels = false })
+    }
+    if (renaming) {
+        RenameDialog(state.title.orEmpty(), onDismiss = { renaming = false }, onConfirm = { vm.rename(it); renaming = false })
+    }
+}
+
+@Composable
+private fun ChatSubtitle(running: Boolean, startedAt: Long?, connecting: Boolean, model: String?, used: Long?, max: Long?) {
+    val elapsed = rememberElapsed(running, startedAt)
+    val text = when {
+        connecting -> "Connecting…"
+        running -> "Working · $elapsed"
+        used != null && max != null && max > 0 -> listOfNotNull(model, "${(used * 100 / max)}% of context").joinToString(" · ")
+        model != null -> model
+        else -> null
+    }
+    if (text != null) Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun rememberElapsed(running: Boolean, startedAt: Long?): String {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(running) {
+        while (running) {
+            now = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    val seconds = ((now - (startedAt ?: now)) / 1000).coerceAtLeast(0)
+    return if (seconds < 60) "${seconds}s" else "${seconds / 60}m ${seconds % 60}s"
+}
+
+@Composable
+private fun WorkingLine(status: String?, startedAt: Long?, modifier: Modifier) {
+    val elapsed = rememberElapsed(true, startedAt)
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        LoadingIndicator(Modifier.size(32.dp))
+        Spacer(Modifier.size(10.dp))
+        Text(
+            status?.takeIf { it.isNotBlank() } ?: "Working",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Text(" · $elapsed", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.outline)
+    }
+}
+
+@Composable
+private fun EmptyChat(connecting: Boolean, failed: Boolean, onRetry: () -> Unit) {
+    when {
+        failed -> MessageState(Icons.Rounded.CloudOff, "Can't reach the gateway", body = "Check that Hermes is running, then try again.", actionLabel = "Retry", onAction = onRetry, isError = true)
+        else -> MessageState(
+            Icons.Rounded.ChatBubbleOutline,
+            if (connecting) "Connecting…" else "What can I do for you?",
+            body = "Ask anything. Hermes can run tools on your computer and will ask before risky steps.",
+        )
+    }
+}
+
+@Composable
+private fun ChatMenu(canRename: Boolean, onRename: () -> Unit, onRefresh: () -> Unit, onShare: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TooltipIconButton(Icons.Rounded.MoreVert, "More options", { open = true })
+        DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                val items = buildList {
+                    if (canRename) add(Triple("Rename", Icons.Rounded.DriveFileRenameOutline, onRename))
+                    add(Triple("Refresh", Icons.Rounded.Refresh, onRefresh))
+                    add(Triple("Share transcript", Icons.Rounded.Share, onShare))
+                }
+                items.forEachIndexed { i, (label, icon, action) ->
+                    DropdownMenuItem(
+                        text = { Text(label) },
+                        leadingIcon = { Icon(icon, null) },
+                        onClick = { open = false; action() },
+                        shape = MenuDefaults.itemShape(i, items.size).shape,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun RenameDialog(current: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var value by remember { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename chat") },
+        text = { OutlinedTextField(value, { value = it }, singleLine = true, shape = MaterialTheme.shapes.large) },
+        confirmButton = { TextButton(onClick = { onConfirm(value.trim()) }, enabled = value.isNotBlank()) { Text("Rename") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

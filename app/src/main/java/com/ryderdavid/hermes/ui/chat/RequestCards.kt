@@ -1,0 +1,223 @@
+package com.ryderdavid.hermes.ui.chat
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.ryderdavid.hermes.core.model.PendingRequest
+import com.ryderdavid.hermes.core.model.TranscriptItem
+import com.ryderdavid.hermes.data.chat.RequestAnswer
+import com.ryderdavid.hermes.ui.theme.LocalHermesColors
+
+/** A request from the agent. Nothing is answered without an explicit tap. */
+@Composable
+fun RequestCard(
+    item: TranscriptItem.Request,
+    enabled: Boolean,
+    onAnswer: (RequestAnswer, String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val answered = item.answered
+    val (icon, title) = when (item.request) {
+        is PendingRequest.Approval -> Icons.Rounded.Shield to "Approve this command?"
+        is PendingRequest.Clarify -> Icons.Rounded.HelpOutline to "Hermes has a question"
+        is PendingRequest.Secret -> Icons.Rounded.Key to if ((item.request as PendingRequest.Secret).isSudo) "Sudo password" else "Secret needed"
+    }
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(
+            containerColor = if (answered == null) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = if (answered == null) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Header(icon, title)
+            when (val r = item.request) {
+                is PendingRequest.Approval -> ApprovalBody(r, answered == null && enabled, onAnswer)
+                is PendingRequest.Clarify -> ClarifyBody(r, answered == null && enabled, onAnswer)
+                is PendingRequest.Secret -> SecretBody(r, answered == null && enabled, onAnswer)
+            }
+            AnimatedContent(answered, label = "answered") { a ->
+                if (a != null) {
+                    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = LocalHermesColors.current.success)
+                            Spacer(Modifier.size(6.dp))
+                            Text(a, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                } else if (!enabled) {
+                    Text(
+                        "Answer this from the desktop: this connection has no desktop gateway.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(icon: ImageVector, title: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null)
+        Spacer(Modifier.size(10.dp))
+        Text(title, style = MaterialTheme.typography.titleMediumEmphasized)
+    }
+}
+
+@Composable
+private fun ApprovalBody(r: PendingRequest.Approval, enabled: Boolean, onAnswer: (RequestAnswer, String) -> Unit) {
+    r.description?.takeIf { it != r.command }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+        Text(
+            r.command,
+            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(14.dp),
+        )
+    }
+    val full = !r.cardOnly
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { onAnswer(RequestAnswer.Approval("deny"), "Denied") }, enabled = enabled,
+                modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes(),
+            ) { Text("Deny") }
+            Button(
+                onClick = { onAnswer(RequestAnswer.Approval("once"), "Approved once") }, enabled = enabled,
+                modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes(),
+            ) { Text("Approve once") }
+        }
+        if (full) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(
+                    onClick = { onAnswer(RequestAnswer.Approval("session"), "Approved for this session") }, enabled = enabled,
+                    modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes(),
+                ) { Text("This session") }
+                if (r.allowPermanent) {
+                    FilledTonalButton(
+                        onClick = { onAnswer(RequestAnswer.Approval("always"), "Always allowed") }, enabled = enabled,
+                        modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes(),
+                    ) { Text("Always") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClarifyBody(r: PendingRequest.Clarify, enabled: Boolean, onAnswer: (RequestAnswer, String) -> Unit) {
+    val answers = remember { mutableStateMapOf<String, String>() }
+    r.questions.forEach { q ->
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(q.text, style = MaterialTheme.typography.bodyLarge)
+            if (q.choices.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    q.choices.forEach { choice ->
+                        val current = answers[q.id].orEmpty()
+                        val selected = if (q.multiSelect) choice in current.split(", ") else current == choice
+                        FilterChip(
+                            selected = selected,
+                            enabled = enabled,
+                            onClick = {
+                                answers[q.id] = if (q.multiSelect) {
+                                    val set = current.split(", ").filter { it.isNotBlank() }.toMutableSet()
+                                    if (!set.add(choice)) set.remove(choice)
+                                    set.joinToString(", ")
+                                } else choice
+                            },
+                            label = { Text(choice + if (choice == q.recommended) " · suggested" else "") },
+                        )
+                    }
+                }
+            }
+            var other by rememberSaveable(q.id) { mutableStateOf("") }
+            OutlinedTextField(
+                value = other,
+                onValueChange = { other = it; answers[q.id] = it },
+                enabled = enabled,
+                label = { Text(if (q.choices.isEmpty()) "Your answer" else "Or type an answer") },
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = { onAnswer(RequestAnswer.Clarify(r.questions.associate { it.id to "" }), "Skipped") }, enabled = enabled) { Text("Skip") }
+        Spacer(Modifier.weight(1f))
+        Button(
+            onClick = { onAnswer(RequestAnswer.Clarify(r.questions.associate { it.id to answers[it.id].orEmpty() }), "Answered") },
+            enabled = enabled && r.questions.all { !answers[it.id].isNullOrBlank() },
+            shapes = ButtonDefaults.shapes(),
+        ) { Text("Send answer") }
+    }
+}
+
+@Composable
+private fun SecretBody(r: PendingRequest.Secret, enabled: Boolean, onAnswer: (RequestAnswer, String) -> Unit) {
+    var value by remember { mutableStateOf("") }
+    Text(r.prompt + (r.envVar?.let { " ($it)" } ?: ""), style = MaterialTheme.typography.bodyMedium)
+    OutlinedTextField(
+        value = value,
+        onValueChange = { value = it },
+        enabled = enabled,
+        singleLine = true,
+        label = { Text(if (r.isSudo) "Password" else "Value") },
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Text("Sent once to your gateway and not kept on this phone.", style = MaterialTheme.typography.bodySmall)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = { onAnswer(RequestAnswer.Secret(null), "Declined") }, enabled = enabled) { Text("Decline") }
+        Spacer(Modifier.weight(1f))
+        Button(
+            onClick = { onAnswer(RequestAnswer.Secret(value), "Sent"); value = "" },
+            enabled = enabled && value.isNotEmpty(),
+            shapes = ButtonDefaults.shapes(),
+        ) { Text("Send") }
+    }
+}

@@ -1,0 +1,204 @@
+package com.ryderdavid.hermes.ui.chat
+
+import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.clickable
+import coil3.compose.AsyncImage
+import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.compose.elements.highlightedCodeBlock
+import com.mikepenz.markdown.compose.elements.highlightedCodeFence
+import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.markdownColor
+import com.mikepenz.markdown.m3.markdownTypography
+import com.ryderdavid.hermes.core.model.TranscriptItem
+import com.ryderdavid.hermes.ui.components.TooltipIconButton
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import android.content.ClipData
+import androidx.compose.ui.platform.toClipEntry
+
+/** The person's message: a tonal bubble on the end side, with a tighter corner at its tail. */
+@Composable
+fun UserMessage(item: TranscriptItem.Message, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+        if (item.imageUris.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), modifier = Modifier.padding(bottom = 6.dp)) {
+                item.imageUris.forEach { uri ->
+                    AsyncImage(
+                        model = uri, contentDescription = "Attached image", contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(120.dp).clip(MaterialTheme.shapes.large),
+                    )
+                }
+            }
+        }
+        if (item.text.isNotBlank()) {
+            Surface(
+                color = if (item.failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
+                contentColor = if (item.failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                shape = RoundedCornerShape(24.dp, 24.dp, 6.dp, 24.dp),
+                modifier = Modifier.widthIn(max = 560.dp).padding(start = 48.dp),
+            ) {
+                SelectionContainer {
+                    Text(item.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                }
+            }
+        }
+        if (item.failed) {
+            Text("Not sent", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp, end = 8.dp))
+        }
+    }
+}
+
+/** The agent's reply: full-width markdown, no bubble, with reasoning folded above and actions below. */
+@Composable
+fun AssistantMessage(item: TranscriptItem.Message, showReasoning: Boolean, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().animateContentSize()) {
+        if (showReasoning && !item.reasoning.isNullOrBlank()) {
+            Reasoning(item.reasoning, streaming = item.streaming && item.text.isBlank())
+            Spacer(Modifier.size(8.dp))
+        }
+        if (item.text.isNotBlank()) {
+            SelectionContainer { MarkdownText(item.text) }
+        }
+        if (!item.streaming && item.text.isNotBlank()) {
+            ReplyActions(item.text)
+        }
+    }
+}
+
+@Composable
+fun MarkdownText(text: String, modifier: Modifier = Modifier) {
+    val t = MaterialTheme.typography
+    Markdown(
+        content = text,
+        colors = markdownColor(),
+        typography = markdownTypography(
+            h1 = t.headlineSmallEmphasized,
+            h2 = t.titleLargeEmphasized,
+            h3 = t.titleMediumEmphasized,
+            h4 = t.titleMedium,
+            h5 = t.titleSmall,
+            h6 = t.titleSmall,
+            text = t.bodyLarge,
+            paragraph = t.bodyLarge,
+            code = t.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+            inlineCode = t.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+        ),
+        components = markdownComponents(codeBlock = highlightedCodeBlock, codeFence = highlightedCodeFence),
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun Reasoning(text: String, streaming: Boolean) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val transition = rememberInfiniteTransition(label = "thinking")
+    val alpha by transition.animateFloat(0.5f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "alpha")
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.clip(MaterialTheme.shapes.large).clickable { open = !open },
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).animateContentSize()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Outlined.Lightbulb, null, tint = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.size(18.dp).then(if (streaming) Modifier.graphicsAlpha(alpha) else Modifier),
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    if (streaming) "Thinking…" else "Thought process",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Icon(Icons.Rounded.ExpandMore, null, modifier = Modifier.size(18.dp).rotate(if (open) 180f else 0f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            AnimatedVisibility(open) {
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun Modifier.graphicsAlpha(value: Float) = graphicsLayer { alpha = value }
+
+@Composable
+private fun ReplyActions(text: String) {
+    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+        TooltipIconButton(Icons.Rounded.ContentCopy, "Copy", {
+            scope.launch { clipboard.setClipEntry(ClipData.newPlainText("Reply", text).toClipEntry()) }
+        })
+        TooltipIconButton(Icons.Rounded.Share, "Share", {
+            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }, null))
+        })
+    }
+}
+
+@Composable
+fun NoticeRow(item: TranscriptItem.Notice, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Surface(
+            color = if (item.isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = if (item.isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            shape = RoundedCornerShape(50),
+        ) {
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (item.isError) Icons.Rounded.ErrorOutline else Icons.Rounded.Info, null, Modifier.size(16.dp))
+                Spacer(Modifier.size(8.dp))
+                Text(item.text, style = MaterialTheme.typography.labelLarge, maxLines = 3)
+            }
+        }
+    }
+}

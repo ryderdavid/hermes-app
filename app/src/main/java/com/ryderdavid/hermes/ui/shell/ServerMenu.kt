@@ -1,0 +1,105 @@
+package com.ryderdavid.hermes.ui.shell
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavKey
+import com.ryderdavid.hermes.core.network.SocketState
+import com.ryderdavid.hermes.ui.navigation.ServersRoute
+import com.ryderdavid.hermes.ui.navigation.SettingsRoute
+import com.ryderdavid.hermes.ui.util.LocalAppContainer
+import com.ryderdavid.hermes.ui.util.LocalWorkspace
+import kotlinx.coroutines.launch
+
+/**
+ * The server mark in every tab header: the server's initial in an M3E
+ * shape, tinted by connection health, opening a grouped menu of servers and
+ * settings (servers and actions as separate rounded groups).
+ */
+@Composable
+fun ServerMenuButton(onNavigate: (NavKey) -> Unit) {
+    val container = LocalAppContainer.current
+    val workspace = LocalWorkspace.current
+    val connections by container.connections.connections.collectAsStateWithLifecycle(initialValue = emptyList())
+    val socketState by workspace.socketState.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    val healthy = socketState == SocketState.Ready
+    Box {
+        IconButton(onClick = { open = true }) {
+            Surface(
+                shape = MaterialShapes.Cookie7Sided.toShape(),
+                color = if (healthy) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        workspace.connection.label.take(1).uppercase(),
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        color = if (healthy) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+            }
+        }
+        DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
+            val count = 2
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, count)) {
+                connections.forEachIndexed { i, c ->
+                    val selected = c.id == workspace.connection.id
+                    SelectableDropdownMenuItem(
+                        selected = selected,
+                        onClick = {
+                            open = false
+                            scope.launch { container.open(c.id) }
+                        },
+                        text = { Text(c.label) },
+                        supportingText = {
+                            Text(if (selected && !healthy) "Reconnecting…" else c.displayAddress)
+                        },
+                        leadingIcon = { Icon(Icons.Rounded.Dns, null) },
+                        shapes = MenuDefaults.itemShape(i, connections.size),
+                    )
+                }
+            }
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, count)) {
+                DropdownMenuItem(
+                    text = { Text("Manage servers") },
+                    leadingIcon = { Icon(Icons.Rounded.Tune, null) },
+                    onClick = { open = false; onNavigate(ServersRoute) },
+                    shape = MenuDefaults.leadingItemShape,
+                )
+                DropdownMenuItem(
+                    text = { Text("Settings") },
+                    leadingIcon = { Icon(Icons.Rounded.Settings, null) },
+                    onClick = { open = false; onNavigate(SettingsRoute) },
+                    shape = MenuDefaults.trailingItemShape,
+                )
+            }
+        }
+    }
+}
