@@ -32,19 +32,17 @@ class TurnNotifier(private val context: Context, private val container: AppConta
     private var jobs: List<Job> = emptyList()
 
     init {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = context.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_REPLIES, context.getString(R.string.notification_channel_turns), NotificationManager.IMPORTANCE_DEFAULT),
-            )
-            nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ATTENTION, "Needs you", NotificationManager.IMPORTANCE_HIGH)
-                    .apply { description = "Approvals and questions from the agent" },
-            )
-            nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_KEEPALIVE, context.getString(R.string.notification_channel_keepalive), NotificationManager.IMPORTANCE_LOW),
-            )
-        }
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_REPLIES, context.getString(R.string.notification_channel_turns), NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ATTENTION, "Needs you", NotificationManager.IMPORTANCE_HIGH)
+                .apply { description = "Approvals and questions from the agent" },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_KEEPALIVE, context.getString(R.string.notification_channel_keepalive), NotificationManager.IMPORTANCE_LOW),
+        )
     }
 
     private val inBackground: Boolean

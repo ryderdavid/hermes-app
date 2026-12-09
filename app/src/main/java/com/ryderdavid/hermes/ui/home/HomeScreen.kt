@@ -124,7 +124,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                         ListGroup(title = "Running") {
                             runningChats.forEach { c ->
                                 item {
-                                    val s = c.state.value
+                                    val s by c.state.collectAsStateWithLifecycle()
                                     GroupRow(
                                         headline = s.title ?: "New chat",
                                         supporting = s.status ?: "Working…",
