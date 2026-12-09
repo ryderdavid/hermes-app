@@ -1,6 +1,7 @@
 package com.ryderdavid.hermes.ui.shell
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dns
@@ -10,6 +11,7 @@ import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
@@ -66,9 +68,12 @@ fun ServerMenuButton(onNavigate: (NavKey) -> Unit) {
                 }
             }
         }
+        // One menu container, servers then actions, split by the menu divider (Expressive "menu with
+        // divider"). Two DropdownMenuGroups each drew their own surface and shadow with no spacing,
+        // so they read as two cards stacked on each other.
         DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
-            val count = 2
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, count)) {
+            val total = connections.size + 2
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
                 connections.forEachIndexed { i, c ->
                     val selected = c.id == workspace.connection.id
                     SelectableDropdownMenuItem(
@@ -82,16 +87,15 @@ fun ServerMenuButton(onNavigate: (NavKey) -> Unit) {
                             Text(if (selected && !healthy) "Reconnecting…" else c.displayAddress)
                         },
                         leadingIcon = { Icon(Icons.Rounded.Dns, null) },
-                        shapes = MenuDefaults.itemShape(i, connections.size),
+                        shapes = MenuDefaults.itemShape(i, total),
                     )
                 }
-            }
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, count)) {
+                HorizontalDivider(Modifier.padding(MenuDefaults.HorizontalDividerPadding))
                 DropdownMenuItem(
                     text = { Text("Manage servers") },
                     leadingIcon = { Icon(Icons.Rounded.Tune, null) },
                     onClick = { open = false; onNavigate(ServersRoute) },
-                    shape = MenuDefaults.leadingItemShape,
+                    shape = MenuDefaults.middleItemShape,
                 )
                 DropdownMenuItem(
                     text = { Text("Settings") },
