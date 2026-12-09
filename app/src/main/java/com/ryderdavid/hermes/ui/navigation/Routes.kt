@@ -28,3 +28,6 @@ sealed interface TopLevel : NavKey
 @Serializable data object ServersRoute : NavKey
 @Serializable data class ServerEditRoute(val id: String? = null) : NavKey
 @Serializable data object AboutRoute : NavKey
+@Serializable data object NotificationSettingsRoute : NavKey
+@Serializable data object VoiceSettingsRoute : NavKey
+@Serializable data object DefaultModelRoute : NavKey

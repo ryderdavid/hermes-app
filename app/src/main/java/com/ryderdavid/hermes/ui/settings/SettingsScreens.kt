@@ -23,6 +23,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.DensitySmall
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Fingerprint
@@ -81,6 +85,14 @@ import com.ryderdavid.hermes.ui.navigation.AboutRoute
 import com.ryderdavid.hermes.ui.navigation.AppearanceRoute
 import com.ryderdavid.hermes.ui.navigation.ServersRoute
 import com.ryderdavid.hermes.ui.theme.HermesSeeds
+import com.ryderdavid.hermes.data.prefs.ChatDensity
+import com.ryderdavid.hermes.data.prefs.ClientPreferences
+import com.ryderdavid.hermes.data.prefs.ClientSettings
+import com.ryderdavid.hermes.ui.backup.BackupRestoreGroup
+import com.ryderdavid.hermes.ui.navigation.DefaultModelRoute
+import com.ryderdavid.hermes.ui.navigation.NotificationSettingsRoute
+import com.ryderdavid.hermes.ui.navigation.VoiceSettingsRoute
+import com.ryderdavid.hermes.ui.voice.voiceSummary
 import com.ryderdavid.hermes.ui.util.LocalAppContainer
 import kotlinx.coroutines.launch
 
@@ -95,6 +107,8 @@ fun SettingsScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
         mutableStateOf(Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
     }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notificationsGranted = it }
+    val clientPrefs = remember { ClientPreferences(context) }
+    val client by clientPrefs.settings.collectAsStateWithLifecycle(initialValue = ClientSettings())
 
     HermesScaffold(title = "Settings", onBack = onBack) { padding ->
         LazyColumn(
@@ -114,6 +128,20 @@ fun SettingsScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
                     item { SwitchRow("Show thinking", settings.showReasoning, { v -> scope.launch { prefs.setShowReasoning(v) } }, supporting = "Fold the model's reasoning above replies", icon = Icons.Rounded.Lightbulb) }
                     item { SwitchRow("Show tool activity", settings.showToolActivity, { v -> scope.launch { prefs.setShowToolActivity(v) } }, supporting = "Each tool the agent uses, as it runs", icon = Icons.Rounded.Build) }
                     item { SwitchRow("Haptics", settings.haptics, { v -> scope.launch { prefs.setHaptics(v) } }, icon = Icons.Rounded.Vibration) }
+                    item {
+                        SwitchRow(
+                            "Compact messages", client.chatDensity == ChatDensity.Compact,
+                            { v -> scope.launch { clientPrefs.setChatDensity(if (v) ChatDensity.Compact else ChatDensity.Comfortable) } },
+                            supporting = "Tighter bubbles so more messages fit on screen", icon = Icons.Rounded.DensitySmall,
+                        )
+                    }
+                    item {
+                        SwitchRow(
+                            "Show message metadata", client.showMessageMetadata,
+                            { v -> scope.launch { clientPrefs.setShowMessageMetadata(v) } },
+                            supporting = "For debugging: shows each message's stored fields", icon = Icons.Rounded.BugReport,
+                        )
+                    }
                 }
             }
             item {
@@ -125,7 +153,14 @@ fun SettingsScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
                             onClick = { if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) },
                         )
                     }
-                    item { SwitchRow("Reply finished", settings.notifyOnReply, { v -> scope.launch { prefs.setNotifyOnReply(v) } }, supporting = "When you're away from the app", icon = Icons.Rounded.Notifications) }
+                    item {
+                        GroupRow(
+                            "Notification settings",
+                            supporting = if (client.notifications.enabled) "Approvals, questions, finished and failed replies" else "Off",
+                            icon = Icons.Rounded.Notifications,
+                            onClick = { onNavigate(NotificationSettingsRoute) },
+                        )
+                    }
                     item { SwitchRow("Keep turns running", settings.keepAliveDuringTurns, { v -> scope.launch { prefs.setKeepAlive(v) } }, supporting = "Stay connected in the background while a reply streams", icon = Icons.Rounded.Sync) }
                 }
             }
@@ -134,6 +169,13 @@ fun SettingsScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
                     item { SwitchRow("Lock with biometrics", settings.biometricLock, { v -> scope.launch { prefs.setBiometricLock(v) } }, supporting = "Ask for your fingerprint or face when opening Hermes", icon = Icons.Rounded.Fingerprint) }
                 }
             }
+            item {
+                ListGroup(title = "Model and voice") {
+                    item { GroupRow("Profile default model", supporting = "The model new chats on this server use", icon = Icons.Rounded.SmartToy, onClick = { onNavigate(DefaultModelRoute) }) }
+                    item { GroupRow("Read-aloud voice", supporting = voiceSummary(client.voice), icon = Icons.Rounded.RecordVoiceOver, onClick = { onNavigate(VoiceSettingsRoute) }) }
+                }
+            }
+            item { BackupRestoreGroup() }
             item {
                 ListGroup {
                     item { GroupRow("About Hermes", supporting = "Version ${BuildConfig.VERSION_NAME}", icon = Icons.Rounded.Info, onClick = { onNavigate(AboutRoute) }) }
@@ -320,6 +362,7 @@ fun AboutScreen(onBack: () -> Unit) {
                     }
                 }
             }
+            item { UpdatesGroup() }
             item {
                 Text(
                     "Google Sans Flex is used under the SIL Open Font License. Google Sans Flex is a trademark of Google LLC; this app is not affiliated with Google.",

@@ -17,6 +17,8 @@ import com.ryderdavid.hermes.AppContainer
 import com.ryderdavid.hermes.MainActivity
 import com.ryderdavid.hermes.R
 import com.ryderdavid.hermes.core.model.PendingRequest
+import com.ryderdavid.hermes.data.prefs.ClientPreferences
+import com.ryderdavid.hermes.data.prefs.NotificationKind
 import com.ryderdavid.hermes.data.workspace.Workspace
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -30,6 +32,7 @@ import kotlinx.coroutines.launch
 class TurnNotifier(private val context: Context, private val container: AppContainer) {
     private val manager = NotificationManagerCompat.from(context)
     private var jobs: List<Job> = emptyList()
+    private val clientPrefs = ClientPreferences(context)
 
     init {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -54,24 +57,32 @@ class TurnNotifier(private val context: Context, private val container: AppConta
         jobs = listOf(
             scope.launch {
                 workspace.outcomes.collect { outcome ->
-                    val settings = container.preferences.settings.first()
-                    if (!settings.notifyOnReply || !inBackground) return@collect
-                    val title = outcome.title ?: "Hermes"
-                    val text = outcome.error ?: outcome.preview?.let(::plainText)?.takeIf { it.isNotBlank() } ?: "Reply finished"
+                    val prefs = clientPrefs.current().notifications
+                    val kind = if (outcome.error != null) NotificationKind.TurnError else NotificationKind.TurnDone
+                    if (!prefs.kindEnabled(kind) || !inBackground) return@collect
+                    val generic = if (outcome.error != null) "The turn failed" else "Reply finished"
+                    val title = if (prefs.hideContent) "Hermes" else outcome.title ?: "Hermes"
+                    val text = if (prefs.hideContent) generic
+                        else outcome.error ?: outcome.preview?.let(::plainText)?.takeIf { it.isNotBlank() } ?: generic
                     post(outcome.chatKey.hashCode(), CHANNEL_REPLIES, title, text, outcome.chatKey, outcome.sessionId)
                 }
             },
             scope.launch {
                 workspace.attentionEvents.collect { item ->
                     if (!inBackground) return@collect
+                    val prefs = clientPrefs.current().notifications
+                    val kind = if (item.request is PendingRequest.Approval) NotificationKind.Approval else NotificationKind.Input
+                    if (!prefs.kindEnabled(kind)) return@collect
                     val (headline, body) = when (val r = item.request) {
                         is PendingRequest.Approval -> "Approval needed" to r.command
                         is PendingRequest.Clarify -> "Hermes has a question" to (r.questions.firstOrNull()?.text ?: "")
                         is PendingRequest.Secret -> "Hermes needs a secret" to r.prompt
                     }
+                    // Hidden content also drops Approve/Deny: nobody should approve a command they cannot see.
                     post(
-                        item.request.requestId.hashCode(), CHANNEL_ATTENTION, headline, body, item.chatKey, item.sessionId,
-                        approval = item.request as? PendingRequest.Approval,
+                        item.request.requestId.hashCode(), CHANNEL_ATTENTION, headline,
+                        if (prefs.hideContent) "Open Hermes to answer" else body, item.chatKey, item.sessionId,
+                        approval = (item.request as? PendingRequest.Approval)?.takeIf { !prefs.hideContent },
                     )
                 }
             },
@@ -96,6 +107,26 @@ class TurnNotifier(private val context: Context, private val container: AppConta
                 TurnKeepAliveService.start(context)
             }
         }
+    }
+
+    /** Whether the system lets this app post notifications at all. */
+    fun permissionGranted(): Boolean =
+        (Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+            manager.areNotificationsEnabled()
+
+    /** Posts a test notification now, foreground or not. False when the system blocks it. */
+    fun sendTest(): Boolean {
+        if (!manager.areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return false
+        val builder = NotificationCompat.Builder(context, CHANNEL_REPLIES)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle("Hermes notification test")
+            .setContentText("If you can see this, native notifications are working.")
+            .setAutoCancel(true)
+        return runCatching { manager.notify(TEST_NOTIFICATION_ID, builder.build()) }.isSuccess
     }
 
     private fun post(
@@ -157,6 +188,7 @@ class TurnNotifier(private val context: Context, private val container: AppConta
             .replace(Regex("""\s+"""), " ")
             .trim()
 
+        private const val TEST_NOTIFICATION_ID = 0x7E57
         const val CHANNEL_REPLIES = "hermes_replies"
         const val CHANNEL_ATTENTION = "hermes_attention"
         const val CHANNEL_KEEPALIVE = "hermes_keepalive"

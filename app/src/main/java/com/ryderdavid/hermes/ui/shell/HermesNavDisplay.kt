@@ -50,6 +50,12 @@ import com.ryderdavid.hermes.ui.settings.SettingsScreen
 import com.ryderdavid.hermes.ui.workspace.KeysScreen
 import com.ryderdavid.hermes.ui.workspace.MemoryScreen
 import com.ryderdavid.hermes.ui.workspace.SkillsScreen
+import com.ryderdavid.hermes.ui.navigation.DefaultModelRoute
+import com.ryderdavid.hermes.ui.navigation.NotificationSettingsRoute
+import com.ryderdavid.hermes.ui.navigation.VoiceSettingsRoute
+import com.ryderdavid.hermes.ui.settings.DefaultModelScreen
+import com.ryderdavid.hermes.ui.settings.NotificationSettingsScreen
+import com.ryderdavid.hermes.ui.voice.VoicePickerScreen
 
 @Composable
 fun HermesNavDisplay(backStack: NavBackStack<NavKey>) {
@@ -100,6 +106,9 @@ fun HermesNavDisplay(backStack: NavBackStack<NavKey>) {
             entry<AboutRoute> { AboutScreen(onBack = back) }
             entry<ServersRoute> { ServersScreen(onNavigate = push, onBack = back) }
             entry<ServerEditRoute> { r -> ServerEditScreen(r.id, onDone = back) }
+            entry<NotificationSettingsRoute> { NotificationSettingsScreen(onBack = back) }
+            entry<VoiceSettingsRoute> { VoicePickerScreen(onBack = back) }
+            entry<DefaultModelRoute> { DefaultModelScreen(onBack = back) }
         },
     )
 }

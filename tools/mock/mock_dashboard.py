@@ -22,6 +22,10 @@ KEYS = [{"id": "k1", "display_name": "Anthropic", "owner": "anthropic", "status"
         {"id": "k2", "display_name": "GitHub", "owner": "github", "status": "missing", "source": None, "last4": None}]
 
 
+CURRENT_MODEL = {"provider": "anthropic", "model": "claude-opus-5-5"}
+LAST_BODY = [b""]
+
+
 def route(method, path):
     u = urlparse(path); p = u.path
     if p == "/api/auth/ws-ticket": return {"ticket": "t-%d" % time.time_ns()}
@@ -31,7 +35,12 @@ def route(method, path):
     if p == "/api/skills": return {"skills": SKILLS}
     if p == "/api/memory": return MEMORY
     if p == "/api/model/options": return MODELS
-    if p == "/api/model/info": return {"provider": "anthropic", "model": "claude-opus-5-5"}
+    if p == "/api/model/info": return CURRENT_MODEL
+    if p == "/api/model/set" and method == "POST":
+        # Settings > Profile default model: remember the choice so model/info reports it.
+        body = json.loads(LAST_BODY[0] or b"{}")
+        CURRENT_MODEL.update(provider=body.get("provider"), model=body.get("model"))
+        return {"ok": True}
     if p == "/api/sessions/search": return {"results": [{"session_id": "s3", "title": "Debug flaky socket test", "snippet": "the heartbeat timer races the close"}]}
     if p == "/api/sessions": return {"sessions": []}
     return None
@@ -69,7 +78,7 @@ async def conn(reader, writer):
             if not h: break
             k, v = h.split(":", 1); headers[k.strip().lower()] = v.strip()
         n = int(headers.get("content-length", 0))
-        if n: await reader.readexactly(n)
+        LAST_BODY[0] = await reader.readexactly(n) if n else b""
         sys.stderr.write("HTTP %s %s\n" % (method, path))
         if urlparse(path).path == "/api/ws" and headers.get("upgrade", "").lower() == "websocket":
             acc = base64.b64encode(hashlib.sha1((headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
