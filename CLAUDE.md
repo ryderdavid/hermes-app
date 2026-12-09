@@ -57,6 +57,30 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 - If a required sync or push is blocked, stop and report the exact command and error.
 <!-- END BEADS INTEGRATION -->
 
+## Git authority (owner's standing instruction, 2026-12-09)
+
+This repository opts in to the **Team-maintainer** profile. It overrides the
+"Conservative (default)" wording in the Beads block.
+
+Inside the owner's repository (`origin`, `ryderdavid/hermes-compose`), once
+the repository's checks pass, agents may do the following without asking:
+
+- commit, and push branches;
+- merge into `main` when the work calls for it. Use merge commits. Do not
+  squash and do not rebase away history, so any change can be rolled back;
+- tag and publish a release, following the release steps in this file.
+
+Tag every build that goes onto a device or into production, so there is
+always a last working release to roll back to.
+
+Still ask first: force-pushing or otherwise rewriting pushed history, and
+deleting branches, tags or releases.
+
+Never: push, open pull requests or publish anything to an upstream
+repository.
+
+If checks fail, do not commit to a shared branch, merge or release. Report
+the failure.
 
 ## Build & Test
 
