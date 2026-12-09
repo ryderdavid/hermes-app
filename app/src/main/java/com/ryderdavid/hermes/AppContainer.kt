@@ -30,6 +30,9 @@ class AppContainer(val context: Context) {
     val workspace: StateFlow<Workspace?> = _workspace.asStateFlow()
     private val switchLock = Mutex()
 
+    /** Foreground and network-change hooks that reconnect the current socket at once. */
+    val reconnectTriggers = ReconnectTriggers(context) { _workspace.value }
+
     suspend fun open(connectionId: String): Workspace? = switchLock.withLock {
         _workspace.value?.let { if (it.connection.id == connectionId) return it }
         val resolved = connections.resolve(connectionId) ?: return null

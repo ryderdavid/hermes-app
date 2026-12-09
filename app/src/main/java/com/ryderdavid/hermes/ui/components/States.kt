@@ -3,11 +3,16 @@ package com.ryderdavid.hermes.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
@@ -16,11 +21,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.ryderdavid.hermes.core.network.ReconnectPolicy
+import com.ryderdavid.hermes.core.network.SocketState
 
 /** Centered M3 Expressive loading indicator (the morphing shape loader). */
 @Composable
@@ -78,5 +91,84 @@ fun MessageState(
                 Button(onClick = onAction, modifier = Modifier.padding(top = 8.dp)) { Text(actionLabel) }
             }
         }
+    }
+}
+
+/** "Reconnecting to Mac Studio…" */
+fun reconnectingLabel(serverName: String): String = "Reconnecting to $serverName\u2026"
+
+/**
+ * A whole page waiting on the gateway socket: the expressive loading
+ * indicator, what is happening in words, and a low-emphasis "Try now"
+ * that reconnects at once instead of waiting out the backoff.
+ */
+@Composable
+fun ReconnectingState(
+    serverName: String,
+    onTryNow: () -> Unit,
+    modifier: Modifier = Modifier,
+    body: String? = null,
+) {
+    Box(modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.widthIn(max = 420.dp),
+        ) {
+            LoadingIndicator(Modifier.size(56.dp))
+            Text(reconnectingLabel(serverName), style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center)
+            if (body != null) {
+                Text(body, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            }
+            TextButton(onClick = onTryNow) { Text("Try now") }
+        }
+    }
+}
+
+/**
+ * A page section waiting on the gateway socket, in place of a bare spinner.
+ * [onTryNow] null leaves the action off (another note on the page has it).
+ */
+@Composable
+fun ReconnectingNote(
+    text: String,
+    modifier: Modifier = Modifier,
+    detail: String? = null,
+    onTryNow: (() -> Unit)? = null,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(start = 12.dp, top = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            LoadingIndicator(Modifier.size(40.dp))
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                Text(text, style = MaterialTheme.typography.bodyLarge)
+                if (detail != null) {
+                    Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (onTryNow != null) TextButton(onClick = onTryNow) { Text("Try now") }
+        }
+    }
+}
+
+/**
+ * Reloads a screen's data when the socket comes back, if its last load failed
+ * (typically a 20 s wait for the socket that ran out), so it never sits on an
+ * error once the connection is back.
+ */
+@Composable
+fun ReloadWhenReconnected(socketState: SocketState, loadFailed: Boolean, reload: () -> Unit) {
+    val failed by rememberUpdatedState(loadFailed)
+    val currentReload by rememberUpdatedState(reload)
+    var wasReady by remember { mutableStateOf(socketState == SocketState.Ready) }
+    LaunchedEffect(socketState) {
+        val ready = socketState == SocketState.Ready
+        if (ReconnectPolicy.shouldReloadOnReady(wasReady, ready, failed)) currentReload()
+        wasReady = ready
     }
 }

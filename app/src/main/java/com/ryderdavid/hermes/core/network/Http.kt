@@ -20,7 +20,16 @@ import kotlin.coroutines.resumeWithException
 
 /** Shared HTTP stack: one connection pool for the whole app. */
 object Http {
+    /** Falls back to a host's last known address when DNS fails; see [useAddressStore]. */
+    val dns = LastKnownAddressDns()
+
+    /** Keeps remembered addresses across restarts; call once at app start, before any request. */
+    fun useAddressStore(store: AddressStore) {
+        dns.store = store
+    }
+
     val client: OkHttpClient = OkHttpClient.Builder()
+        .dns(dns)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
