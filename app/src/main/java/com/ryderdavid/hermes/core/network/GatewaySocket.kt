@@ -136,16 +136,30 @@ class GatewaySocket(
         }
     }
 
-    private suspend fun connectOnce() {
-        val ticket = dashboard.let {
-            val response = Http.client.newCall(
-                Request.Builder().url("$base/api/auth/ws-ticket").apply {
-                    it.authHeaders().forEach { (k, v) -> header(k, v) }
-                }.json("POST", null).build(),
-            ).await().jsonOrThrow()
-            response.obj?.str("ticket") ?: throw IllegalStateException("Gateway gave no WebSocket ticket")
+    /**
+     * The upgrade's credential. A gateway that requires sign-in mints a
+     * single-use ticket. A loopback gateway (`hermes dashboard` on this
+     * machine, reached through a tunnel) has no sign-in to mint one from and
+     * refuses with 401; it takes the page's session token on the URL instead.
+     */
+    private suspend fun socketCredential(): String {
+        val headers = dashboard.authHeaders()
+        val response = Http.client.newCall(
+            Request.Builder().url("$base/api/auth/ws-ticket").apply {
+                headers.forEach { (k, v) -> header(k, v) }
+            }.json("POST", null).build(),
+        ).await()
+        val token = headers[DashboardApi.SESSION_TOKEN_HEADER]
+        if (response.code == 401 && token != null) {
+            response.close()
+            return "token=" + java.net.URLEncoder.encode(token, "UTF-8")
         }
-        val wsUrl = base.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") + "/api/ws?ticket=$ticket"
+        val ticket = response.jsonOrThrow().obj?.str("ticket") ?: throw IllegalStateException("Gateway gave no WebSocket ticket")
+        return "ticket=" + java.net.URLEncoder.encode(ticket, "UTF-8")
+    }
+
+    private suspend fun connectOnce() {
+        val wsUrl = base.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") + "/api/ws?" + socketCredential()
         val closed = CompletableDeferred<Throwable?>()
         val ready = CompletableDeferred<JsonObject>()
         val ws = Http.streaming.newWebSocket(Request.Builder().url(wsUrl).build(), object : WebSocketListener() {

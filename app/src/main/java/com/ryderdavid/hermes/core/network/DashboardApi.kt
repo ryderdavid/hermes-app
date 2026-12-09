@@ -52,7 +52,7 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
         val header = if (!user.isNullOrBlank() && !password.isNullOrBlank()) {
             login(user, password)
         } else {
-            pageToken()?.let { "X-Hermes-Session-Token" to it }
+            pageToken()?.let { SESSION_TOKEN_HEADER to it }
         }
         authHeader = header
         header
@@ -225,6 +225,7 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
     }
 
     companion object {
+        const val SESSION_TOKEN_HEADER = "X-Hermes-Session-Token"
         private val COOKIE = Regex("""((?:__Host-|__Secure-)?)hermes_session_at=([^;]+)""")
         private val TOKEN = Regex("""window\.__HERMES_SESSION_TOKEN__\s*=\s*"([^"]+)"""")
 
