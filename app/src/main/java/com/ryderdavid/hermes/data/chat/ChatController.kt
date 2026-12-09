@@ -55,6 +55,14 @@ class ChatController(
     private val _state = MutableStateFlow(ChatState(sessionId = initialSessionId, canAnswerRequests = supportsRequests))
     val state: StateFlow<ChatState> = _state.asStateFlow()
 
+    private val _threadSignals = kotlinx.coroutines.flow.MutableSharedFlow<ChatEvent.ThreadSignal>(extraBufferCapacity = 256)
+    /** This chat's thread events (`subagent.*`, `session.info`), for the threads controller. */
+    val threadSignals: kotlinx.coroutines.flow.SharedFlow<ChatEvent.ThreadSignal> = _threadSignals
+
+    private val _gatewayBinding = MutableStateFlow<GatewayBinding?>(null)
+    /** The chat's latest gateway bind (socket transport only); a new value after every bind or resume. */
+    val gatewayBinding: StateFlow<GatewayBinding?> = _gatewayBinding.asStateFlow()
+
     private var currentMessageKey: String? = null
     private var currentToolsKey: String? = null
     private var started = false
@@ -238,6 +246,12 @@ class ChatController(
             }
             is ChatEvent.Notice -> _state.update { it.copy(items = it.items + TranscriptItem.Notice("notice-${UUID.randomUUID()}", event.text, event.isError)) }
             is ChatEvent.Bound -> _state.update { it.copy(sessionId = event.storedSessionId) }
+            is ChatEvent.ThreadSignal -> if (event.type == ChatEvent.ThreadSignal.SESSION_BOUND) {
+                val sid = (event.payload["session_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                _gatewayBinding.update { GatewayBinding(sid, event.payload["info"], (it?.generation ?: 0) + 1) }
+            } else {
+                _threadSignals.tryEmit(event)
+            }
         }
     }
 

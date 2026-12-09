@@ -77,6 +77,7 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
         runtimeId = result.str("session_id")
         storedId = result.str("stored_session_id") ?: runtimeId
         storedId?.let { sink?.invoke(ChatEvent.Bound(it)) }
+        signalBound(result)
         return storedId
     }
 
@@ -103,6 +104,16 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
         } else if (inflight?.str("error") != null) {
             sink?.invoke(ChatEvent.TurnError(inflight.str("error")!!))
         }
+        signalBound(r)
+    }
+
+    /** Tells the threads layer the runtime session id thread calls must use, with the gateway's `session.info`. */
+    private fun signalBound(result: JsonObject) {
+        val payload = buildJsonObject {
+            runtimeId?.let { put("session_id", it) }
+            result["info"]?.let { put("info", it) }
+        }
+        sink?.invoke(ChatEvent.ThreadSignal(ChatEvent.ThreadSignal.SESSION_BOUND, payload))
     }
 
     private suspend fun <T> withSession(block: suspend (String) -> T): T {

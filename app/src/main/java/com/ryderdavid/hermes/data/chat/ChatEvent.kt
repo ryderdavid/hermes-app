@@ -24,7 +24,20 @@ sealed interface ChatEvent {
     data class Notice(val text: String, val isError: Boolean = false) : ChatEvent
     /** The gateway assigned or confirmed the durable session id. */
     data class Bound(val storedSessionId: String) : ChatEvent
+    /**
+     * A thread (background subagent) event of this chat (`subagent.*`, `session.info`), or
+     * [SESSION_BOUND] after a bind or resume, carrying the runtime `session_id` and its `info`.
+     * The transcript ignores these; the threads controller consumes them.
+     */
+    data class ThreadSignal(val type: String, val payload: kotlinx.serialization.json.JsonObject) : ChatEvent {
+        companion object {
+            const val SESSION_BOUND = "client.session_bound"
+        }
+    }
 }
+
+/** The chat's latest gateway bind: its runtime session id (valid on this socket) and `session.info`. */
+data class GatewayBinding(val sessionId: String?, val info: kotlinx.serialization.json.JsonElement?, val generation: Int)
 
 /** What the person chose on a request card. */
 sealed interface RequestAnswer {
