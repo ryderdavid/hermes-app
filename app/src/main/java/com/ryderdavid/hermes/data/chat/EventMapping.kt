@@ -57,7 +57,7 @@ fun mapGatewayEvent(type: String, p: JsonObject): List<ChatEvent> = when (type) 
         listOf(ChatEvent.ToolFinished(it, p.str("summary"), p.str("error"), p.double("duration_s")))
     }.orEmpty()
     "session.title" -> p.str("title")?.let { listOf(ChatEvent.Title(it)) }.orEmpty()
-    "session.usage", "session.info" -> listOfNotNull(usage(p.objAt("usage")))
+    "session.usage", "session.info" -> listOfNotNull(usage(p.objAt("usage")), if (type == "session.info") ChatEvent.ThreadSignal(type, p) else null)
     "notification.show" -> p.str("text")?.let { listOf(ChatEvent.Notice(it, p.str("level") == "error")) }.orEmpty()
     "background.complete", "review.summary" -> (p.str("headline") ?: p.str("text"))?.let { listOf(ChatEvent.Notice(it)) }.orEmpty()
     "model.progress" -> {
@@ -66,7 +66,7 @@ fun mapGatewayEvent(type: String, p: JsonObject): List<ChatEvent> = when (type) 
         listOf(ChatEvent.Status("$phase$pct"))
     }
     "request.cancel" -> p.str("id")?.let { listOf(ChatEvent.RequestCancelled(it)) }.orEmpty()
-    else -> emptyList()
+    else -> if (type.startsWith("subagent.")) listOf(ChatEvent.ThreadSignal(type, p)) else emptyList()
 }
 
 private fun usage(u: JsonObject?): ChatEvent.Usage? {

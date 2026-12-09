@@ -21,6 +21,113 @@ PROJECTS = [{"id": "p1", "name": "Hermes app", "description": "Compose rewrite",
 KEYS = [{"id": "k1", "display_name": "Anthropic", "owner": "anthropic", "status": "ok", "source": "env", "last4": "a1b2"},
         {"id": "k2", "display_name": "GitHub", "owner": "github", "status": "missing", "source": None, "last4": None}]
 
+# --- Agent threads and project boards (test data only) -----------------------
+# A prompt containing "thread" or "delegate" starts two threads: one reports an
+# update and finishes; the other asks a question and waits for the answer.
+THREAD_CAPS = ["threads.roster", "threads.steer", "threads.messages", "threads.continue", "threads.transcript", "coordinator_mode"]
+THREADS = {}        # runtime session id -> {subagent_id: thread dict}
+SESSION_ROWS = {}   # stored session id -> history rows served by /api/sessions/{id}/messages
+KANBAN = {}         # runtime session id -> [kanban card]
+DELEGATION = {"paused": False}
+
+def wants_threads(text): return any(w in (text or "").lower() for w in ("thread", "delegate"))
+def stored_of(sid): return "ws-" + sid.split("-", 1)[1] if sid and sid.startswith("rt-") else sid
+def hms(t): return time.strftime("%H:%M:%S", time.localtime(t))
+
+def thread_row(t):
+    row = {k: t[k] for k in ("subagent_id", "goal", "delegation_id", "model", "started_at", "tool_count", "title", "child_session_id") if k in t}
+    row.update({"depth": 0, "status": "running", "last_tool": t.get("last_tool"), "accepting_steer": True,
+                "worker_state": "running", "step": t.get("step")})
+    if t.get("question"): row["pending_question"] = t["question"]
+    return row
+
+def finished_row(t):
+    return {"subagent_id": t["subagent_id"], "goal": t["goal"], "status": t["status"], "delegation_id": t["delegation_id"],
+            "tool_count": t["tool_count"], "duration_seconds": round(t["ended_at"] - t["started_at"], 1), "model": t["model"],
+            "started_at": t["started_at"], "completed_at": t["ended_at"], "child_session_id": t["child_session_id"],
+            "title": t.get("title"), "result_line": t.get("result_line")}
+
+def transcript_rows(t):
+    rows = [{"id": f'{t["subagent_id"]}-task', "role": "user", "content": t["goal"], "timestamp": t["started_at"]}]
+    for i, (kind, a, b) in enumerate(t["log"]):
+        ts = t["started_at"] + i
+        if kind == "say": rows.append({"id": f'{t["subagent_id"]}-{i}', "role": "assistant", "content": a, "timestamp": ts})
+        elif kind == "tool":
+            cid = f'{t["subagent_id"]}-c{i}'
+            rows.append({"id": f'{t["subagent_id"]}-{i}', "role": "assistant", "content": "", "timestamp": ts,
+                         "tool_calls": [{"id": cid, "function": {"name": a, "arguments": json.dumps(b)}}]})
+            rows.append({"role": "tool", "tool_call_id": cid, "content": "ok"})
+        elif kind == "steer": rows.append({"id": f'{t["subagent_id"]}-{i}', "role": "user", "content": a, "timestamp": ts})
+    return rows
+
+def tail_text(t):
+    lines = [f'{hms(t["started_at"])} user      | kickoff: {t["goal"]}']
+    for kind, a, b in t["log"]:
+        if kind == "say": lines.append(f'{hms(time.time())} assistant | {a}')
+        elif kind == "tool":
+            lines.append(f'{hms(time.time())} tool      | -> {a}({json.dumps(b)})')
+            lines.append(f'{hms(time.time())} result    | {a} ok 0.3s: done')
+    return "\n".join(lines)
+
+BOARD_ISSUES = [
+    {"id": "hm-100", "title": "Native Compose client", "status": "open", "board_status": "in_progress", "priority": 0, "issue_type": "epic"},
+    {"id": "hm-101", "title": "Port agent threads to Compose", "status": "in_progress", "board_status": "in_progress", "priority": 1, "issue_type": "feature", "labels": ["compose", "threads"], "assignee": "hermes", "unlocks": 1},
+    {"id": "hm-102", "title": "Project board with Beads columns", "status": "in_progress", "board_status": "in_progress", "priority": 1, "issue_type": "feature", "labels": ["compose"]},
+    {"id": "hm-103", "title": "Decide the tablet two-pane layout", "status": "open", "board_status": "blocked", "priority": 2, "issue_type": "task", "waiting_on": 1},
+    {"id": "hm-104", "title": "Fix reconnect after Wi-Fi handoff", "status": "open", "board_status": "ready", "priority": 1, "issue_type": "bug", "unlocks": 2},
+    {"id": "hm-105", "title": "Thread notifications", "status": "open", "board_status": "ready", "priority": 3, "issue_type": "feature"},
+    {"id": "hm-106", "title": "Settings search", "status": "deferred", "board_status": "other", "priority": 4, "issue_type": "feature"},
+    {"id": "hm-107", "title": "Dynamic colour on Android 16", "status": "closed", "board_status": "done", "priority": 2, "issue_type": "task"},
+    {"id": "hm-108", "title": "Splash screen", "status": "closed", "board_status": "done", "priority": 3, "issue_type": "chore"},
+]
+BOARD_DETAIL = {
+    "hm-101": {"description": "Subagent threads spawned during a turn must show live in the chat and open into their own page.",
+               "design": "Thread events ride the chat's socket session. A per-workspace controller seeds from `subagent.list`.",
+               "acceptance_items": ["Started card lists each thread", "Thread page shows the live transcript", "Questions can be answered from the card"],
+               "notes": "Port faithfully from the Flutter client.", "created_at": "2026-12-01", "comment_count": 3,
+               "unlocks_issues": [{"id": "hm-105", "title": "Thread notifications", "status": "open"}], "parent": {"id": "hm-100", "title": "Native Compose client"}},
+    "hm-102": {"description": "Columns scroll sideways on wide windows; phones switch columns with tabs.",
+               "acceptance_items": ["Started card lists each thread"], "parent": {"id": "hm-100", "title": "Native Compose client"}},
+    "hm-103": {"description": "Pick between list-detail and supporting pane.",
+               "waiting_on_issues": [{"id": "hm-102", "title": "Project board with Beads columns", "status": "in_progress"}]},
+}
+
+def board_live():
+    cards = [
+        {"run_id": "run-1", "issue_id": "hm-101", "phase": "running", "phase_label": "Working", "live": True, "attempt": 2,
+         "detail": "Writing the thread screen", "route": {"provider": "anthropic", "model": "claude-opus-5-5"}, "attempt_started_at": int(now) - 600},
+        {"run_id": "run-1", "issue_id": "hm-102", "phase": "verifying", "phase_label": "Verifying", "live": True, "attempt": 1},
+        {"run_id": "run-1", "issue_id": "hm-103", "phase": "parked", "phase_label": "Parked", "live": False, "needs_you": True, "detail": "Needs a layout decision"},
+        {"run_id": "run-1", "issue_id": "hm-107", "phase": "integrated", "phase_label": "Integrated", "live": False},
+    ]
+    return {"cursor": int(time.time() - now), "cards": cards,
+            "runs": [{"run_id": "run-1", "epic_id": "hm-100", "status": "running", "total": 4, "done": 1, "live": 2, "needs_you": 1}]}
+
+def board_card(issue_id):
+    card = next((c for c in board_live()["cards"] if c["issue_id"] == issue_id), None)
+    if card is None: return None
+    t0 = int(now) - 1800
+    j = dict(card)
+    j.update({"picked_up": {"state": "done", "at": t0, "base_sha": "a9a3cb11f00d"},
+              "attempts": [{"n": 1, "status": "failed", "outcome": "failed", "started_at": t0, "ended_at": t0 + 600, "error": "lint error"},
+                           {"n": 2, "status": "running", "started_at": t0 + 700, "route": {"provider": "anthropic", "model": "claude-opus-5-5"}}],
+              "handoff": {"state": "pending"}, "verification": {"state": "pending"}, "landing": {"state": "pending"},
+              "closed_in_beads": {"state": "pending"}, "cursor": int(time.time() - now)})
+    if card["phase"] == "verifying":
+        j["attempts"] = [{"n": 1, "status": "done", "outcome": "handed off", "started_at": t0 + 700, "ended_at": t0 + 1500}]
+        j["handoff"] = {"state": "done", "at": t0 + 1500, "summary": "Board lanes and phone tabs done.", "changed_paths": 6,
+                        "evidence": [{"criterion": "Started card lists each thread", "evidence": "ThreadTranscriptTest"}]}
+        j["verification"] = {"state": "active", "checks": [{"name": "unit tests", "passed": True}, {"name": "lint", "passed": True}],
+                             "probes": [{"criterion": "Started card lists each thread", "passed": True}]}
+    if card["phase"] == "parked":
+        j["attempts"] = j["attempts"][:1]
+        j["handoff"] = {"state": "failed"}
+    if card["phase"] == "integrated":
+        j["handoff"] = {"state": "done"}; j["verification"] = {"state": "done"}
+        j["landing"] = {"state": "done", "sha": "4a8d6fa0c0de"}; j["closed_in_beads"] = {"state": "done"}
+        j["attempts"] = [{"n": 1, "status": "done", "outcome": "landed", "started_at": t0, "ended_at": t0 + 900}]
+    return j
+
 
 CURRENT_MODEL = {"provider": "anthropic", "model": "claude-opus-5-5"}
 LAST_BODY = [b""]
@@ -43,6 +150,8 @@ def route(method, path):
         return {"ok": True}
     if p == "/api/sessions/search": return {"results": [{"session_id": "s3", "title": "Debug flaky socket test", "snippet": "the heartbeat timer races the close"}]}
     if p == "/api/sessions": return {"sessions": []}
+    if p.startswith("/api/sessions/") and p.endswith("/messages") and p.split("/")[3] in SESSION_ROWS:
+        return {"messages": SESSION_ROWS[p.split("/")[3]]}
     return None
 
 class WS:
@@ -100,6 +209,7 @@ async def conn(reader, writer):
         writer.close()
 
 counter = itertools.count(1)
+QUESTION_FUTURES = {}   # thread question id -> future the subagent.reply RPC resolves
 async def handler(ws):
     async def send(o): await ws.send(json.dumps(o))
     async def event(sid, typ, payload): await send({"jsonrpc": "2.0", "method": "event", "params": {"type": typ, "session_id": sid, "payload": payload}})
@@ -157,17 +267,110 @@ async def handler(ws):
         await event(sid, "message.complete", {"text": reply, "usage": {"context_used": 4200, "context_max": 200000}})
         record(sid, "assistant", reply); RUNNING.discard(stored(sid))
 
+    async def quiet(sid, typ, payload):
+        try: await event(sid, typ, payload)
+        except Exception: pass   # the app reconnected; the roster repairs what it missed
+
+    async def run_thread(sid, t, steps, question=None):
+        """Plays one thread: tool steps, an optional question, then completion."""
+        sa = t["subagent_id"]; base = {"subagent_id": sa, "goal": t["goal"], "delegation_id": t["delegation_id"], "model": t["model"]}
+        for i, (tool, args, say) in enumerate(steps):
+            if t["status"] != "running": return
+            await asyncio.sleep(2.5)
+            t["step"] = {"id": f"st{i}", "text": say, "calls": i + 1, "at": time.time()}
+            await quiet(sid, "subagent.thinking", {**base, "text": say, "step": t["step"]})
+            await asyncio.sleep(1.0)
+            t["tool_count"] += 1; t["last_tool"] = tool; t["log"].append(("tool", tool, args))
+            await quiet(sid, "subagent.tool", {**base, "tool_name": tool, "tool_preview": json.dumps(args), "tool_count": t["tool_count"], "step": t["step"]})
+            if i == 0 and question is None:
+                msg = {"type": "async_delegation_message", "kind": "update", "message_id": f"{sa}-u1", "subagent_id": sa,
+                       "goal": t["goal"], "text": "Found **3 modules**: app, core and feature-chat. Reading the build files next.", "sent_at": time.time()}
+                await quiet(sid, "subagent.message", msg)
+                SESSION_ROWS.setdefault(stored_of(sid), []).append({"id": f"{sa}-u1", "role": "user", "timestamp": time.time(),
+                    "content": f"[THREAD UPDATE — {sa}]\nThread task: {t['goal']}\n--- UPDATE ---\n{msg['text']}"})
+        if question and t["status"] == "running":
+            qid = question["question_id"]
+            fut = asyncio.get_running_loop().create_future(); QUESTION_FUTURES[qid] = fut
+            t["question"] = {**question, "asked_at": time.time()}
+            await quiet(sid, "subagent.question", {**base, "status": "pending", **question})
+            await quiet(sid, "subagent.message", {"type": "async_delegation_message", "kind": "question", "message_id": f"{sa}-{qid}", "subagent_id": sa,
+                "goal": t["goal"], "question_id": qid, "text": question["text"], "options": question["options"], "sent_at": time.time(), "timeout_seconds": 300})
+            try:
+                answer = await asyncio.wait_for(fut, 300); status = "answered"
+            except asyncio.TimeoutError:
+                answer = None; status = "expired"
+            QUESTION_FUTURES.pop(qid, None); t["question"] = None
+            if t["status"] != "running": return
+            await quiet(sid, "subagent.question", {**base, "question_id": qid, "status": status, "answer": answer, "answered_by": "user" if answer else None})
+            t["log"].append(("say", f"Going with {answer or 'the default'}.", None))
+            await asyncio.sleep(2)
+            t["tool_count"] += 1; t["log"].append(("tool", "write_file", {"path": "RELEASE_NOTES.md"}))
+            await quiet(sid, "subagent.tool", {**base, "tool_name": "write_file", "tool_count": t["tool_count"]})
+        if t["status"] != "running": return
+        await asyncio.sleep(2)
+        t["status"] = "completed"; t["ended_at"] = time.time(); t["step"] = None
+        t["title"] = t["goal"]
+        t["result_line"] = t["summary"].split(".")[0] + "."
+        t["log"].append(("say", t["summary"], None))
+        await quiet(sid, "subagent.complete", {**base, "status": "completed", "summary": t["summary"], "tool_count": t["tool_count"],
+            "duration_seconds": round(t["ended_at"] - t["started_at"], 1), "child_session_id": t["child_session_id"], "result_line": t["result_line"], "title": t["title"]})
+        SESSION_ROWS.setdefault(stored_of(sid), []).append({"id": f"{sa}-report", "role": "user", "timestamp": time.time(),
+            "content": f"[ASYNC DELEGATION COMPLETE — {t['delegation_id']}]\nOriginal goal: {t['goal']}\nStatus: completed  Duration: {round(t['ended_at'] - t['started_at'], 1)}s\n--- RESULT ---\n{t['summary']}"})
+        SESSION_ROWS[t["child_session_id"]] = transcript_rows(t)
+
+    async def thread_turn(sid, text):
+        """A turn whose coordinator starts two threads, then answers while they run on."""
+        stored = stored_of(sid); n = next(counter); d = f"del-{n}"
+        rows = SESSION_ROWS.setdefault(stored, [])
+        rows.append({"id": f"u-{n}", "role": "user", "content": text, "timestamp": time.time()})
+        await asyncio.sleep(0.4)
+        await event(sid, "message.start", {})
+        await event(sid, "tool.start", {"tool_id": f"dt{n}", "name": "delegate_task", "purpose": "Starting 2 threads"})
+        goals = [("Survey the repository layout", "The repo has three modules. app holds the UI, core the network and models, feature-chat the transcript."),
+                 ("Draft release notes for the next version", "Release notes drafted in RELEASE_NOTES.md with five user-facing changes.")]
+        threads = THREADS.setdefault(sid, {})
+        made = []
+        for i, (goal, summary) in enumerate(goals):
+            sa = f"sa-{n}-{i + 1}"
+            t = {"subagent_id": sa, "goal": goal, "summary": summary, "delegation_id": d, "model": "claude-sonnet-5-5", "started_at": time.time(),
+                 "tool_count": 0, "status": "running", "child_session_id": f"child-{sa}", "log": [], "step": None}
+            threads[sa] = t; made.append(t)
+            payload = {"subagent_id": sa, "goal": goal, "delegation_id": d, "task_index": i, "task_count": 2, "model": t["model"], "depth": 0}
+            await event(sid, "subagent.spawn_requested", payload)
+            await event(sid, "subagent.start", payload)
+        await event(sid, "tool.complete", {"tool_id": f"dt{n}", "summary": "Started 2 threads", "duration_s": 0.2})
+        reply = "I started two threads: one surveys the repository, the other drafts release notes. I'll report back when they finish."
+        for i in range(0, len(reply), 6):
+            await event(sid, "message.delta", {"text": reply[i:i+6]}); await asyncio.sleep(0.03)
+        await event(sid, "message.complete", {"text": reply, "usage": {"context_used": 5100, "context_max": 200000}})
+        rows.append({"id": f"a-{n}", "role": "assistant", "content": reply, "timestamp": time.time(),
+                     "tool_calls": [{"id": f"dt{n}", "function": {"name": "delegate_task", "arguments": "{}"}}]})
+        rows.append({"role": "tool", "tool_call_id": f"dt{n}", "content": "Started 2 threads"})
+        KANBAN[sid] = [{"task_id": f"k-{n}", "board": "hermes", "title": "Refresh store screenshots", "status": "running",
+                        "update": "Capturing the chat screen", "created_at": time.time(), "updated_at": time.time(),
+                        "runs": [{"run_id": 1, "status": "running", "transcript": True, "started_at": time.time()}], "runs_total": 1}]
+        asyncio.create_task(run_thread(sid, made[0], [("read_file", {"path": "settings.gradle.kts"}, "Reading the module list"),
+                                                      ("search_files", {"pattern": "build.gradle.kts"}, "Finding build files"),
+                                                      ("read_file", {"path": "app/build.gradle.kts"}, "Reading the app build")]))
+        asyncio.create_task(run_thread(sid, made[1], [("terminal", {"command": "git log --oneline -20"}, "Reading recent commits")],
+                                       question={"question_id": f"q-{n}", "text": "Which version should the notes cover?", "options": ["v2.4", "v2.5"]}))
+
     async for raw in ws:
         m = json.loads(raw); method = m.get("method"); mid = m.get("id"); params = m.get("params") or {}
         if method is None and mid in pending:
             pending.pop(mid).set_result(m.get("result") or {}); continue
         sys.stderr.write("RPC %s\n" % method)
         result = {}
+        error = None
+        info = {"capabilities": THREAD_CAPS, "coordinator_mode": False}
         if method == "session.create":
-            n = next(counter); result = {"session_id": f"rt-{n}", "stored_session_id": f"ws-{n}"}
+            n = next(counter); result = {"session_id": f"rt-{n}", "stored_session_id": f"ws-{n}", "info": info}
             RT2WS[f"rt-{n}"] = f"ws-{n}"
         elif method == "session.resume":
-            result = {"session_id": params["session_id"], "stored_session_id": params["session_id"], "running": stored(params["session_id"]) in RUNNING}
+            result = {"session_id": params["session_id"], "stored_session_id": params["session_id"], "running": stored(params["session_id"]) in RUNNING, "info": info}
+        elif method == "prompt.submit" and wants_threads(params.get("text")):
+            asyncio.create_task(thread_turn(params["session_id"], params.get("text", "")))
+            result = {"ok": True}
         elif method == "prompt.submit":
             record(params["session_id"], "user", params.get("text", "")); RUNNING.add(stored(params["session_id"]))
             if "drop" in params.get("text", "").lower():
@@ -185,6 +388,66 @@ async def handler(ws):
         elif method == "projects.create": result = create_project(params)
         elif method == "projects.add_folder": result = add_project_folder(params)
         elif method == "session.workspace.move": result = {"ok": True, "scope": {"cwd": params.get("cwd")}}
+        # Agent threads: a resumed chat names its stored id (ws-N); threads are filed under rt-N.
+        elif method and (method.startswith("subagent.") or method.startswith("kanban.") or method == "session.mode.set"):
+            sid = params.get("session_id") or ""
+            threads = THREADS.get("rt-" + sid[3:] if sid.startswith("ws-") else sid, {})
+            t = threads.get(params.get("subagent_id"))
+            if method == "subagent.list":
+                result = {"subagents": [thread_row(x) for x in threads.values() if x["status"] == "running"],
+                          "finished": [finished_row(x) for x in threads.values() if x["status"] != "running"], "queued": [], "delegations": []}
+            elif t is None and method.startswith("subagent."):
+                error = {"code": 4040, "message": "No such thread"}
+            elif method == "subagent.tail": result = {"available": True, "text": tail_text(t)}
+            elif method == "subagent.transcript":
+                result = {"available": True, "title": t.get("title"), "messages": transcript_rows(t),
+                          "live": {"step": t.get("step"), "tools": [{"id": "live", "name": t["last_tool"]}] if t["status"] == "running" and t.get("last_tool") else []}}
+            elif method == "subagent.steer":
+                t["log"].append(("steer", params.get("text", ""), None))
+                result = {"status": "queued" if t["status"] == "running" else "rejected"}
+            elif method == "subagent.interrupt":
+                found = t["status"] == "running"
+                if found:
+                    t["status"] = "interrupted"; t["ended_at"] = time.time()
+                    asyncio.create_task(quiet(sid, "subagent.complete", {"subagent_id": t["subagent_id"], "goal": t["goal"], "status": "interrupted", "tool_count": t["tool_count"]}))
+                result = {"found": found}
+            elif method == "subagent.reply":
+                fut = QUESTION_FUTURES.get(params.get("question_id"))
+                if fut is None or fut.done(): error = {"code": 4090, "message": "No longer waiting for an answer."}
+                else: fut.set_result(params.get("text")); result = {"ok": True}
+            elif method == "subagent.continue":
+                if t["status"] == "running": result = {"status": "rejected", "error": "The thread is still running."}
+                else:
+                    t.update({"status": "running", "started_at": time.time(), "tool_count": 0, "summary": "Follow-up done: " + params.get("text", "")})
+                    t["log"].append(("steer", params.get("text", ""), None))
+                    asyncio.create_task(run_thread(sid, t, [("read_file", {"path": "README.md"}, "Picking up the follow-up")]))
+                    result = {"status": "dispatched", "delegation_id": t["delegation_id"], "child_session_id": t["child_session_id"]}
+            elif method == "session.mode.set": result = {"coordinator": bool(params.get("coordinator"))}
+            elif method == "kanban.threads": result = {"threads": KANBAN.get("rt-" + sid[3:] if sid.startswith("ws-") else sid, [])}
+            elif method == "kanban.thread.transcript":
+                result = {"available": True, "running": True, "run_id": 1, "truncated": False,
+                          "rows": [{"text": "Opened the emulator and signed in to the mock gateway."}, {"text": "Captured the chat list. Working on the chat screen now."}]}
+        elif method == "delegation.status":
+            active = [thread_row(x) for ts in THREADS.values() for x in ts.values() if x["status"] == "running"]
+            result = {"active": active, "paused": DELEGATION["paused"], "max_concurrent_children": 3}
+        elif method == "delegation.pause":
+            DELEGATION["paused"] = bool(params.get("paused")); result = {"paused": DELEGATION["paused"]}
+        # Project boards: project p1 has a Beads board and one epic run.
+        elif method in ("projects.beads", "projects.beads.issue", "epic_runs.live", "epic_runs.card"):
+            if params.get("id") != "p1":
+                error = {"code": 5062, "message": "No such project"}
+            elif method == "projects.beads":
+                result = {"project_id": "p1", "read_at": int(time.time()), "beads_present": True, "issues": BOARD_ISSUES, "done_total": 14, "truncated": False}
+            elif method == "projects.beads.issue":
+                row = next((r for r in BOARD_ISSUES if r["id"] == params.get("issue_id")), None)
+                if row is None: error = {"code": 5065, "message": "No such issue"}
+                else: result = {"issue": {**row, **BOARD_DETAIL.get(row["id"], {})}}
+            elif method == "epic_runs.live": result = board_live()
+            else:
+                result = board_card(params.get("issue_id"))
+                if result is None: error = {"code": 5065, "message": "No such run card"}
+        if error is not None:
+            await send({"jsonrpc": "2.0", "id": mid, "error": error}); continue
         await send({"jsonrpc": "2.0", "id": mid, "result": result})
 
 

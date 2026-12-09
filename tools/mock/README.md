@@ -55,3 +55,29 @@ restore, or from "Restore from backup" on the welcome page:
 ```bash
 adb push compose/tools/mock/sample-config-backup.json /sdcard/Download/
 ```
+## Agent threads (dashboard mock)
+
+A prompt containing "thread" or "delegate" runs a coordinator turn instead:
+it starts two threads and a Kanban card, then replies while they keep going.
+
+- "Survey the repository layout" takes three tool steps, posts one update
+  and finishes after about 12 s.
+- "Draft release notes" takes one step, then asks "Which version should the
+  notes cover?" (options v2.4, v2.5) and waits up to 5 minutes for
+  `subagent.reply`. A second reply gets error 4090 (no longer waiting).
+- `subagent.list`, `tail`, `transcript`, `steer`, `interrupt`, `reply` and
+  `continue`, `delegation.status` / `pause`, `session.mode.set`,
+  `kanban.threads` and `kanban.thread.transcript` answer from that state.
+- Sessions advertise every thread capability in `session.create` / `resume`
+  `info`, so steer, follow-up, transcript and coordinator mode all show.
+- When a thread finishes, its update and completion report are added to the
+  chat's stored history; the chat's Refresh shows them as cards.
+
+## Project board (dashboard mock)
+
+Project `p1` ("Hermes app") has a Beads board: nine issues across In
+progress, Ready, Blocked, Other open and Done, and one epic run (`run-1`,
+epic `hm-100`) with cards Working (`hm-101`), Verifying (`hm-102`), Needs you
+(`hm-103`) and Landed (`hm-107`). `projects.beads.issue` gives full detail for
+`hm-101`, `hm-102` and `hm-103`; `epic_runs.card` gives a journey for each
+card. Any other project id gets error 5062.

@@ -35,3 +35,14 @@ sealed interface TopLevel : NavKey
 @Serializable data object NotificationSettingsRoute : NavKey
 @Serializable data object VoiceSettingsRoute : NavKey
 @Serializable data object DefaultModelRoute : NavKey
+
+/** One agent thread of the chat keyed [chatKey] (its live controller lives in the workspace). */
+@Serializable data class ThreadRoute(val chatKey: String, val threadId: String, val chatTitle: String? = null) : NavKey
+/** A Kanban card a chat launched, read only. [cardKey] is `board/task_id`. */
+@Serializable data class KanbanThreadRoute(val chatKey: String, val cardKey: String) : NavKey
+/** A project's Beads board. */
+@Serializable data class ProjectBoardRoute(val projectId: String, val projectName: String) : NavKey
+/** One Beads issue of a project's board. */
+@Serializable data class ProjectIssueRoute(val projectId: String, val issueId: String, val title: String? = null) : NavKey
+/** How one epic-run card was worked: picked up, worked, handed off, verified, landed, closed. */
+@Serializable data class ProjectExecutionRoute(val projectId: String, val runId: String, val issueId: String, val title: String? = null) : NavKey

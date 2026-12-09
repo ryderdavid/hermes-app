@@ -102,4 +102,7 @@ sealed interface TranscriptItem {
 
     @Immutable
     data class Request(override val key: String, val request: PendingRequest, val answered: String? = null) : TranscriptItem
+
+    /** A row a feature layers onto the transcript at display time (agent thread cards); never stored. */
+    interface Decoration : TranscriptItem
 }

@@ -121,6 +121,7 @@ class Workspace(val resolved: ResolvedConnection) {
             chats.remove(key)
             c.close()
             _chatList.update { it - c }
+            threads.release(key)
         }
     }
 
@@ -188,7 +189,11 @@ class Workspace(val resolved: ResolvedConnection) {
         socket?.call("keys.test", buildJsonObject { put("id", id) }, timeoutMs = 60_000)
     }
 
+    /** Agent threads of the open chats; empty without the desktop gateway socket. */
+    val threads = com.ryderdavid.hermes.data.threads.WorkspaceThreads(socket, scope)
+
     fun close() {
+        threads.close()
         chats.values.forEach { it.close() }
         chats.clear()
         socket?.close()

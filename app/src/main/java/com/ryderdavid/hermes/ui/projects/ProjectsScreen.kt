@@ -24,6 +24,8 @@ import androidx.compose.material.icons.rounded.Folder
 import com.ryderdavid.hermes.data.files.createProjectWithFolder
 import com.ryderdavid.hermes.data.files.projectFolder
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ViewKanban
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -46,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import com.ryderdavid.hermes.core.model.Project
+import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import com.ryderdavid.hermes.core.model.Session
 import com.ryderdavid.hermes.data.workspace.Workspace
 import com.ryderdavid.hermes.ui.chats.sessionGroups
@@ -200,6 +203,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
                     onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute(path = folder))
                 }
             })
+            TooltipIconButton(Icons.Rounded.ViewKanban, "Board", { onNavigate(com.ryderdavid.hermes.ui.navigation.ProjectBoardRoute(id, name)) })
         },
         floatingActionButton = {
             HermesExtendedFab("New chat", Icons.Rounded.Add, { onNavigate(ChatRoute()) })
@@ -207,9 +211,27 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     ) { padding ->
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { sessions ->
             if (sessions.isEmpty()) {
-                MessageState(Icons.Rounded.ChatBubbleOutline, "No chats in this project yet")
+                MessageState(
+                    Icons.Rounded.ChatBubbleOutline,
+                    "No chats in this project yet",
+                    actionLabel = "Open board",
+                    onAction = { onNavigate(com.ryderdavid.hermes.ui.navigation.ProjectBoardRoute(id, name)) },
+                )
             } else {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 104.dp)) {
+                    item(key = "board") {
+                        com.ryderdavid.hermes.ui.components.ListGroup(Modifier.padding(bottom = 8.dp)) {
+                            item {
+                                com.ryderdavid.hermes.ui.components.GroupRow(
+                                    "Board",
+                                    supporting = "Beads issues and epic runs",
+                                    icon = Icons.Rounded.ViewKanban,
+                                    trailing = { Icon(Icons.Rounded.ChevronRight, null) },
+                                    onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.ProjectBoardRoute(id, name)) },
+                                )
+                            }
+                        }
+                    }
                     sessionGroups(sessions, onOpen = { onNavigate(ChatRoute(sessionId = it.id)) })
                 }
             }
