@@ -242,8 +242,7 @@ private fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, String?, 
 }
 
 class ProjectViewModel(workspace: Workspace, id: String) : LoadViewModel<List<Session>>({
-    val ids = workspace.projectSessionIds(id)
-    ids.mapNotNull { sid -> runCatching { workspace.api.session(sid) }.getOrNull() }
+    workspace.projectSessions(id)
 })
 
 /** Chats the project page shows before "Show all". */
@@ -273,8 +272,10 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     } else {
         null
     }
-    LifecycleStartEffect(controller) {
+    var startedOnce by remember(id) { mutableStateOf(false) }
+    LifecycleStartEffect(controller, vm) {
         controller?.setVisible(true)
+        if (startedOnce) vm.refresh() else startedOnce = true
         onStopOrDispose { controller?.setVisible(false) }
     }
     val coroutines = rememberCoroutineScope()
