@@ -50,6 +50,12 @@ import com.ryderdavid.hermes.ui.settings.SettingsScreen
 import com.ryderdavid.hermes.ui.workspace.KeysScreen
 import com.ryderdavid.hermes.ui.workspace.MemoryScreen
 import com.ryderdavid.hermes.ui.workspace.SkillsScreen
+import com.ryderdavid.hermes.ui.navigation.DefaultModelRoute
+import com.ryderdavid.hermes.ui.navigation.NotificationSettingsRoute
+import com.ryderdavid.hermes.ui.navigation.VoiceSettingsRoute
+import com.ryderdavid.hermes.ui.settings.DefaultModelScreen
+import com.ryderdavid.hermes.ui.settings.NotificationSettingsScreen
+import com.ryderdavid.hermes.ui.voice.VoicePickerScreen
 
 @Composable
 fun HermesNavDisplay(backStack: NavBackStack<NavKey>) {
@@ -104,6 +110,9 @@ fun HermesNavDisplay(backStack: NavBackStack<NavKey>) {
             entry<com.ryderdavid.hermes.ui.navigation.SpacesRoute> { com.ryderdavid.hermes.ui.spaces.SpacesScreen(onBack = back) }
             entry<com.ryderdavid.hermes.ui.navigation.GeminiRoute> { com.ryderdavid.hermes.ui.gemini.GeminiSettingsScreen(onBack = back) }
             entry<com.ryderdavid.hermes.ui.navigation.SessionSourcesRoute> { com.ryderdavid.hermes.ui.spaces.SessionSourcesScreen(onBack = back) }
+            entry<NotificationSettingsRoute> { NotificationSettingsScreen(onBack = back) }
+            entry<VoiceSettingsRoute> { VoicePickerScreen(onBack = back) }
+            entry<DefaultModelRoute> { DefaultModelScreen(onBack = back) }
         },
     )
 }

@@ -47,6 +47,7 @@ fun HermesApp(
                     }
                     else -> CompositionLocalProvider(LocalWorkspace provides workspace!!) {
                         MainShell(workspace!!, launchRequests, onLaunchHandled)
+                        com.ryderdavid.hermes.ui.settings.LaunchUpdatePrompt()
                     }
                 }
             }

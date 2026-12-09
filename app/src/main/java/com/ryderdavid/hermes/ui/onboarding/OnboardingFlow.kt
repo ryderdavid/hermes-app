@@ -102,6 +102,8 @@ private fun Welcome(onStart: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().height(64.dp),
                 shapes = ButtonDefaults.shapes(),
             ) { Text("Add a server", style = MaterialTheme.typography.titleMedium) }
+            Spacer(Modifier.height(8.dp))
+            com.ryderdavid.hermes.ui.backup.RestoreFromBackupButton()
         }
     }
 }

@@ -86,4 +86,27 @@ class ConnectionRepository(
     suspend fun setLast(id: String) {
         context.connectionStore.edit { it[lastKey] = id }
     }
+
+    /**
+     * Applies restored connections in one write, as the Flutter client's
+     * `importConnections` does: the incoming ones first, in their order, then
+     * (unless [replaceExisting]) the ones already here that the backup lacks.
+     * Replaced or removed connections lose their old secrets.
+     */
+    suspend fun importConnections(incoming: List<Pair<Connection, ConnectionSecrets>>, replaceExisting: Boolean) = withContext(Dispatchers.IO) {
+        val sealed = incoming.associate { (c, s) ->
+            c.id to box.seal(HermesJson.encodeToString(SealedSecrets.serializer(), SealedSecrets(s.apiKey, s.dashboardPassword)))
+        }
+        context.connectionStore.edit { p ->
+            val current = decode(p[listKey])
+            val incomingIds = incoming.map { it.first.id }.toSet()
+            val kept = if (replaceExisting) emptyList() else current.filterNot { it.id in incomingIds }
+            if (replaceExisting) {
+                current.filterNot { it.id in incomingIds }.forEach { p.remove(secretKey(it.id)) }
+                if (p[lastKey] != null && p[lastKey] !in incomingIds) p.remove(lastKey)
+            }
+            p[listKey] = HermesJson.encodeToString(serializer, incoming.map { it.first } + kept)
+            sealed.forEach { (id, value) -> p[secretKey(id)] = value }
+        }
+    }
 }

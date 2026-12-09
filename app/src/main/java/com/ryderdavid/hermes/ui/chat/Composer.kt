@@ -6,6 +6,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -86,11 +87,15 @@ fun Composer(
     onRemoveAttachment: (Attachment) -> Unit,
     onOpenModels: () -> Unit,
     modifier: Modifier = Modifier,
+    listening: Boolean = false,
+    voiceInput: (@Composable () -> Unit)? = null,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = MaterialTheme.shapes.extraLarge,
         shadowElevation = 2.dp,
+        // Dictation outlines the composer in primary so the listening state reads at a glance.
+        border = if (listening) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = modifier.widthIn(max = 840.dp).fillMaxWidth(),
     ) {
         Column(Modifier.animateContentSize().padding(top = 6.dp, bottom = 6.dp)) {
@@ -138,7 +143,7 @@ fun Composer(
                     ) {
                         if (text.text.isEmpty()) {
                             Text(
-                                if (running) "Steer the agent…" else "Message Hermes",
+                                if (listening) "Listening…" else if (running) "Steer the agent…" else "Message Hermes",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -169,6 +174,7 @@ fun Composer(
                     }
                 }
                 Spacer(Modifier.weight(1f))
+                voiceInput?.invoke()
                 val showStop = running && !canSend
                 FilledIconButton(
                     onClick = { if (showStop) onStop() else onSend() },

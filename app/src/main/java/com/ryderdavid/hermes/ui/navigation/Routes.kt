@@ -32,3 +32,6 @@ sealed interface TopLevel : NavKey
 @Serializable data object SpacesRoute : NavKey
 @Serializable data object GeminiRoute : NavKey
 @Serializable data object SessionSourcesRoute : NavKey
+@Serializable data object NotificationSettingsRoute : NavKey
+@Serializable data object VoiceSettingsRoute : NavKey
+@Serializable data object DefaultModelRoute : NavKey

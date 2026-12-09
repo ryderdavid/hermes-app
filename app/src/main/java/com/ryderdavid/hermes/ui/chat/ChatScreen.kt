@@ -79,6 +79,10 @@ import androidx.window.core.layout.WindowSizeClass
 import com.ryderdavid.hermes.core.model.Role
 import com.ryderdavid.hermes.core.model.TranscriptItem
 import com.ryderdavid.hermes.data.prefs.Settings
+import com.ryderdavid.hermes.data.prefs.ChatDensity
+import com.ryderdavid.hermes.data.prefs.ClientPreferences
+import com.ryderdavid.hermes.data.prefs.ClientSettings
+import com.ryderdavid.hermes.ui.voice.DictationButton
 import com.ryderdavid.hermes.ui.components.LoadingState
 import com.ryderdavid.hermes.ui.components.MessageState
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
@@ -100,6 +104,8 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     val models by vm.models.collectAsStateWithLifecycle()
     val settings by container.preferences.settings.collectAsStateWithLifecycle(initialValue = Settings())
     val context = LocalContext.current
+    val client by remember { ClientPreferences(context) }.settings.collectAsStateWithLifecycle(initialValue = ClientSettings())
+    var listening by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -173,7 +179,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         state = listState,
                         reverseLayout = true,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (client.chatDensity == ChatDensity.Compact) 6.dp else 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxSize(),
                     ) {
@@ -183,8 +189,8 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         items(reversed, key = { it.key }, contentType = { it::class }) { item ->
                             val m = Modifier.widthIn(max = 840.dp).animateItem()
                             when (item) {
-                                is TranscriptItem.Message -> if (item.role == Role.User) UserMessage(item, m)
-                                    else AssistantMessage(item, settings.showReasoning, m)
+                                is TranscriptItem.Message -> if (item.role == Role.User) UserMessage(item, m, client.chatDensity, client.showMessageMetadata)
+                                    else AssistantMessage(item, settings.showReasoning, m, client.showMessageMetadata)
                                 is TranscriptItem.Tools -> if (settings.showToolActivity) ToolGroup(item, m)
                                 is TranscriptItem.Notice -> NoticeRow(item, m)
                                 is TranscriptItem.Request -> RequestCard(item, state.canAnswerRequests, { a, label -> vm.answer(item, a, label) }, m)
@@ -223,6 +229,15 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     onPickFiles = { pickFiles.launch(arrayOf("*/*")) },
                     onRemoveAttachment = vm::removeAttachment,
                     onOpenModels = { vm.loadModels(); showModels = true },
+                    listening = listening,
+                    voiceInput = {
+                        DictationButton(
+                            text = text,
+                            onTextChange = { text = it },
+                            onListeningChange = { listening = it },
+                            onError = { scope.launch { snackbar.showSnackbar(it) } },
+                        )
+                    },
                 )
             }
         }

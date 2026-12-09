@@ -64,10 +64,18 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import android.content.ClipData
 import androidx.compose.ui.platform.toClipEntry
+import com.ryderdavid.hermes.data.prefs.ChatDensity
+import com.ryderdavid.hermes.ui.voice.ReadAloudButton
 
 /** The person's message: a tonal bubble on the end side, with a tighter corner at its tail. */
 @Composable
-fun UserMessage(item: TranscriptItem.Message, modifier: Modifier = Modifier) {
+fun UserMessage(
+    item: TranscriptItem.Message,
+    modifier: Modifier = Modifier,
+    density: ChatDensity = ChatDensity.Comfortable,
+    showMetadata: Boolean = false,
+) {
+    val compact = density == ChatDensity.Compact
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
         if (item.imageUris.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), modifier = Modifier.padding(bottom = 6.dp)) {
@@ -87,19 +95,23 @@ fun UserMessage(item: TranscriptItem.Message, modifier: Modifier = Modifier) {
                 modifier = Modifier.widthIn(max = 560.dp).padding(start = 48.dp),
             ) {
                 SelectionContainer {
-                    Text(item.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                    Text(
+                        item.text, style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 6.dp else 12.dp),
+                    )
                 }
             }
         }
         if (item.failed) {
             Text("Not sent", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp, end = 8.dp))
         }
+        if (showMetadata) MessageMetadata(item, Modifier.padding(top = 4.dp))
     }
 }
 
 /** The agent's reply: full-width markdown, no bubble, with reasoning folded above and actions below. */
 @Composable
-fun AssistantMessage(item: TranscriptItem.Message, showReasoning: Boolean, modifier: Modifier = Modifier) {
+fun AssistantMessage(item: TranscriptItem.Message, showReasoning: Boolean, modifier: Modifier = Modifier, showMetadata: Boolean = false) {
     Column(modifier.fillMaxWidth().animateContentSize()) {
         if (showReasoning && !item.reasoning.isNullOrBlank()) {
             Reasoning(item.reasoning, streaming = item.streaming && item.text.isBlank())
@@ -109,8 +121,9 @@ fun AssistantMessage(item: TranscriptItem.Message, showReasoning: Boolean, modif
             SelectionContainer { MarkdownText(item.text) }
         }
         if (!item.streaming && item.text.isNotBlank()) {
-            ReplyActions(item.text)
+            ReplyActions(item.text, item.key)
         }
+        if (showMetadata) MessageMetadata(item, Modifier.padding(top = 4.dp))
     }
 }
 
@@ -185,7 +198,7 @@ private fun Reasoning(text: String, streaming: Boolean) {
 private fun Modifier.graphicsAlpha(value: Float) = graphicsLayer { alpha = value }
 
 @Composable
-private fun ReplyActions(text: String) {
+private fun ReplyActions(text: String, key: String) {
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -196,6 +209,7 @@ private fun ReplyActions(text: String) {
         TooltipIconButton(Icons.Rounded.Share, "Share", {
             context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }, null))
         })
+        ReadAloudButton(key, text)
     }
 }
 
