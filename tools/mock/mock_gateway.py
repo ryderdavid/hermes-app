@@ -1,9 +1,11 @@
 """Minimal fake Hermes gateway for UI testing. Test data only."""
-import json, time, re, sys, threading
+import json, time, re, sys, threading, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 KEY = "mock-test-key"
+# The dashboard mock to forward unknown sessions to (one Hermes server split across two mocks).
+DASHBOARD = "http://127.0.0.1:18778"
 now = time.time()
 SESSIONS = {
   "s1": {"id": "s1", "title": "Refactor the build script", "model": "hermes-agent", "source": "cli",
@@ -51,8 +53,18 @@ class H(BaseHTTPRequestHandler):
         m = re.match(r"/api/sessions/([^/]+)(/messages)?$", p)
         if m:
             sid = m.group(1)
+            if sid not in SESSIONS and m.group(2) and DASHBOARD:
+                # Chats made over the WebSocket live in the dashboard mock: act as one server.
+                try:
+                    with urllib.request.urlopen(DASHBOARD + self.path, timeout=3) as r:
+                        body = r.read()
+                    self.send_response(200); self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
+                except Exception:
+                    pass
             if sid not in SESSIONS: return self.send_json({"error": "not found"}, 404)
-            if m.group(2): return self.send_json({"messages": MESSAGES.get(sid, [])})
+            if m.group(2):
+                return self.send_json({"messages": MESSAGES.get(sid, [])})
             return self.send_json({"session": SESSIONS[sid]})
         self.send_json({"error": "not found"}, 404)
     def do_PATCH(self):
