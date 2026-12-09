@@ -100,6 +100,8 @@ fun HermesNavDisplay(backStack: NavBackStack<NavKey>) {
             entry<AboutRoute> { AboutScreen(onBack = back) }
             entry<ServersRoute> { ServersScreen(onNavigate = push, onBack = back) }
             entry<ServerEditRoute> { r -> ServerEditScreen(r.id, onDone = back) }
+            entry<com.ryderdavid.hermes.ui.navigation.ThreadRoute> { r -> com.ryderdavid.hermes.ui.threads.ThreadScreen(r, onBack = back) }
+            entry<com.ryderdavid.hermes.ui.navigation.KanbanThreadRoute> { r -> com.ryderdavid.hermes.ui.threads.KanbanThreadScreen(r, onBack = back) }
         },
     )
 }

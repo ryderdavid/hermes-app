@@ -124,7 +124,10 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     val compact = !currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     val listState = rememberLazyListState()
     val atBottom by remember { derivedStateOf { listState.firstVisibleItemIndex <= 1 } }
-    val reversed = remember(state.items) { state.items.asReversed() }
+    val threads = com.ryderdavid.hermes.ui.threads.rememberChatThreads(vm.controller, state.title, onNavigate, snackbar, sendPrompt = vm::send)
+    val reversed = remember(state.items, threads?.state) {
+        com.ryderdavid.hermes.ui.threads.decorateTranscript(state.items, threads?.state).asReversed()
+    }
 
     Scaffold(
         topBar = {
@@ -176,6 +179,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                                 is TranscriptItem.Tools -> if (settings.showToolActivity) ToolGroup(item, m)
                                 is TranscriptItem.Notice -> NoticeRow(item, m)
                                 is TranscriptItem.Request -> RequestCard(item, state.canAnswerRequests, { a, label -> vm.answer(item, a, label) }, m)
+                                is TranscriptItem.Decoration -> if (threads != null) com.ryderdavid.hermes.ui.threads.ThreadDecorationRow(item, threads.state, threads.actions, m)
                             }
                         }
                     }
@@ -191,6 +195,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     }
                 }
             }
+            if (threads != null) com.ryderdavid.hermes.ui.threads.ThreadsComposerPill(threads, Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 12.dp).padding(top = 4.dp))
             Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
                 Composer(
                     text = text,
