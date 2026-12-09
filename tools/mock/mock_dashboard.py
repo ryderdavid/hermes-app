@@ -69,14 +69,18 @@ async def conn(reader, writer):
             if not h: break
             k, v = h.split(":", 1); headers[k.strip().lower()] = v.strip()
         n = int(headers.get("content-length", 0))
-        if n: await reader.readexactly(n)
+        body = await reader.readexactly(n) if n else b""
         sys.stderr.write("HTTP %s %s\n" % (method, path))
         if urlparse(path).path == "/api/ws" and headers.get("upgrade", "").lower() == "websocket":
             acc = base64.b64encode(hashlib.sha1((headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
             writer.write(f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {acc}\r\n\r\n".encode())
             await writer.drain()
             await handler(WS(reader, writer)); return
-        obj = route(method, path); code = 200 if obj is not None else 404
+        extra = extra_route(method, path, body)
+        if isinstance(extra, Raw):
+            writer.write(f"HTTP/1.1 {extra.code} X\r\nContent-Type: {extra.ctype}\r\nContent-Length: {len(extra.data)}\r\n{extra.headers}Connection: close\r\n\r\n".encode() + extra.data)
+            await writer.drain(); return
+        obj = extra if extra is not None else route(method, path); code = 200 if obj is not None else 404
         body = json.dumps(obj if obj is not None else {"error": "not found"}).encode()
         writer.write(f"HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode() + body)
         await writer.drain()
@@ -111,6 +115,7 @@ async def handler(ws):
         for i in range(0, len(reply), 5):
             await event(sid, "message.delta", {"text": reply[i:i+5]}); await asyncio.sleep(0.04)
         await event(sid, "message.complete", {"text": reply, "usage": {"context_used": 4200, "context_max": 200000}})
+        record(sid, "assistant", reply); RUNNING.discard(stored(sid))
 
     async for raw in ws:
         m = json.loads(raw); method = m.get("method"); mid = m.get("id"); params = m.get("params") or {}
@@ -120,15 +125,171 @@ async def handler(ws):
         result = {}
         if method == "session.create":
             n = next(counter); result = {"session_id": f"rt-{n}", "stored_session_id": f"ws-{n}"}
+            RT2WS[f"rt-{n}"] = f"ws-{n}"
         elif method == "session.resume":
-            result = {"session_id": params["session_id"], "stored_session_id": params["session_id"], "running": False}
+            result = {"session_id": params["session_id"], "stored_session_id": params["session_id"], "running": stored(params["session_id"]) in RUNNING}
         elif method == "prompt.submit":
-            asyncio.create_task(turn(params["session_id"], params.get("text", "")))
+            record(params["session_id"], "user", params.get("text", "")); RUNNING.add(stored(params["session_id"]))
+            if "drop" in params.get("text", "").lower():
+                asyncio.create_task(dropping_turn(ws, event, params["session_id"], params.get("text", "")))
+            else:
+                asyncio.create_task(turn(params["session_id"], params.get("text", "")))
             result = {"ok": True}
         elif method == "projects.list": result = {"projects": PROJECTS}
         elif method == "projects.project_sessions": result = {"project": {"sessions": [{"id": "s1"}]}}
         elif method == "keys.list": result = {"slots": KEYS}
+        elif method == "projects.create": result = create_project(params)
+        elif method == "projects.add_folder": result = add_project_folder(params)
+        elif method == "session.workspace.move": result = {"ok": True, "scope": {"cwd": params.get("cwd")}}
         await send({"jsonrpc": "2.0", "id": mid, "result": result})
+
+
+# ---- Extensions: remote files, Gemini routes, stored transcripts, a dropped socket ----
+
+class Raw:
+    def __init__(self, data, ctype, code=200, headers=""):
+        self.data, self.ctype, self.code, self.headers = data, ctype, code, headers
+
+# A 1x1 PNG (one teal pixel), so the image preview has something to decode.
+PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPhfDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+ROOT = "/home/mock/project"
+FS = {  # path -> None for a folder, or (bytes, mime)
+    ROOT: None,
+    ROOT + "/src": None,
+    ROOT + "/docs": None,
+    ROOT + "/README.md": (b"# Mock project\n\nA small tree served by mock_dashboard.py.\n", "text/markdown"),
+    ROOT + "/src/main.py": (b"def main():\n    print('hello from the mock gateway')\n\n\nif __name__ == '__main__':\n    main()\n", "text/x-python"),
+    ROOT + "/docs/logo.png": (PNG, "image/png"),
+    "/home/mock": None,
+    "/home/mock/Projects": None,
+}
+LANG = {".md": "markdown", ".py": "python", ".txt": "text"}
+
+def fs_children(path):
+    path = path.rstrip("/") or "/"
+    return sorted(k for k in FS if k != path and k.rsplit("/", 1)[0] == path)
+
+def fs_entry(k, snake=False):
+    d = {"name": k.rsplit("/", 1)[1], "path": k}
+    d["is_directory" if snake else "isDirectory"] = FS[k] is None
+    return d
+
+GEMINI = {
+    "antigravity": {"labels": ["subscription", "experimental"], "found": True, "version": "1.4.2", "signed_in": True,
+                    "models": ["gemini-3-pro", "gemini-3-flash"], "default_model": "gemini-3-pro", "idle_timeout_seconds": 1800},
+    "gemini_api": {"labels": ["metered"], "enabled": False, "available": False, "unavailable_reason": "Turned off",
+                   "key_ref_set": False, "key_ref": "", "key_state": "unset",
+                   "models": ["gemini-3-flash", "gemini-3-pro"], "listed_models": None, "default_model": "gemini-3-flash",
+                   "allow": {"chat": True, "delegation": False, "background": False},
+                   "budget": {"spent_usd": 26.5, "monthly_usd": 32, "calls": 120, "input_tokens": 90000, "output_tokens": 12000,
+                              "thinking_tokens": 3000, "cached_tokens": 500, "at_limit": "stop",
+                              "fallback_provider": "anthropic", "fallback_model": "claude-sonnet-5-5"}},
+}
+
+def merge(dst, src):
+    for k, v in src.items():
+        if isinstance(v, dict) and isinstance(dst.get(k), dict): merge(dst[k], v)
+        else: dst[k] = v
+
+def gemini_put(body):
+    api = body.get("gemini_api") or {}
+    ref = api.get("key_ref")
+    if ref is not None and ref and not ref.startswith("op://"):
+        return Raw(json.dumps({"detail": "key_ref must be an op:// reference"}).encode(), "application/json", 400)
+    if "monthly_usd" in api or "at_limit" in api:
+        api = dict(api); b = {}
+        for k in ("monthly_usd", "at_limit"):
+            if k in api: b[k] = api.pop(k)
+        api["budget"] = b
+    merge(GEMINI, {**body, "gemini_api": api} if "gemini_api" in body else body)
+    g = GEMINI["gemini_api"]
+    g["key_ref_set"] = bool(g.get("key_ref"))
+    g["available"] = g["enabled"] and g["key_ref_set"]
+    g["unavailable_reason"] = None if g["available"] else ("Turned off" if not g["enabled"] else "No key reference")
+    return GEMINI
+
+TRANSCRIPTS = {}   # stored session id -> rows with integer ids
+RUNNING = set()    # stored session ids with a turn in flight
+RT2WS = {}
+ROW_IDS = itertools.count(1)
+
+def stored(sid): return RT2WS.get(sid, sid)
+
+def record(sid, role, content):
+    TRANSCRIPTS.setdefault(stored(sid), []).append({"id": next(ROW_IDS), "role": role, "content": content, "timestamp": time.time()})
+
+async def dropping_turn(ws, event, sid, text):
+    """Starts a reply, then closes the socket; the turn still finishes on the 'server' and lands in history."""
+    await asyncio.sleep(0.4)
+    await event(sid, "message.start", {})
+    for chunk in ("Working on it", " while the line holds"):
+        await event(sid, "message.delta", {"text": chunk}); await asyncio.sleep(0.3)
+    sys.stderr.write("DROP closing the socket mid-turn for %s\n" % sid)
+    ws.w.close()
+    await asyncio.sleep(6)
+    record(sid, "assistant", "Finished while you were away. You asked: " + text)
+    RUNNING.discard(stored(sid))
+    sys.stderr.write("DROP turn for %s finished server-side\n" % sid)
+
+def create_project(params):
+    n = len(PROJECTS) + 1
+    slug = params.get("name", "project").strip().lower().replace(" ", "-")
+    folders = params.get("folders") or []
+    p = {"id": f"p{n}", "name": params.get("name", "Project"), "slug": slug, "description": params.get("description"),
+         "primary_path": params.get("primary_path"), "folders": [{"path": f} for f in folders]}
+    PROJECTS.append(p)
+    return {"project": p}
+
+def add_project_folder(params):
+    for p in PROJECTS:
+        if p["id"] == params.get("id"):
+            p.setdefault("folders", []).append({"path": params["path"]})
+            if params.get("is_primary"): p["primary_path"] = params["path"]
+            return {"project": p}
+    return {"error": "no such project"}
+
+def extra_route(method, path, body):
+    u = urlparse(path); p = u.path; q = {k: v[0] for k, v in parse_qs(u.query).items()}
+    data = json.loads(body) if body else {}
+    if p == "/api/fs/default-cwd": return {"cwd": ROOT, "branch": "main"}
+    if p == "/api/fs/list":
+        target = q.get("path", ROOT).rstrip("/") or "/"
+        if FS.get(target, 0) is not None: return {"error": "not a directory"}
+        return {"entries": [fs_entry(k) for k in fs_children(target)]}
+    if p == "/api/fs/read-text":
+        f = FS.get(q.get("path", ""))
+        if not isinstance(f, tuple): return Raw(b'{"detail": "not found"}', "application/json", 404)
+        raw, mime = f
+        binary = not mime.startswith("text/")
+        ext = "." + q["path"].rsplit(".", 1)[-1]
+        return {"path": q["path"], "text": "" if binary else raw.decode(), "language": LANG.get(ext, "text"),
+                "mimeType": mime, "byteSize": len(raw), "binary": binary, "truncated": False}
+    if p == "/api/fs/download":
+        f = FS.get(q.get("path", ""))
+        if not isinstance(f, tuple): return Raw(b'{"detail": "not found"}', "application/json", 404)
+        name = q["path"].rsplit("/", 1)[1]
+        return Raw(f[0], f[1], headers=f'Content-Disposition: attachment; filename="{name}"\r\n')
+    if p == "/api/files":
+        target = (q.get("path") or "/home/mock").rstrip("/") or "/"
+        if target not in FS: return Raw(b'{"detail": "not found"}', "application/json", 404)
+        parent = target.rsplit("/", 1)[0] or "/"
+        return {"path": target, "parent": parent if parent in FS else None, "entries": [fs_entry(k, snake=True) for k in fs_children(target)]}
+    if p == "/api/files/mkdir" and method == "POST":
+        FS[data["path"].rstrip("/")] = None; return {"ok": True}
+    if p == "/api/fs/write-text" and method == "POST":
+        FS[data["path"]] = (data.get("content", "").encode(), "text/plain"); return {"ok": True}
+    if p == "/api/gemini/routes": return gemini_put(data) if method == "PUT" else GEMINI
+    if p == "/api/gemini/key/test":
+        ok = GEMINI["gemini_api"].get("key_ref", "").startswith("op://")
+        GEMINI["gemini_api"]["key_state"] = "ok" if ok else "unset"
+        return {"ok": ok, "state": "ok" if ok else "unset", "message": "" if ok else "No key reference saved"}
+    m = __import__("re").match(r"/api/sessions/([^/]+)(/messages)?$", p)
+    if m and m.group(1) in TRANSCRIPTS:
+        sid = m.group(1); rows = TRANSCRIPTS[sid]
+        if m.group(2): return {"messages": rows}
+        return {"session": {"id": sid, "title": rows[0]["content"][:40] if rows else "Chat", "source": "mobile",
+                            "message_count": len(rows), "started_at": rows[0]["timestamp"] if rows else now}}
+    return None
 
 async def main(port):
     server = await asyncio.start_server(conn, "0.0.0.0", port)

@@ -21,3 +21,19 @@ may already listen there.
 Every turn on the dashboard mock waits 3 s, starts a tool, then asks for
 approval with a fresh request id, which is enough to background the app and
 check the approval notification.
+
+The dashboard mock also serves:
+
+- **Files**: a small tree under `/home/mock/project` (`README.md`,
+  `src/main.py`, `docs/logo.png`) through `fs/default-cwd`, `fs/list`,
+  `fs/read-text` and `fs/download`, plus the folder picker's `files`,
+  `files/mkdir` and `fs/write-text`, so New project can pick or create a
+  folder.
+- **Gemini routes**: `gemini/routes` (GET and PUT) and `gemini/key/test`.
+  A key reference must start with `op://`; anything else is refused with 400.
+- **Stored history**: every prompt and finished reply is kept with integer
+  row ids at `/api/sessions/<id>/messages`, which turn recovery reads.
+- **A dropped socket**: a prompt containing the word `drop` starts a reply,
+  then closes the WebSocket mid-turn. The turn finishes on the mock 6 s
+  later and its reply appears in stored history; `session.resume` reports
+  `running` until then.
