@@ -17,6 +17,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.window.core.layout.WindowSizeClass
 import com.ryderdavid.hermes.data.boards.BoardColumn
+import com.ryderdavid.hermes.data.boards.BoardLoad
 import com.ryderdavid.hermes.ui.boards.BoardSectionActions
 import com.ryderdavid.hermes.ui.boards.InlineNote
 import com.ryderdavid.hermes.ui.boards.ProjectBoardViewModel
@@ -87,6 +88,12 @@ import com.ryderdavid.hermes.ui.navigation.ChatRoute
 import com.ryderdavid.hermes.ui.navigation.ProjectRoute
 import com.ryderdavid.hermes.ui.shell.ServerMenuButton
 import com.ryderdavid.hermes.ui.util.LocalWorkspace
+import com.ryderdavid.hermes.core.network.SocketState
+import com.ryderdavid.hermes.ui.boards.BoardReconnect
+import com.ryderdavid.hermes.ui.components.ReconnectingNote
+import com.ryderdavid.hermes.ui.components.ReconnectingState
+import com.ryderdavid.hermes.ui.components.ReloadWhenReconnected
+import com.ryderdavid.hermes.ui.components.reconnectingLabel
 
 class ProjectsViewModel(val workspace: Workspace) : LoadViewModel<List<Project>?>({ workspace.projects() })
 
@@ -96,6 +103,8 @@ fun ProjectsScreen(onNavigate: (NavKey) -> Unit) {
     val workspace = LocalWorkspace.current
     val vm = viewModel(key = "projects-${workspace.connection.id}") { ProjectsViewModel(workspace) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val socketState by workspace.socketState.collectAsStateWithLifecycle()
+    ReloadWhenReconnected(socketState, loadFailed = state.error != null, reload = vm::refresh)
     var creating by remember { mutableStateOf(false) }
     val supported = workspace.usesSocket && state.data != null
 
@@ -110,6 +119,15 @@ fun ProjectsScreen(onNavigate: (NavKey) -> Unit) {
             MessageState(
                 Icons.Rounded.FolderOff, "Projects need the desktop gateway",
                 body = "Add the desktop gateway URL in this server's settings to see and create projects.",
+                modifier = Modifier.padding(padding),
+            )
+            return@HermesScaffold
+        }
+        if (state.data == null && (state.loading || state.error != null) && socketState != SocketState.Ready) {
+            ReconnectingState(
+                workspace.serverName,
+                onTryNow = { workspace.reconnectNow("try now") },
+                body = "Projects load as soon as the connection is back.",
                 modifier = Modifier.padding(padding),
             )
             return@HermesScaffold
@@ -228,6 +246,17 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     val boardVm = viewModel(key = "board-$id") { ProjectBoardViewModel(workspace, id) }
     val controller = boardVm.controller
     val boardState = controller?.state?.collectAsStateWithLifecycle()?.value
+    val socketState by workspace.socketState.collectAsStateWithLifecycle()
+    ReloadWhenReconnected(socketState, loadFailed = state.error != null, reload = vm::refresh)
+    ReloadWhenReconnected(socketState, loadFailed = boardState?.load == BoardLoad.Failed || boardState?.staleSince != null, reload = boardVm::refresh)
+    val tryNow = remember(workspace) { { workspace.reconnectNow("try now") } }
+    val chatsWaiting = socketState != SocketState.Ready && state.data == null
+    val boardReconnect = if (socketState != SocketState.Ready) {
+        // The chats note above carries "Try now" when both wait; only one action per page.
+        BoardReconnect(workspace.serverName, if (chatsWaiting) null else tryNow)
+    } else {
+        null
+    }
     LifecycleStartEffect(controller) {
         controller?.setVisible(true)
         onStopOrDispose { controller?.setVisible(false) }
@@ -276,8 +305,14 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
             indicator = { PullToRefreshDefaults.LoadingIndicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter)) },
         ) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 104.dp)) {
-                chatsSection(state, showAllChats, { showAllChats = !showAllChats }, vm::refresh) { onNavigate(ChatRoute(sessionId = it.id)) }
-                boardSection(boardState?.takeIf { controller != null }, defaultColumn(boardState, chosenColumn), wide, now, actions)
+                chatsSection(
+                    state,
+                    showAllChats,
+                    { showAllChats = !showAllChats },
+                    vm::refresh,
+                    reconnecting = if (chatsWaiting) workspace.serverName to tryNow else null,
+                ) { onNavigate(ChatRoute(sessionId = it.id)) }
+                boardSection(boardState?.takeIf { controller != null }, defaultColumn(boardState, chosenColumn), wide, now, actions, boardReconnect)
             }
         }
     }
@@ -288,12 +323,16 @@ private fun LazyListScope.chatsSection(
     showAll: Boolean,
     onToggleAll: () -> Unit,
     onRetry: () -> Unit,
+    reconnecting: Pair<String, () -> Unit>?,
     onOpen: (Session) -> Unit,
 ) {
     val sessions = state.data
     val subtitle = sessions?.let { if (it.size == 1) "1 in this project" else "${it.size} in this project" }
     item(key = "chats-head", contentType = "header") { SectionHeader("Chats", subtitle) }
     when {
+        sessions == null && reconnecting != null -> item(key = "chats-reconnecting") {
+            ReconnectingNote(reconnectingLabel(reconnecting.first), onTryNow = reconnecting.second)
+        }
         sessions == null && state.error != null -> item(key = "chats-note") {
             InlineNote(Icons.Rounded.CloudOff, "Couldn't load this project's chats.", detail = state.error, isError = true, actionLabel = "Try again", onAction = onRetry)
         }

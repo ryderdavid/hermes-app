@@ -40,7 +40,9 @@ import com.ryderdavid.hermes.data.boards.BeadRow
 import com.ryderdavid.hermes.data.boards.BoardColumn
 import com.ryderdavid.hermes.data.boards.BoardLoad
 import com.ryderdavid.hermes.data.boards.BoardState
+import com.ryderdavid.hermes.ui.components.ReconnectingNote
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
+import com.ryderdavid.hermes.ui.components.reconnectingLabel
 
 /** Cards one column shows on the project page; the full board shows the rest. */
 const val INLINE_CARD_LIMIT = 12
@@ -57,6 +59,12 @@ class BoardSectionActions(
     val openFullBoard: () -> Unit,
     val askToSetUpBeads: () -> Unit,
 )
+
+/**
+ * The socket is down while the board section waits: say so by server name.
+ * [tryNow] null when another note on the page already offers "Try now".
+ */
+class BoardReconnect(val serverName: String, val tryNow: (() -> Unit)?)
 
 /** The column the phone layout shows: the chosen one, else the first with issues. */
 fun defaultColumn(state: BoardState?, chosen: BoardColumn?): BoardColumn =
@@ -135,6 +143,7 @@ fun LazyListScope.boardSection(
     wide: Boolean,
     now: Long,
     actions: BoardSectionActions,
+    reconnect: BoardReconnect? = null,
 ) {
     item(key = "board-head", contentType = "header") {
         SectionHeader("Board", boardSubtitle(state, now)) {
@@ -143,6 +152,16 @@ fun LazyListScope.boardSection(
     }
     if (state == null) {
         item(key = "board-note") { InlineNote(Icons.Rounded.CloudOff, "Project boards need the Hermes desktop gateway.") }
+        return
+    }
+    if (reconnect != null && (state.load == BoardLoad.Loading || state.load == BoardLoad.Failed)) {
+        item(key = "board-reconnecting") {
+            if (reconnect.tryNow != null) {
+                ReconnectingNote(reconnectingLabel(reconnect.serverName), onTryNow = reconnect.tryNow)
+            } else {
+                ReconnectingNote("The board loads once the connection is back.")
+            }
+        }
         return
     }
     when (state.load) {

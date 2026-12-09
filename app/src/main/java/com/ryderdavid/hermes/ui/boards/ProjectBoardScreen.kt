@@ -59,6 +59,9 @@ import com.ryderdavid.hermes.data.workspace.Workspace
 import com.ryderdavid.hermes.ui.components.HermesScaffold
 import com.ryderdavid.hermes.ui.components.LoadingState
 import com.ryderdavid.hermes.ui.components.MessageState
+import com.ryderdavid.hermes.ui.components.ReconnectingState
+import com.ryderdavid.hermes.ui.components.ReloadWhenReconnected
+import com.ryderdavid.hermes.core.network.SocketState
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import com.ryderdavid.hermes.ui.navigation.ProjectIssueRoute
 import com.ryderdavid.hermes.ui.threads.rememberNow
@@ -94,6 +97,8 @@ fun ProjectBoardScreen(projectId: String, projectName: String, onNavigate: (NavK
         return
     }
     val state by controller.state.collectAsStateWithLifecycle()
+    val socketState by workspace.socketState.collectAsStateWithLifecycle()
+    ReloadWhenReconnected(socketState, loadFailed = state.load == BoardLoad.Failed || state.staleSince != null, reload = vm::refresh)
     LifecycleStartEffect(controller) {
         controller.setVisible(true)
         onStopOrDispose { controller.setVisible(false) }
@@ -111,6 +116,11 @@ fun ProjectBoardScreen(projectId: String, projectName: String, onNavigate: (NavK
         actions = { TooltipIconButton(Icons.Rounded.Refresh, "Refresh board", vm::refresh) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
+            val waiting = socketState != SocketState.Ready && (state.load == BoardLoad.Loading || state.load == BoardLoad.Failed)
+            if (waiting) {
+                ReconnectingState(workspace.serverName, onTryNow = { workspace.reconnectNow("try now") }, body = "The board loads as soon as the connection is back.")
+                return@Box
+            }
             when (state.load) {
                 BoardLoad.Loading -> LoadingState()
                 BoardLoad.Unsupported -> MessageState(
