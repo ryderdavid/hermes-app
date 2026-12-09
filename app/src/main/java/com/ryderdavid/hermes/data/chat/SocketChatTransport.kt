@@ -177,4 +177,7 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
     override fun close() {
         scope.cancel()
     }
+
+    override suspend fun rpc(method: String, params: JsonObject): kotlinx.serialization.json.JsonElement? =
+        withSession { sid -> socket.call(method, JsonObject(params + ("session_id" to kotlinx.serialization.json.JsonPrimitive(sid)))) }
 }

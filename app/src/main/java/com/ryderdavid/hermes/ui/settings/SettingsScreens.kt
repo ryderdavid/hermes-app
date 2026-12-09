@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Icon
@@ -114,6 +115,7 @@ fun SettingsScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
                     item { SwitchRow("Show thinking", settings.showReasoning, { v -> scope.launch { prefs.setShowReasoning(v) } }, supporting = "Fold the model's reasoning above replies", icon = Icons.Rounded.Lightbulb) }
                     item { SwitchRow("Show tool activity", settings.showToolActivity, { v -> scope.launch { prefs.setShowToolActivity(v) } }, supporting = "Each tool the agent uses, as it runs", icon = Icons.Rounded.Build) }
                     item { SwitchRow("Haptics", settings.haptics, { v -> scope.launch { prefs.setHaptics(v) } }, icon = Icons.Rounded.Vibration) }
+                    item { GroupRow("Interactive cards", supporting = "Cards, charts, canvases and MCP apps Hermes shows in chats", icon = Icons.Rounded.Widgets, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.SurfacesSettingsRoute) }) }
                 }
             }
             item {

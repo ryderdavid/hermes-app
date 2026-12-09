@@ -11,6 +11,7 @@ import com.ryderdavid.hermes.core.json.str
 import com.ryderdavid.hermes.core.model.PendingRequest
 import com.ryderdavid.hermes.core.model.ToolActivity
 import com.ryderdavid.hermes.core.model.ToolState
+import com.ryderdavid.hermes.data.surfaces.SurfaceEventType
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -66,7 +67,7 @@ fun mapGatewayEvent(type: String, p: JsonObject): List<ChatEvent> = when (type) 
         listOf(ChatEvent.Status("$phase$pct"))
     }
     "request.cancel" -> p.str("id")?.let { listOf(ChatEvent.RequestCancelled(it)) }.orEmpty()
-    else -> emptyList()
+    else -> if (SurfaceEventType.isRouted(type)) listOf(ChatEvent.Surface(type, p)) else emptyList()
 }
 
 private fun usage(u: JsonObject?): ChatEvent.Usage? {

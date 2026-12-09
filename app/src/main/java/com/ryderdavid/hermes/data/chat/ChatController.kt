@@ -60,6 +60,17 @@ class ChatController(
     private var started = false
     private var sendJob: Job? = null
 
+    /** This chat's UI surfaces (cards, charts, canvases, MCP apps), read and acted on over [surfaceRpc]. */
+    val surfaces = com.ryderdavid.hermes.data.surfaces.SurfaceStore(scope) { id ->
+        val result = surfaceRpc(com.ryderdavid.hermes.data.surfaces.SurfaceRpc.GET, kotlinx.serialization.json.buildJsonObject { put("surface_id", kotlinx.serialization.json.JsonPrimitive(id)) })
+        com.ryderdavid.hermes.data.surfaces.SurfaceEnvelope.parse((result as? kotlinx.serialization.json.JsonObject)?.get("surface"))
+            ?: throw com.ryderdavid.hermes.core.network.RpcException(-1, "Gateway returned no surface")
+    }
+
+    /** A session-scoped gateway call for surfaces; fails when the transport has no socket. */
+    suspend fun surfaceRpc(method: String, params: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonElement =
+        transport.rpc(method, params) ?: throw com.ryderdavid.hermes.core.network.RpcException(-32601, "Interactive cards need the desktop gateway connection")
+
     fun start() {
         if (started) return
         started = true
@@ -76,6 +87,7 @@ class ChatController(
         try {
             val bound = transport.bind(_state.value.sessionId, _state.value.model?.id)
             _state.update { it.copy(sessionId = bound ?: it.sessionId, connecting = false) }
+            surfaces.setReady(true)
         } catch (e: Throwable) {
             _state.update { it.copy(connecting = false, error = e.friendlyMessage()) }
         }
@@ -90,6 +102,7 @@ class ChatController(
         try {
             val rows = api.messages(sessionId, limit = 200)
             val items = HistoryMapper.map(rows)
+            HistoryMapper.surfaceRows(rows).forEach(surfaces::seedFromRow)
             val session = runCatching { api.session(sessionId) }.getOrNull()
             _state.update { s ->
                 // Keep anything live that arrived while history loaded.
@@ -238,6 +251,15 @@ class ChatController(
             }
             is ChatEvent.Notice -> _state.update { it.copy(items = it.items + TranscriptItem.Notice("notice-${UUID.randomUUID()}", event.text, event.isError)) }
             is ChatEvent.Bound -> _state.update { it.copy(sessionId = event.storedSessionId) }
+            is ChatEvent.Surface -> {
+                // A new surface takes its place after what the turn has shown so far.
+                val id = surfaces.apply(event.type, event.payload) ?: return
+                if (_state.value.items.none { it is TranscriptItem.Surface && it.surfaceId == id }) {
+                    sealMessage()
+                    currentToolsKey = null
+                    _state.update { it.copy(items = it.items + TranscriptItem.Surface("surface-$id", id)) }
+                }
+            }
         }
     }
 

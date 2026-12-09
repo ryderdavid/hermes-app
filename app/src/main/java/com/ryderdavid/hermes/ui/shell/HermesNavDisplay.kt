@@ -100,6 +100,8 @@ fun HermesNavDisplay(backStack: NavBackStack<NavKey>) {
             entry<AboutRoute> { AboutScreen(onBack = back) }
             entry<ServersRoute> { ServersScreen(onNavigate = push, onBack = back) }
             entry<ServerEditRoute> { r -> ServerEditScreen(r.id, onDone = back) }
+            entry<com.ryderdavid.hermes.ui.navigation.SurfacesSettingsRoute> { com.ryderdavid.hermes.ui.surfaces.SurfacesSettingsScreen(onNavigate = push, onBack = back) }
+            entry<com.ryderdavid.hermes.ui.navigation.McpAppsRoute> { com.ryderdavid.hermes.ui.mcp.McpAppsSettingsScreen(onBack = back) }
         },
     )
 }

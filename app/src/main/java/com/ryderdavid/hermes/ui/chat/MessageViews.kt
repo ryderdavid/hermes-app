@@ -107,6 +107,7 @@ fun AssistantMessage(item: TranscriptItem.Message, showReasoning: Boolean, modif
         }
         if (item.text.isNotBlank()) {
             SelectionContainer { MarkdownText(item.text) }
+            if (!item.streaming) com.ryderdavid.hermes.ui.artifacts.HtmlArtifactCards(item.text)
         }
         if (!item.streaming && item.text.isNotBlank()) {
             ReplyActions(item.text)

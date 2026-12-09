@@ -24,6 +24,8 @@ sealed interface ChatEvent {
     data class Notice(val text: String, val isError: Boolean = false) : ChatEvent
     /** The gateway assigned or confirmed the durable session id. */
     data class Bound(val storedSessionId: String) : ChatEvent
+    /** A `ui.surface.*` (or `ui.canvas.facts`/`hint`) event, for the chat's surface store. */
+    data class Surface(val type: String, val payload: kotlinx.serialization.json.JsonObject) : ChatEvent
 }
 
 /** What the person chose on a request card. */
@@ -45,5 +47,7 @@ interface ChatTransport {
     suspend fun answer(request: PendingRequest, answer: RequestAnswer)
     suspend fun setModel(provider: String?, model: String)
     fun events(): kotlinx.coroutines.flow.Flow<ChatEvent>
+    /** A session-scoped gateway call (`session_id` added); null when the transport has none (SSE). */
+    suspend fun rpc(method: String, params: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonElement? = null
     fun close()
 }

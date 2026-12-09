@@ -102,4 +102,8 @@ sealed interface TranscriptItem {
 
     @Immutable
     data class Request(override val key: String, val request: PendingRequest, val answered: String? = null) : TranscriptItem
+
+    /** An agent-made UI surface (card, chart, canvas, MCP app); its content lives in the chat's surface store. */
+    @Immutable
+    data class Surface(override val key: String, val surfaceId: String) : TranscriptItem
 }
