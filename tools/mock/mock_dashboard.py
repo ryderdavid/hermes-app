@@ -283,6 +283,12 @@ def extra_route(method, path, body):
         ok = GEMINI["gemini_api"].get("key_ref", "").startswith("op://")
         GEMINI["gemini_api"]["key_state"] = "ok" if ok else "unset"
         return {"ok": ok, "state": "ok" if ok else "unset", "message": "" if ok else "No key reference saved"}
+    if p == "/api/sessions" and TRANSCRIPTS:
+        # Chats made in the app, newest first, so Chats has rows for spaces and source filtering.
+        return {"sessions": [{"id": sid, "title": rows[0]["content"][:40], "source": "mobile", "message_count": len(rows),
+                              "started_at": rows[0]["timestamp"], "last_active": rows[-1]["timestamp"]}
+                             for sid, rows in sorted(TRANSCRIPTS.items(), key=lambda kv: -kv[1][-1]["timestamp"])],
+                "has_more": False}
     m = __import__("re").match(r"/api/sessions/([^/]+)(/messages)?$", p)
     if m and m.group(1) in TRANSCRIPTS:
         sid = m.group(1); rows = TRANSCRIPTS[sid]
