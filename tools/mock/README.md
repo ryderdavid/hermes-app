@@ -21,3 +21,8 @@ may already listen there.
 Every turn on the dashboard mock waits 3 s, starts a tool, then asks for
 approval with a fresh request id, which is enough to background the app and
 check the approval notification.
+
+Prompt words on the dashboard mock: a prompt containing `clarify` asks a
+multiple-choice question; one containing `secret` asks for a token (answer
+with any test value; the mock logs only its length). Anything else runs the
+approval turn.

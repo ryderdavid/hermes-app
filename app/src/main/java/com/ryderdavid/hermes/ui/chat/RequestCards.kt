@@ -209,7 +209,12 @@ private fun ClarifyBody(r: PendingRequest.Clarify, enabled: Boolean, onAnswer: (
         TextButton(onClick = { onAnswer(RequestAnswer.Clarify(r.questions.associate { it.id to "" }), "Skipped") }, enabled = enabled) { Text("Skip") }
         Spacer(Modifier.weight(1f))
         Button(
-            onClick = { onAnswer(RequestAnswer.Clarify(r.questions.associate { it.id to answers[it.id].orEmpty() }), "Answered") },
+            onClick = {
+                val chosen = r.questions.associate { it.id to answers[it.id].orEmpty().trim() }
+                // One question: show what was chosen, so the transcript reads back the decision.
+                val label = chosen.values.singleOrNull()?.let { "Answered · ${it.take(40)}" } ?: "Answered"
+                onAnswer(RequestAnswer.Clarify(chosen), label)
+            },
             enabled = enabled && r.questions.all { !answers[it.id].isNullOrBlank() },
             shapes = ButtonDefaults.shapes(),
         ) { Text("Send answer") }

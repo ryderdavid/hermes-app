@@ -90,10 +90,40 @@ async def handler(ws):
     async def send(o): await ws.send(json.dumps(o))
     async def event(sid, typ, payload): await send({"jsonrpc": "2.0", "method": "event", "params": {"type": typ, "session_id": sid, "payload": payload}})
     pending = {}
+    clarify_waiters = {}
     await event(None, "gateway.ready", {"version": "mock"})
+
+    async def say(sid, reply):
+        for i in range(0, len(reply), 5):
+            await event(sid, "message.delta", {"text": reply[i:i+5]}); await asyncio.sleep(0.04)
+        await event(sid, "message.complete", {"text": reply, "usage": {"context_used": 4200, "context_max": 200000}})
+
+    async def clarify_turn(sid, text):
+        await event(sid, "message.start", {})
+        k = next(counter); wid = f"srv-{k}"
+        fut = asyncio.get_running_loop().create_future(); clarify_waiters[wid] = fut
+        await send({"jsonrpc": "2.0", "id": wid, "method": "clarify", "params": {"session_id": sid, "request_id": wid,
+                    "questions": [{"qid": "q1", "question": "Which branch should I deploy?", "choices": ["main", "staging", "release/3.0"], "recommended": "staging"}]}})
+        try: answer = await asyncio.wait_for(fut, 120)
+        except asyncio.TimeoutError: answer = "(no answer)"
+        await say(sid, f"Deploying **{answer}**.")
+
+    async def secret_turn(sid, text):
+        await event(sid, "message.start", {})
+        k = next(counter); wid = f"srv-{k}"
+        fut = asyncio.get_running_loop().create_future(); pending[wid] = fut
+        await send({"jsonrpc": "2.0", "id": wid, "method": "secret", "params": {"session_id": sid, "request_id": f"r-{k}",
+                    "prompt": "Paste a GitHub token so I can open the pull request", "env_var": "GITHUB_TOKEN"}})
+        try: res = await asyncio.wait_for(fut, 120)
+        except asyncio.TimeoutError: res = {"error": "timeout"}
+        got = "value" in res
+        sys.stderr.write("SECRET answered: %s (%d chars)\n" % ("value" if got else res.get("error"), len(res.get("value", ""))))
+        await say(sid, "Thanks, token received." if got else "No token, so I stopped.")
 
     async def turn(sid, text):
         await asyncio.sleep(0.4)
+        if "clarify" in text.lower(): return await clarify_turn(sid, text)
+        if "secret" in text.lower(): return await secret_turn(sid, text)
         await event(sid, "message.start", {})
         await asyncio.sleep(3)
         await event(sid, "tool.start", {"tool_id": "t1", "name": "terminal", "purpose": "Running a command", "args": {"command": "rm -rf build/"}})
@@ -124,6 +154,10 @@ async def handler(ws):
             result = {"session_id": params["session_id"], "stored_session_id": params["session_id"], "running": False}
         elif method == "prompt.submit":
             asyncio.create_task(turn(params["session_id"], params.get("text", "")))
+            result = {"ok": True}
+        elif method == "clarify.respond":
+            w = clarify_waiters.pop(params.get("request_id"), None)
+            if w: w.set_result(params.get("answer"))
             result = {"ok": True}
         elif method == "projects.list": result = {"projects": PROJECTS}
         elif method == "projects.project_sessions": result = {"project": {"sessions": [{"id": "s1"}]}}
