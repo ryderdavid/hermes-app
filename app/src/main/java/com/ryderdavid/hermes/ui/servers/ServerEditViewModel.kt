@@ -35,13 +35,17 @@ data class ServerForm(
 
 data class ServerEditState(
     val form: ServerForm = ServerForm(),
+    /** The form as loaded, to tell whether leaving would lose edits. */
+    val initial: ServerForm = ServerForm(),
     val isNew: Boolean = true,
     val loaded: Boolean = false,
     val verifying: Boolean = false,
     val error: String? = null,
     val hostError: String? = null,
     val saved: Boolean = false,
-)
+) {
+    val dirty: Boolean get() = form.copy(showAdvanced = false) != initial.copy(showAdvanced = false)
+}
 
 class ServerEditViewModel(private val container: AppContainer, private val id: String?) : ViewModel() {
     private val _state = MutableStateFlow(ServerEditState(isNew = id == null, loaded = id == null))
@@ -52,26 +56,23 @@ class ServerEditViewModel(private val container: AppContainer, private val id: S
             val c = container.connections.get(id) ?: return@launch
             val s = container.connections.secrets(id)
             val defaultPort = if (c.useHttps) 443 else Connection.DEFAULT_GATEWAY_PORT
-            _state.value = ServerEditState(
-                isNew = false,
-                loaded = true,
-                form = ServerForm(
-                    label = c.label,
-                    host = (if (c.useHttps) "https://" else "") + c.host,
-                    port = if (c.port == defaultPort) "" else c.port.toString(),
-                    apiKey = s.apiKey,
-                    gatewayPrefix = c.gatewayPrefix.orEmpty(),
-                    dashboardPrefix = c.dashboardPrefix.orEmpty(),
-                    dashboardPort = c.dashboardPort?.toString().orEmpty(),
-                    dashboardProxied = c.dashboardProxied,
-                    dashboardUsername = c.dashboardUsername.orEmpty(),
-                    dashboardPassword = s.dashboardPassword.orEmpty(),
-                    desktopGatewayUrl = c.desktopGatewayUrl.orEmpty(),
-                    profile = c.gatewayProfile.orEmpty(),
-                    showAdvanced = c.dashboardProxied || !c.desktopGatewayUrl.isNullOrBlank() ||
-                        !c.dashboardUsername.isNullOrBlank() || !c.gatewayPrefix.isNullOrBlank(),
-                ),
+            val form = ServerForm(
+                label = c.label,
+                host = (if (c.useHttps) "https://" else "") + c.host,
+                port = if (c.port == defaultPort) "" else c.port.toString(),
+                apiKey = s.apiKey,
+                gatewayPrefix = c.gatewayPrefix.orEmpty(),
+                dashboardPrefix = c.dashboardPrefix.orEmpty(),
+                dashboardPort = c.dashboardPort?.toString().orEmpty(),
+                dashboardProxied = c.dashboardProxied,
+                dashboardUsername = c.dashboardUsername.orEmpty(),
+                dashboardPassword = s.dashboardPassword.orEmpty(),
+                desktopGatewayUrl = c.desktopGatewayUrl.orEmpty(),
+                profile = c.gatewayProfile.orEmpty(),
+                showAdvanced = c.dashboardProxied || !c.desktopGatewayUrl.isNullOrBlank() ||
+                    !c.dashboardUsername.isNullOrBlank() || !c.gatewayPrefix.isNullOrBlank(),
             )
+            _state.value = ServerEditState(isNew = false, loaded = true, form = form, initial = form)
         }
     }
 

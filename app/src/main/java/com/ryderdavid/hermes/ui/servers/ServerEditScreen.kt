@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.servers
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -65,12 +66,25 @@ fun ServerEditScreen(id: String?, onDone: () -> Unit, onBack: (() -> Unit)? = on
     val vm = viewModel(key = "server-$id") { ServerEditViewModel(container, id) }
     val state by vm.state.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmDiscard by remember { mutableStateOf(false) }
     LaunchedEffect(state.saved) { if (state.saved) onDone() }
+    // Leaving with unsaved edits asks first, so a changed key or password isn't lost silently.
+    val guardedBack: (() -> Unit)? = onBack?.let { back -> { if (state.dirty && !state.saved) confirmDiscard = true else back() } }
+    BackHandler(enabled = state.dirty && !state.saved && onBack != null) { confirmDiscard = true }
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Discard changes?") },
+            text = { Text("Your changes to this server haven't been saved.") },
+            confirmButton = { TextButton(onClick = { confirmDiscard = false; onBack?.invoke() }) { Text("Discard") } },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing") } },
+        )
+    }
 
     HermesScaffold(
         title = if (state.isNew) "Add server" else "Edit server",
         subtitle = if (state.isNew) "Connect to a Hermes gateway" else state.form.label,
-        onBack = onBack,
+        onBack = guardedBack,
         collapsible = false,
         actions = {
             if (!state.isNew) TooltipIconButton(Icons.Rounded.DeleteOutline, "Delete server", { confirmDelete = true })
