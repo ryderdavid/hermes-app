@@ -57,6 +57,7 @@ import dev.snipme.highlights.model.SyntaxThemes
 import androidx.compose.ui.graphics.luminance
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
+import com.mikepenz.markdown.model.markdownDimens
 import com.mikepenz.markdown.m3.markdownTypography
 import com.ryderdavid.hermes.core.model.TranscriptItem
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
@@ -140,6 +141,7 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
         markdownComponents(
             codeBlock = { MarkdownHighlightedCodeBlock(it.content, it.node, it.typography.code, highlights) },
             codeFence = { MarkdownHighlightedCodeFence(it.content, it.node, it.typography.code, highlights) },
+            table = { MarkdownTableBlock(it) },
         )
     }
     Markdown(
@@ -156,7 +158,10 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
             paragraph = t.bodyLarge,
             code = t.bodyMedium.copy(fontFamily = FontFamily.Monospace),
             inlineCode = t.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+            table = t.bodySmall,
         ),
+        // Cells share the reply's width, so a table never scrolls sideways.
+        dimens = markdownDimens(tableCellWidth = 0.dp),
         components = components,
         modifier = modifier,
     )
