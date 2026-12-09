@@ -21,7 +21,6 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +44,7 @@ import com.ryderdavid.hermes.core.model.Session
 import com.ryderdavid.hermes.core.network.SocketState
 import com.ryderdavid.hermes.data.workspace.Workspace
 import com.ryderdavid.hermes.ui.components.GroupRow
+import com.ryderdavid.hermes.ui.components.HermesExtendedFab
 import com.ryderdavid.hermes.ui.components.HermesScaffold
 import com.ryderdavid.hermes.ui.components.ListGroup
 import com.ryderdavid.hermes.ui.components.LoadContent
@@ -85,11 +85,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
             ServerMenuButton(onNavigate)
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { onNavigate(ChatRoute()) },
-                icon = { Icon(Icons.Rounded.Add, null) },
-                text = { Text("New chat") },
-            )
+            HermesExtendedFab("New chat", Icons.Rounded.Add, { onNavigate(ChatRoute()) })
         },
     ) { padding ->
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { sessions ->

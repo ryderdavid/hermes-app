@@ -43,6 +43,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -120,12 +123,22 @@ fun ServerEditScreen(id: String?, onDone: () -> Unit, onBack: (() -> Unit)? = on
                             )
                             Field("Desktop gateway URL", f.desktopGatewayUrl, { v -> vm.update { it.copy(desktopGatewayUrl = v) } }, placeholder = "https://desktop.example.ts.net", keyboardType = KeyboardType.Uri)
                             Field("Dashboard port", f.dashboardPort, { v -> vm.update { it.copy(dashboardPort = v.filter(Char::isDigit).take(5)) } }, placeholder = "9119", keyboardType = KeyboardType.Number)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .toggleable(
+                                        value = f.dashboardProxied,
+                                        role = Role.Switch,
+                                        onValueChange = { v -> vm.update { it.copy(dashboardProxied = v) } },
+                                    )
+                                    .padding(vertical = 8.dp),
+                            ) {
                                 Column(Modifier.weight(1f)) {
                                     Text("Dashboard behind a proxy", style = MaterialTheme.typography.titleMedium)
                                     Text("The proxy adds sign-in; the app sends none.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Switch(f.dashboardProxied, { v -> vm.update { it.copy(dashboardProxied = v) } })
+                                Switch(f.dashboardProxied, onCheckedChange = null)
                             }
                             Field("Dashboard username", f.dashboardUsername, { v -> vm.update { it.copy(dashboardUsername = v) } })
                             SecretField("Dashboard password", f.dashboardPassword) { v -> vm.update { it.copy(dashboardPassword = v) } }

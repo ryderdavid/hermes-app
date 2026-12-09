@@ -21,7 +21,6 @@ import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +46,7 @@ import com.ryderdavid.hermes.core.model.Session
 import com.ryderdavid.hermes.data.workspace.Workspace
 import com.ryderdavid.hermes.ui.chats.sessionGroups
 import com.ryderdavid.hermes.ui.components.HermesScaffold
+import com.ryderdavid.hermes.ui.components.HermesExtendedFab
 import com.ryderdavid.hermes.ui.components.LoadContent
 import com.ryderdavid.hermes.ui.components.LoadViewModel
 import com.ryderdavid.hermes.ui.components.MessageState
@@ -70,11 +70,7 @@ fun ProjectsScreen(onNavigate: (NavKey) -> Unit) {
         title = "Projects",
         actions = { ServerMenuButton(onNavigate) },
         floatingActionButton = {
-            if (supported) ExtendedFloatingActionButton(
-                onClick = { creating = true },
-                icon = { Icon(Icons.Rounded.CreateNewFolder, null) },
-                text = { Text("New project") },
-            )
+            if (supported) HermesExtendedFab("New project", Icons.Rounded.CreateNewFolder, { creating = true })
         },
     ) { padding ->
         if (!workspace.usesSocket) {
@@ -181,7 +177,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
         subtitle = "Project",
         onBack = onBack,
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { onNavigate(ChatRoute()) }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("New chat") })
+            HermesExtendedFab("New chat", Icons.Rounded.Add, { onNavigate(ChatRoute()) })
         },
     ) { padding ->
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { sessions ->

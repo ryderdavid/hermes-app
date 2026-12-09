@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Key
@@ -73,16 +74,31 @@ fun RequestCard(
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Header(icon, title)
-            when (val r = item.request) {
-                is PendingRequest.Approval -> ApprovalBody(r, answered == null && enabled, onAnswer)
-                is PendingRequest.Clarify -> ClarifyBody(r, answered == null && enabled, onAnswer)
-                is PendingRequest.Secret -> SecretBody(r, answered == null && enabled, onAnswer)
+            // Once answered, the card keeps only what was asked; the controls go.
+            if (answered == null) {
+                when (val r = item.request) {
+                    is PendingRequest.Approval -> ApprovalBody(r, enabled, onAnswer)
+                    is PendingRequest.Clarify -> ClarifyBody(r, enabled, onAnswer)
+                    is PendingRequest.Secret -> SecretBody(r, enabled, onAnswer)
+                }
+            } else {
+                when (val r = item.request) {
+                    is PendingRequest.Approval -> CommandBlock(r.command)
+                    is PendingRequest.Clarify -> r.questions.forEach { Text(it.text, style = MaterialTheme.typography.bodyMedium) }
+                    is PendingRequest.Secret -> Text(r.prompt, style = MaterialTheme.typography.bodyMedium)
+                }
             }
             AnimatedContent(answered, label = "answered") { a ->
                 if (a != null) {
                     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
                         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = LocalHermesColors.current.success)
+                            val negative = a in setOf("Denied", "Declined", "Skipped", "Handled elsewhere")
+                            Icon(
+                                if (negative) Icons.Rounded.Block else Icons.Rounded.Check,
+                                null,
+                                Modifier.size(16.dp),
+                                tint = if (negative) MaterialTheme.colorScheme.onSurfaceVariant else LocalHermesColors.current.success,
+                            )
                             Spacer(Modifier.size(6.dp))
                             Text(a, style = MaterialTheme.typography.labelLarge)
                         }
@@ -108,16 +124,21 @@ private fun Header(icon: ImageVector, title: String) {
 }
 
 @Composable
-private fun ApprovalBody(r: PendingRequest.Approval, enabled: Boolean, onAnswer: (RequestAnswer, String) -> Unit) {
-    r.description?.takeIf { it != r.command }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+private fun CommandBlock(command: String) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Text(
-            r.command,
+            command,
             style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.horizontalScroll(rememberScrollState()).padding(14.dp),
         )
     }
+}
+
+@Composable
+private fun ApprovalBody(r: PendingRequest.Approval, enabled: Boolean, onAnswer: (RequestAnswer, String) -> Unit) {
+    r.description?.takeIf { it != r.command }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+    CommandBlock(r.command)
     val full = !r.cardOnly
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

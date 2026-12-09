@@ -30,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 
 /**
@@ -109,3 +111,17 @@ fun TooltipIconButton(
 
 /** Content width cap so long lines stay readable on unfolded screens. */
 val ReadableWidth = 760
+
+/**
+ * The extended FAB, labelled for accessibility: Material's expanded FAB clears
+ * its text's semantics, so without this the button has no spoken name.
+ */
+@Composable
+fun HermesExtendedFab(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    androidx.compose.material3.ExtendedFloatingActionButton(
+        onClick = onClick,
+        icon = { Icon(icon, null) },
+        text = { Text(label) },
+        modifier = modifier.semantics { contentDescription = label },
+    )
+}

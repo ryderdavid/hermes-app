@@ -10,7 +10,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ryderdavid.hermes.ui.components.GroupRow
+import com.ryderdavid.hermes.ui.components.HermesExtendedFab
 import com.ryderdavid.hermes.ui.components.HermesScaffold
 import com.ryderdavid.hermes.ui.components.ListGroup
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
@@ -39,11 +39,7 @@ fun ServersScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
         title = "Servers",
         onBack = onBack,
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { onNavigate(ServerEditRoute()) },
-                icon = { Icon(Icons.Rounded.Add, null) },
-                text = { Text("Add server") },
-            )
+            HermesExtendedFab("Add server", Icons.Rounded.Add, { onNavigate(ServerEditRoute()) })
         },
     ) { padding ->
         LazyColumn(

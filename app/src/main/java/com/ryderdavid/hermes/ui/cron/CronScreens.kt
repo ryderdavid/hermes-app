@@ -1,6 +1,7 @@
 package com.ryderdavid.hermes.ui.cron
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,11 +29,9 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
@@ -63,6 +62,8 @@ import com.ryderdavid.hermes.core.model.Session
 import com.ryderdavid.hermes.data.workspace.Workspace
 import com.ryderdavid.hermes.ui.chats.sessionGroups
 import com.ryderdavid.hermes.ui.components.HermesScaffold
+import com.ryderdavid.hermes.ui.components.HermesExtendedFab
+import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import com.ryderdavid.hermes.ui.components.LoadContent
 import com.ryderdavid.hermes.ui.components.LoadViewModel
 import com.ryderdavid.hermes.ui.components.LoadingState
@@ -95,7 +96,7 @@ fun CronScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
         onBack = onBack,
         snackbarHostState = snackbar,
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { onNavigate(CronEditRoute()) }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("New job") })
+            HermesExtendedFab("New job", Icons.Rounded.Add, { onNavigate(CronEditRoute()) })
         },
     ) { padding ->
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { jobs ->
@@ -162,16 +163,34 @@ private fun CronCard(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (job.paused) SuggestionChip(onClick = onToggle, label = { Text("Paused") })
-                else job.nextRunAt?.let { SuggestionChip(onClick = {}, label = { Text("Next ${relativeFuture(it)}") }) }
+                else job.nextRunAt?.let { SuggestionChip(onClick = {}, label = { Text("Next ${relativeFuture(it).replaceFirstChar(Char::lowercaseChar)}") }) }
                 job.lastRunAt?.let { SuggestionChip(onClick = onHistory, label = { Text("Last ${relativeTime(it)}") }) }
             }
-            ButtonGroup(overflowIndicator = {}, modifier = Modifier.fillMaxWidth()) {
-                clickableItem(onClick = onRun, label = "Run now", icon = { Icon(Icons.Rounded.Bolt, null) })
-                clickableItem(onClick = onHistory, label = "Runs", icon = { Icon(Icons.Rounded.History, null) })
-                clickableItem(onClick = onEdit, label = "Edit", icon = { Icon(Icons.Rounded.Edit, null) })
-                clickableItem(onClick = onDelete, label = "Delete", icon = { Icon(Icons.Rounded.DeleteOutline, null) })
+            // Two labelled actions and two icon actions fit one row on a phone.
+            // (Material's ButtonGroup crashes when it fills the width with
+            // overflow handling, so it is not used here.)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CardAction("Run now", Icons.Rounded.Bolt, onRun, primary = true)
+                CardAction("Edit", Icons.Rounded.Edit, onEdit)
+                Spacer(Modifier.weight(1f))
+                TooltipIconButton(Icons.Rounded.History, "Run history", onHistory)
+                TooltipIconButton(Icons.Rounded.DeleteOutline, "Delete job", onDelete)
             }
         }
+    }
+}
+
+@Composable
+private fun CardAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, primary: Boolean = false) {
+    val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+        Icon(icon, null, Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+        Text(label)
+    }
+    if (primary) {
+        androidx.compose.material3.FilledTonalButton(onClick = onClick, shapes = ButtonDefaults.shapes(), content = content)
+    } else {
+        androidx.compose.material3.OutlinedButton(onClick = onClick, shapes = ButtonDefaults.shapes(), content = content)
     }
 }
 

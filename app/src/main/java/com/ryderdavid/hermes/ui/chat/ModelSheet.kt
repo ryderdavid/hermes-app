@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.alpha
 import com.ryderdavid.hermes.core.model.ModelOption
 import com.ryderdavid.hermes.ui.components.LoadingState
 import com.ryderdavid.hermes.ui.components.MessageState
@@ -59,7 +60,7 @@ fun ModelSheet(state: ModelsState, selected: ModelOption?, onSelect: (ModelOptio
                         }
                         if (models.isEmpty()) return@forEach
                         stickyHeader(key = "h-${provider.slug}") {
-                            Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 24.dp, vertical = 8.dp)) {
+                            Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 16.dp, vertical = 8.dp)) {
                                 Column {
                                     Text(provider.name, style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.primary)
                                     if (!provider.available && provider.unavailableReason != null) {
@@ -75,7 +76,10 @@ fun ModelSheet(state: ModelsState, selected: ModelOption?, onSelect: (ModelOptio
                                 supportingContent = if (m.label != m.id) { { Text(m.id) } } else null,
                                 trailingContent = if (isSelected) { { Icon(Icons.Rounded.Check, "Selected", tint = MaterialTheme.colorScheme.primary) } } else null,
                                 colors = ListItemDefaults.colors(containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow),
-                                modifier = Modifier.clickable(enabled = provider.available) { onSelect(m) },
+                                // Models of an unavailable provider stay listed but read as disabled.
+                                modifier = Modifier
+                                    .clickable(enabled = provider.available) { onSelect(m) }
+                                    .alpha(if (provider.available) 1f else 0.38f),
                             )
                         }
                     }
