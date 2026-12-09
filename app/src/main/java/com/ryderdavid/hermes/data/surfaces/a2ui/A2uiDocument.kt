@@ -160,5 +160,7 @@ fun JsonElement?.displayText(): String = when (this) {
         val d = content.toDoubleOrNull()
         if (d != null && d == Math.floor(d) && !content.contains('e', true) && kotlin.math.abs(d) < 1e15) d.toLong().toString() else content
     }
+    // A list (e.g. a multi-select's value) reads as words, not JSON.
+    is kotlinx.serialization.json.JsonArray -> joinToString(", ") { it.displayText() }
     else -> toString()
 }

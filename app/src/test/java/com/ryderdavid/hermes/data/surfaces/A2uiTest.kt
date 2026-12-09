@@ -27,6 +27,11 @@ class A2uiTest {
         fail("expected a problem"); return ""
     }
 
+    @Test fun listValuesReadAsWords() {
+        val list = kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("staging"), kotlinx.serialization.json.JsonPrimitive("production")))
+        assertEquals("staging, production", list.displayText())
+    }
+
     @Test fun buildsADocument() {
         val doc = A2uiDocument.build(messages(create, """{"version":"1.0","updateDataModel":{"surfaceId":"s1","path":"/name","value":"Grace"}}"""), "s1")
         assertEquals("Column", doc.root!!.type)

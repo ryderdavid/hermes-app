@@ -144,7 +144,7 @@ DEMO_HTML = ("<!doctype html><html><head><title>Mock report</title><style>body{f
              "<div class=bar style='width:80%'></div><div class=bar style='width:55%'></div><div class=bar style='width:30%'></div>"
              "<p id=js>JavaScript did not run.</p><img src='https://example.com/x.png' alt='blocked remote image'>"
              "<script>document.getElementById('js').textContent='JavaScript ran at '+new Date().toLocaleTimeString();</script></body></html>")
-MCP_VIEW_HTML = ("<!doctype html><html><body style='font-family:sans-serif;padding:12px'><h3>Weather (mock MCP App)</h3>"
+MCP_VIEW_HTML = ("<!doctype html><html><head><meta name=color-scheme content='light dark'></head><body style='font-family:sans-serif;padding:12px'><h3>Weather (mock MCP App)</h3>"
                  "<p>Tomorrow: 14&deg;C, light rain.</p><button id=b>Send a message to Hermes</button><pre id=o></pre><script>"
                  "var o=document.getElementById('o');window.addEventListener('message',function(e){o.textContent='Host replied: '+JSON.stringify(e.data);});"
                  "document.getElementById('b').onclick=function(){window.parent.postMessage({jsonrpc:'2.0',id:1,method:'ui/message',"

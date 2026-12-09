@@ -118,7 +118,9 @@ fun AssistantMessage(item: TranscriptItem.Message, showReasoning: Boolean, modif
             Spacer(Modifier.size(8.dp))
         }
         if (item.text.isNotBlank()) {
-            SelectionContainer { MarkdownText(item.text) }
+            // A finished reply shows each MEDIA: HTML file as a card, not as its path.
+            val shown = if (item.streaming) item.text else remember(item.text) { com.ryderdavid.hermes.data.surfaces.HtmlArtifacts.prose(item.text) }
+            if (shown.isNotBlank()) SelectionContainer { MarkdownText(shown) }
             if (!item.streaming) com.ryderdavid.hermes.ui.artifacts.HtmlArtifactCards(item.text)
         }
         if (!item.streaming && item.text.isNotBlank()) {

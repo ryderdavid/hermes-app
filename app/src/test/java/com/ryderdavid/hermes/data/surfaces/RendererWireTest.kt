@@ -14,6 +14,12 @@ class RendererWireTest {
     private fun ops(json: String) = (obj("""{"o":$json}""")["o"] as JsonArray).map { it as JsonObject }
     private fun ids(d: JsonObject) = (d["elements"] as JsonArray).map { (it as JsonObject)["id"].str() }
 
+    @Test fun proseDropsOnlyCardedMediaTags() {
+        val text = "I wrote the report.\nMEDIA:/tmp/out/report.html\nAlso MEDIA:/tmp/data.csv stays."
+        assertEquals("I wrote the report.\nAlso MEDIA:/tmp/data.csv stays.", HtmlArtifacts.prose(text))
+        assertEquals("plain", HtmlArtifacts.prose("plain"))
+    }
+
     @Test fun canvasOpsApply() {
         val created = CanvasOps.apply(doc, ops("""[{"op":"create","element":{"id":"c","kind":"note"}},{"op":"connect","id":"e2","source":"b","target":"c","label":"x"}]"""))!!
         assertEquals(listOf("a", "g", "b", "e", "c", "e2"), ids(created))

@@ -500,7 +500,9 @@ class McpAppWebView(
             "<!doctype html><html><head><meta charset=\"utf-8\">" +
                 "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
                 "<style>html,body{margin:0;height:100%;background:transparent}" +
-                "iframe{border:0;width:100%;height:100%;display:block}</style>" +
+                // Fixed, not 100%: a WebView loaded before it is laid out keeps a
+                // zero-height layout viewport, and percentage heights follow it.
+                "iframe{border:0;position:fixed;inset:0;width:100%;height:100%;display:block}</style>" +
                 "<script src=\"host.js\"></script></head><body>" +
                 "<iframe id=\"view\" sandbox=\"allow-scripts\" referrerpolicy=\"no-referrer\" " +
                 "src=\"$VIEW_URL\" title=\"MCP App\"></iframe></body></html>"

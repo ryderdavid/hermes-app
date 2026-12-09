@@ -115,11 +115,16 @@ class ArtifactWebView(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         }
-        view.setBackgroundColor(Color.TRANSPARENT)
+        // A browser's page: model HTML is written for a white canvas, and a
+        // page that sets no colours would draw black text on a dark theme.
+        view.setBackgroundColor(Color.WHITE)
         (profile?.cookieManager ?: CookieManager.getInstance()).setAcceptThirdPartyCookies(view, false)
         view.setDownloadListener { _, _, _, _, _ -> }
         view.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse = refusal()
+            // The document itself arrives as a data: URL; refusing it shows an
+            // error page. data: and about: never touch the network.
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                if (request.url.scheme in setOf("data", "about")) null else refusal()
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
             @Deprecated("Deprecated in Java")
             override fun shouldOverrideUrlLoading(view: WebView, url: String) = true
