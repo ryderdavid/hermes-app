@@ -49,6 +49,15 @@ object ArtifactHtml {
         RegexOption.IGNORE_CASE,
     )
 
+    private val adaptiveColorSchemeMeta = Regex(
+        """<meta\s+(?:[^>]*\bname\s*=\s*["']?hermes-color-scheme["']?[^>]*\bcontent\s*=\s*["']?adaptive["']?|[^>]*\bcontent\s*=\s*["']?adaptive["']?[^>]*\bname\s*=\s*["']?hermes-color-scheme["']?)[^>]*>""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val schemeScript = Regex(
+        """<script>document\.documentElement\.setAttribute\('data-hermes-color-scheme','(?:light|dark)'\);</script>""",
+    )
+
     private val prologue = "<meta http-equiv=\"Content-Security-Policy\" content=\"$CSP\">" +
         "<script>${TrustedHostWebView.REMOVE_WEBRTC_SCRIPT}</script>"
 
@@ -58,15 +67,26 @@ object ArtifactHtml {
         RegexOption.IGNORE_CASE,
     )
 
+    /** True when the document opts into following the Hermes app's light/dark theme. */
+    fun isAdaptiveColorScheme(html: String): Boolean = adaptiveColorSchemeMeta.containsMatchIn(html)
+
     /**
      * Drops any CSP meta the document ships, then puts the preview policy
      * and the WebRTC removal right after the leading doctype and comments,
-     * before every element. Idempotent.
+     * before every element. When [darkTheme] is provided and the document
+     * declares `<meta name="hermes-color-scheme" content="adaptive">`, also
+     * stamps `data-hermes-color-scheme` on `<html>`. Idempotent.
      */
-    fun inject(html: String): String {
-        val stripped = html.replace(prologue, "").replace(cspMeta, "")
+    fun inject(html: String, darkTheme: Boolean? = null): String {
+        val stripped = html.replace(prologue, "").replace(schemeScript, "").replace(cspMeta, "")
         val at = leadingProlog.find(stripped)?.takeIf { it.range.first == 0 }?.let { it.range.last + 1 } ?: 0
-        return stripped.substring(0, at) + prologue + stripped.substring(at)
+        val scheme = if (darkTheme != null && isAdaptiveColorScheme(stripped)) {
+            val value = if (darkTheme) "dark" else "light"
+            "<script>document.documentElement.setAttribute('data-hermes-color-scheme','$value');</script>"
+        } else {
+            ""
+        }
+        return stripped.substring(0, at) + prologue + scheme + stripped.substring(at)
     }
 }
 
@@ -78,7 +98,7 @@ object ArtifactHtml {
  * and storage lives in the `hermes-t2` profile where the WebView has
  * profiles. Safe Browsing stays on.
  */
-class ArtifactWebView(context: Context) {
+class ArtifactWebView(context: Context, private val inline: Boolean = false) {
     val view: WebView = WebView(context)
     private var profile: Profile? = null
     private var destroyed = false
@@ -108,8 +128,10 @@ class ArtifactWebView(context: Context) {
             blockNetworkLoads = true
             cacheMode = WebSettings.LOAD_NO_CACHE
             mediaPlaybackRequiresUserGesture = true
-            setSupportZoom(true)
-            builtInZoomControls = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            setSupportZoom(!inline)
+            builtInZoomControls = !inline
             displayZoomControls = false
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -147,9 +169,11 @@ class ArtifactWebView(context: Context) {
     }
 
     /** Loads [html] with the policy injected, under an opaque base URL. */
-    fun load(html: String) {
+    fun load(html: String, darkTheme: Boolean? = null) {
         if (destroyed) return
-        view.loadDataWithBaseURL(null, ArtifactHtml.inject(html), "text/html", "utf-8", null)
+        val adaptive = darkTheme != null && ArtifactHtml.isAdaptiveColorScheme(html)
+        view.setBackgroundColor(if (adaptive) Color.TRANSPARENT else Color.WHITE)
+        view.loadDataWithBaseURL(null, ArtifactHtml.inject(html, darkTheme), "text/html", "utf-8", null)
     }
 
     fun destroy() {
