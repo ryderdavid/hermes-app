@@ -1,5 +1,34 @@
 package com.ryderdavid.hermes.ui.projects
 
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.window.core.layout.WindowSizeClass
+import com.ryderdavid.hermes.data.boards.BoardColumn
+import com.ryderdavid.hermes.ui.boards.BoardSectionActions
+import com.ryderdavid.hermes.ui.boards.InlineNote
+import com.ryderdavid.hermes.ui.boards.ProjectBoardViewModel
+import com.ryderdavid.hermes.ui.boards.SectionHeader
+import com.ryderdavid.hermes.ui.boards.boardSection
+import com.ryderdavid.hermes.ui.boards.defaultColumn
+import com.ryderdavid.hermes.ui.chats.SessionRow
+import com.ryderdavid.hermes.ui.components.Load
+import com.ryderdavid.hermes.ui.components.segmentShape
+import com.ryderdavid.hermes.ui.navigation.ProjectBoardRoute
+import com.ryderdavid.hermes.ui.navigation.ProjectIssueRoute
+import com.ryderdavid.hermes.ui.threads.rememberNow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,8 +53,6 @@ import androidx.compose.material.icons.rounded.Folder
 import com.ryderdavid.hermes.data.files.createProjectWithFolder
 import com.ryderdavid.hermes.data.files.projectFolder
 import kotlinx.coroutines.launch
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.ViewKanban
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -51,7 +78,6 @@ import com.ryderdavid.hermes.core.model.Project
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import com.ryderdavid.hermes.core.model.Session
 import com.ryderdavid.hermes.data.workspace.Workspace
-import com.ryderdavid.hermes.ui.chats.sessionGroups
 import com.ryderdavid.hermes.ui.components.HermesScaffold
 import com.ryderdavid.hermes.ui.components.HermesExtendedFab
 import com.ryderdavid.hermes.ui.components.LoadContent
@@ -186,53 +212,110 @@ class ProjectViewModel(workspace: Workspace, id: String) : LoadViewModel<List<Se
     ids.mapNotNull { sid -> runCatching { workspace.api.session(sid) }.getOrNull() }
 })
 
+/** Chats the project page shows before "Show all". */
+private const val CHATS_SHOWN = 4
+
+/** What "Ask Hermes to set up Beads" types into a new project chat. */
+private const val SET_UP_BEADS_PROMPT = "Set up Beads issue tracking in this project's folder (bd init), so its board shows on the project page."
+
+/** A project: its chats, newest first, above its always-visible Beads board (hc-81a). */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
     val workspace = LocalWorkspace.current
     val vm = viewModel(key = "project-$id") { ProjectViewModel(workspace, id) }
     val state by vm.state.collectAsStateWithLifecycle()
-    val coroutines = androidx.compose.runtime.rememberCoroutineScope()
+    val boardVm = viewModel(key = "board-$id") { ProjectBoardViewModel(workspace, id) }
+    val controller = boardVm.controller
+    val boardState = controller?.state?.collectAsStateWithLifecycle()?.value
+    LifecycleStartEffect(controller) {
+        controller?.setVisible(true)
+        onStopOrDispose { controller?.setVisible(false) }
+    }
+    val coroutines = rememberCoroutineScope()
+    val now = rememberNow(true)
+    val wide = currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+    var showAllChats by rememberSaveable { mutableStateOf(false) }
+    var chosenColumn by rememberSaveable { mutableStateOf<BoardColumn?>(null) }
+    val openBoard = { onNavigate(ProjectBoardRoute(id, name)) }
+    val actions = remember(controller, id, name) {
+        BoardSectionActions(
+            refresh = boardVm::refresh,
+            selectColumn = { chosenColumn = it },
+            toggleRun = { run -> controller?.let { c -> c.setRunFilter(if (c.state.value.runFilter == run) null else run) } },
+            openIssue = { row -> onNavigate(ProjectIssueRoute(id, row.id, row.title)) },
+            openFullBoard = openBoard,
+            askToSetUpBeads = { onNavigate(ChatRoute(projectId = id, prefill = SET_UP_BEADS_PROMPT)) },
+        )
+    }
+
     HermesScaffold(
         title = name,
         subtitle = "Project",
         onBack = onBack,
         actions = {
-            com.ryderdavid.hermes.ui.components.TooltipIconButton(Icons.Rounded.Folder, "Project files", {
+            TooltipIconButton(Icons.Rounded.Folder, "Project files", {
                 coroutines.launch {
                     val folder = runCatching { workspace.projectFolder(id) }.getOrNull()
                     onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute(path = folder))
                 }
             })
-            TooltipIconButton(Icons.Rounded.ViewKanban, "Board", { onNavigate(com.ryderdavid.hermes.ui.navigation.ProjectBoardRoute(id, name)) })
+            TooltipIconButton(Icons.Rounded.OpenInFull, "Full board", openBoard)
         },
         floatingActionButton = {
             HermesExtendedFab("New chat", Icons.Rounded.Add, { onNavigate(ChatRoute(projectId = id)) })
         },
     ) { padding ->
-        LoadContent(state, vm::refresh, Modifier.padding(padding)) { sessions ->
-            if (sessions.isEmpty()) {
-                MessageState(
-                    Icons.Rounded.ChatBubbleOutline,
-                    "No chats in this project yet",
-                    actionLabel = "Open board",
-                    onAction = { onNavigate(com.ryderdavid.hermes.ui.navigation.ProjectBoardRoute(id, name)) },
-                )
-            } else {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 104.dp)) {
-                    item(key = "board") {
-                        com.ryderdavid.hermes.ui.components.ListGroup(Modifier.padding(bottom = 8.dp)) {
-                            item {
-                                com.ryderdavid.hermes.ui.components.GroupRow(
-                                    "Board",
-                                    supporting = "Beads issues and epic runs",
-                                    icon = Icons.Rounded.ViewKanban,
-                                    trailing = { Icon(Icons.Rounded.ChevronRight, null) },
-                                    onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.ProjectBoardRoute(id, name)) },
-                                )
-                            }
-                        }
+        val pull = rememberPullToRefreshState()
+        val refreshing = state.refreshing || boardState?.refreshing == true
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = { vm.refresh(); boardVm.refresh() },
+            state = pull,
+            modifier = Modifier.fillMaxSize().padding(padding),
+            indicator = { PullToRefreshDefaults.LoadingIndicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter)) },
+        ) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 104.dp)) {
+                chatsSection(state, showAllChats, { showAllChats = !showAllChats }, vm::refresh) { onNavigate(ChatRoute(sessionId = it.id)) }
+                boardSection(boardState?.takeIf { controller != null }, defaultColumn(boardState, chosenColumn), wide, now, actions)
+            }
+        }
+    }
+}
+
+private fun LazyListScope.chatsSection(
+    state: Load<List<Session>>,
+    showAll: Boolean,
+    onToggleAll: () -> Unit,
+    onRetry: () -> Unit,
+    onOpen: (Session) -> Unit,
+) {
+    val sessions = state.data
+    val subtitle = sessions?.let { if (it.size == 1) "1 in this project" else "${it.size} in this project" }
+    item(key = "chats-head", contentType = "header") { SectionHeader("Chats", subtitle) }
+    when {
+        sessions == null && state.error != null -> item(key = "chats-note") {
+            InlineNote(Icons.Rounded.CloudOff, "Couldn't load this project's chats.", detail = state.error, isError = true, actionLabel = "Try again", onAction = onRetry)
+        }
+        sessions == null -> item(key = "chats-loading") {
+            Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(40.dp)) }
+        }
+        sessions.isEmpty() -> item(key = "chats-note") {
+            InlineNote(Icons.Rounded.ChatBubbleOutline, "No chats in this project yet. Start one and it lands here, above the board.")
+        }
+        else -> {
+            val sorted = sessions.sortedWith(compareByDescending<Session> { it.pinned }.thenByDescending { it.sortTime })
+            val shown = if (showAll) sorted else sorted.take(CHATS_SHOWN)
+            itemsIndexed(shown, key = { _, s -> "chat-${s.id}" }, contentType = { _, _ -> "chat" }) { index, s ->
+                SessionRow(s, segmentShape(index, shown.size), onOpen, null, null, Modifier.padding(bottom = 2.dp).animateItem())
+            }
+            if (sorted.size > CHATS_SHOWN) {
+                item(key = "chats-more") {
+                    TextButton(onClick = onToggleAll, modifier = Modifier.padding(top = 4.dp)) {
+                        Text(if (showAll) "Show fewer" else "Show all ${sorted.size} chats")
+                        Spacer(Modifier.size(8.dp))
+                        Icon(if (showAll) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
                     }
-                    sessionGroups(sessions, onOpen = { onNavigate(ChatRoute(sessionId = it.id)) })
                 }
             }
         }
