@@ -193,7 +193,7 @@ fun CronEditScreen(id: String?, onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
-    HermesScaffold(title = if (id == null) "New job" else "Edit job", onBack = onBack) { padding ->
+    HermesScaffold(title = if (id == null) "New job" else "Edit job", onBack = onBack, collapsible = false) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

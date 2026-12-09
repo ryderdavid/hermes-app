@@ -35,7 +35,9 @@ import androidx.compose.ui.text.style.TextOverflow
 /**
  * Screen frame: an M3 Expressive large flexible top app bar that collapses
  * on scroll (exitUntilCollapsed), optional subtitle, back arrow for pushed
- * screens, and a snackbar host.
+ * screens, and a snackbar host. Form screens pass [collapsible] = false:
+ * the keyboard scrolls a focused field into view, which would leave the bar
+ * stuck half-collapsed, since only a fling snaps it.
  */
 @Composable
 fun HermesScaffold(
@@ -47,9 +49,14 @@ fun HermesScaffold(
     floatingActionButton: @Composable () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     contentWindowInsets: WindowInsets = androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
+    collapsible: Boolean = true,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = if (collapsible) {
+        TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    } else {
+        TopAppBarDefaults.pinnedScrollBehavior()
+    }
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {

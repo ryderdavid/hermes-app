@@ -68,6 +68,7 @@ fun ServerEditScreen(id: String?, onDone: () -> Unit, onBack: (() -> Unit)? = on
         title = if (state.isNew) "Add server" else "Edit server",
         subtitle = if (state.isNew) "Connect to a Hermes gateway" else state.form.label,
         onBack = onBack,
+        collapsible = false,
         actions = {
             if (!state.isNew) TooltipIconButton(Icons.Rounded.DeleteOutline, "Delete server", { confirmDelete = true })
         },

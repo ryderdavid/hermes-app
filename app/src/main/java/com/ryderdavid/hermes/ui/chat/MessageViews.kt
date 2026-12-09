@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,8 +50,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.clickable
 import coil3.compose.AsyncImage
 import com.mikepenz.markdown.compose.components.markdownComponents
-import com.mikepenz.markdown.compose.elements.highlightedCodeBlock
-import com.mikepenz.markdown.compose.elements.highlightedCodeFence
+import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeBlock
+import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeFence
+import dev.snipme.highlights.Highlights
+import dev.snipme.highlights.model.SyntaxThemes
+import androidx.compose.ui.graphics.luminance
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
@@ -113,6 +117,15 @@ fun AssistantMessage(item: TranscriptItem.Message, showReasoning: Boolean, modif
 @Composable
 fun MarkdownText(text: String, modifier: Modifier = Modifier) {
     val t = MaterialTheme.typography
+    // The highlighter would follow the system theme; follow the app's instead.
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val highlights = remember(dark) { Highlights.Builder().theme(SyntaxThemes.atom(darkMode = dark)) }
+    val components = remember(highlights) {
+        markdownComponents(
+            codeBlock = { MarkdownHighlightedCodeBlock(it.content, it.node, it.typography.code, highlights) },
+            codeFence = { MarkdownHighlightedCodeFence(it.content, it.node, it.typography.code, highlights) },
+        )
+    }
     Markdown(
         content = text,
         colors = markdownColor(),
@@ -128,7 +141,7 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
             code = t.bodyMedium.copy(fontFamily = FontFamily.Monospace),
             inlineCode = t.bodyLarge.copy(fontFamily = FontFamily.Monospace),
         ),
-        components = markdownComponents(codeBlock = highlightedCodeBlock, codeFence = highlightedCodeFence),
+        components = components,
         modifier = modifier,
     )
 }

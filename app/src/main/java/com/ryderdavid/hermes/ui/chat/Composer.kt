@@ -117,28 +117,36 @@ fun Composer(
                     if (attaching) item { LoadingIndicator(Modifier.size(32.dp)) }
                 }
             }
-            Box(Modifier.padding(horizontal = 18.dp, vertical = 8.dp).heightIn(min = 28.dp)) {
-                if (text.text.isEmpty()) {
-                    Text(
-                        if (running) "Steer the agent…" else "Message Hermes",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                BasicTextField(
-                    value = text,
-                    onValueChange = onTextChange,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    maxLines = 8,
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                        imeAction = if (sendOnEnter) ImeAction.Send else ImeAction.Default,
-                    ),
-                    keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            // The placeholder lives in the decoration box so it lines up with the
+            // text, and the padding sits inside the field so the whole area takes taps.
+            BasicTextField(
+                value = text,
+                onValueChange = onTextChange,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                maxLines = 8,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = if (sendOnEnter) ImeAction.Send else ImeAction.Default,
+                ),
+                keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                decorationBox = { inner ->
+                    Box(
+                        Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (text.text.isEmpty()) {
+                            Text(
+                                if (running) "Steer the agent…" else "Message Hermes",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        inner()
+                    }
+                },
+            )
             Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 AttachMenu(onPickImages, onPickFiles)
                 Surface(

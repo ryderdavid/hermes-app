@@ -29,6 +29,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,7 +70,12 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
     val attention by workspace.attention.collectAsStateWithLifecycle()
     val running by workspace.runningChats.collectAsStateWithLifecycle()
     val socket by workspace.socketState.collectAsStateWithLifecycle()
-    LaunchedEffect(running.size) { if (running.isEmpty()) vm.refresh() }
+    // Refresh when the last running turn finishes, so the digest shows its result.
+    var hadRunning by remember { mutableStateOf(false) }
+    LaunchedEffect(running.isEmpty()) {
+        if (running.isEmpty() && hadRunning) vm.refresh()
+        hadRunning = running.isNotEmpty()
+    }
 
     HermesScaffold(
         title = greeting(),

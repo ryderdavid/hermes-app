@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Vibration
@@ -104,7 +105,7 @@ fun SettingsScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
             item {
                 ListGroup(title = "General") {
                     item { GroupRow("Appearance", supporting = "Theme, colour and text size", icon = Icons.Rounded.Palette, onClick = { onNavigate(AppearanceRoute) }) }
-                    item { GroupRow("Servers", supporting = "Add, edit or switch gateways", icon = Icons.Rounded.PhoneAndroid, onClick = { onNavigate(ServersRoute) }) }
+                    item { GroupRow("Servers", supporting = "Add, edit or switch gateways", icon = Icons.Rounded.Dns, onClick = { onNavigate(ServersRoute) }) }
                 }
             }
             item {

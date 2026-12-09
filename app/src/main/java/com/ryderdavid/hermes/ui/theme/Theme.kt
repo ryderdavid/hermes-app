@@ -10,6 +10,10 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.activity.compose.LocalActivity
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -132,6 +136,17 @@ fun HermesTheme(
         }
     }
     val typography = remember(appearance.textScale) { hermesTypography(appearance.textScale) }
+    // Bar icons follow the app's theme choice, which can differ from the system's.
+    val activity = LocalActivity.current
+    val view = LocalView.current
+    if (activity != null && !view.isInEditMode) {
+        SideEffect {
+            WindowCompat.getInsetsController(activity.window, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
     CompositionLocalProvider(LocalHermesColors provides extended) {
         MaterialExpressiveTheme(
             colorScheme = scheme,

@@ -43,7 +43,8 @@ open class LoadViewModel<T>(private val loader: suspend () -> T) : ViewModel() {
 
     private fun load(initial: Boolean) {
         job?.cancel()
-        _state.update { it.copy(loading = initial && it.data == null, refreshing = !initial, error = null) }
+        // With nothing to show yet, any load (even a refresh) is the first load.
+        _state.update { it.copy(loading = it.data == null, refreshing = !initial && it.data != null, error = null) }
         job = viewModelScope.launch {
             try {
                 val data = loader()
@@ -81,7 +82,7 @@ fun <T> LoadContent(
 ) {
     val data = state.data
     when {
-        data == null && state.loading -> LoadingState(modifier)
+        data == null && (state.loading || state.error == null) -> LoadingState(modifier)
         data == null -> MessageState(
             icon = Icons.Rounded.CloudOff,
             title = "Couldn't load",
