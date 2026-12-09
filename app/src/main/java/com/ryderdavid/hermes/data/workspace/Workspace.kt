@@ -1,0 +1,193 @@
+package com.ryderdavid.hermes.data.workspace
+
+import com.ryderdavid.hermes.core.json.arrAt
+import com.ryderdavid.hermes.core.json.bool
+import com.ryderdavid.hermes.core.json.obj
+import com.ryderdavid.hermes.core.json.str
+import com.ryderdavid.hermes.core.model.KeySlot
+import com.ryderdavid.hermes.core.model.ModelProvider
+import com.ryderdavid.hermes.core.model.PendingRequest
+import com.ryderdavid.hermes.core.model.Project
+import com.ryderdavid.hermes.core.model.ResolvedConnection
+import com.ryderdavid.hermes.core.network.DashboardApi
+import com.ryderdavid.hermes.core.network.GatewayApi
+import com.ryderdavid.hermes.core.network.GatewaySocket
+import com.ryderdavid.hermes.core.network.RpcException
+import com.ryderdavid.hermes.core.network.SocketState
+import com.ryderdavid.hermes.data.chat.ChatController
+import com.ryderdavid.hermes.data.chat.SocketChatTransport
+import com.ryderdavid.hermes.data.chat.SseChatTransport
+import com.ryderdavid.hermes.data.chat.TurnOutcome
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.util.UUID
+
+/** A request waiting on the person, with the chat it belongs to. */
+data class AttentionItem(val chatKey: String, val sessionId: String?, val title: String?, val request: PendingRequest)
+
+/**
+ * Everything bound to one saved server: its clients, its shared socket and
+ * the chats open on it. Chats outlive their screens; the workspace is
+ * closed when the person switches server.
+ */
+class Workspace(val resolved: ResolvedConnection) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val connection get() = resolved.connection
+    val api = GatewayApi(resolved)
+    val dashboard = DashboardApi(resolved)
+    val usesSocket = resolved.usesWebSocket
+
+    val socket: GatewaySocket? = if (usesSocket) GatewaySocket(resolved, DashboardApi(resolved)) else null
+
+    val socketState: StateFlow<SocketState> = socket?.state ?: MutableStateFlow(SocketState.Ready)
+
+    private val chats = linkedMapOf<String, ChatController>()
+    private val _chatList = MutableStateFlow<List<ChatController>>(emptyList())
+
+    private val _outcomes = MutableSharedFlow<TurnOutcome>(extraBufferCapacity = 16)
+    val outcomes: SharedFlow<TurnOutcome> = _outcomes
+
+    private val _attentionEvents = MutableSharedFlow<AttentionItem>(extraBufferCapacity = 16)
+    /** Fires when a new request arrives, for notifications. */
+    val attentionEvents: SharedFlow<AttentionItem> = _attentionEvents
+
+    /** Keys of chats with a turn in progress. */
+    val runningChats: StateFlow<Set<String>> = _chatList.flatMapLatest { list ->
+        if (list.isEmpty()) flowOf(emptySet())
+        else combine(list.map { c -> c.state.map { s -> if (s.running) c.key else null } }) { keys -> keys.filterNotNull().toSet() }
+    }.stateIn(scope, SharingStarted.Eagerly, emptySet())
+
+    /** Every unanswered request across open chats. */
+    val attention: StateFlow<List<AttentionItem>> = _chatList.flatMapLatest { list ->
+        if (list.isEmpty()) flowOf(emptyList())
+        else combine(list.map { c ->
+            c.state.map { s -> s.pendingRequests.map { AttentionItem(c.key, s.sessionId, s.title, it.request) } }
+        }) { lists -> lists.flatMap { it } }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    init {
+        socket?.start()
+    }
+
+    /** The live controller for [sessionId], or a new draft chat when null. */
+    fun chat(sessionId: String?): ChatController {
+        sessionId?.let { id -> chats.values.firstOrNull { it.state.value.sessionId == id }?.let { return it } }
+        val key = sessionId ?: "draft-${UUID.randomUUID()}"
+        chats[key]?.let { return it }
+        val transport = socket?.let { SocketChatTransport(it) } ?: SseChatTransport(resolved)
+        val controller = ChatController(
+            key = key,
+            initialSessionId = sessionId,
+            api = api,
+            transport = transport,
+            scope = scope,
+            onTurnFinished = { _outcomes.tryEmit(it) },
+            onRequest = { c, r -> _attentionEvents.tryEmit(AttentionItem(c.key, c.state.value.sessionId, c.state.value.title, r)) },
+            supportsRequests = socket != null,
+        )
+        chats[key] = controller
+        _chatList.update { it + controller }
+        controller.start()
+        return controller
+    }
+
+    fun chatByKey(key: String): ChatController? = chats[key]
+
+    /** Drops idle chats the person has left, keeping running ones alive. */
+    fun release(key: String) {
+        val c = chats[key] ?: return
+        val s = c.state.value
+        if (!s.running && s.pendingRequests.isEmpty() && chats.size > 6) {
+            chats.remove(key)
+            c.close()
+            _chatList.update { it - c }
+        }
+    }
+
+    // Models: dashboard first, then the gateway's own copy.
+    suspend fun modelProviders(): List<ModelProvider> = runCatching { dashboard.modelOptions() }
+        .getOrElse { DashboardApi.parseModelOptions(api.modelOptions()) }
+
+    // Projects live only on the socket.
+    suspend fun projects(): List<Project>? {
+        val s = socket ?: return null
+        s.awaitReady()
+        val result = try {
+            s.call("projects.list").obj
+        } catch (e: RpcException) {
+            if (e.code == -32601) return null else throw e
+        }
+        return result?.arrAt("projects")?.mapNotNull { p ->
+            val o = p.obj ?: return@mapNotNull null
+            Project(
+                id = o.str("id") ?: return@mapNotNull null,
+                name = o.str("name") ?: "Project",
+                description = o.str("description"),
+                primaryPath = o.str("primary_path"),
+                archived = o.bool("archived") ?: false,
+                color = o.str("color"),
+            )
+        }.orEmpty()
+    }
+
+    suspend fun createProject(name: String, description: String?) {
+        val s = socket ?: return
+        s.awaitReady()
+        s.call("projects.create", buildJsonObject { put("name", name); description?.let { put("description", it) } })
+    }
+
+    suspend fun archiveProject(id: String, restore: Boolean) {
+        socket?.call("projects.archive", buildJsonObject { put("id", id); if (restore) put("restore", true) })
+    }
+
+    suspend fun projectSessionIds(id: String): List<String> {
+        val s = socket ?: return emptyList()
+        s.awaitReady()
+        val project = s.call("projects.project_sessions", buildJsonObject { put("project_id", id); put("session_limit", 50) }).obj
+            ?.get("project").obj
+        return project?.arrAt("sessions")?.mapNotNull { it.obj?.str("id", "session_id", "session_key") }.orEmpty()
+    }
+
+    suspend fun keys(): List<KeySlot>? {
+        val s = socket ?: return null
+        s.awaitReady()
+        return s.call("keys.list").obj?.arrAt("slots")?.mapNotNull { e ->
+            val o = e.obj ?: return@mapNotNull null
+            KeySlot(
+                id = o.str("id") ?: return@mapNotNull null,
+                name = o.str("display_name", "name") ?: "Key",
+                owner = o.str("owner"),
+                status = o.str("status") ?: "unknown",
+                source = o.str("source"),
+                last4 = o.str("last4"),
+            )
+        }
+    }
+
+    suspend fun testKey(id: String) {
+        socket?.call("keys.test", buildJsonObject { put("id", id) }, timeoutMs = 60_000)
+    }
+
+    fun close() {
+        chats.values.forEach { it.close() }
+        chats.clear()
+        socket?.close()
+        scope.cancel()
+    }
+}

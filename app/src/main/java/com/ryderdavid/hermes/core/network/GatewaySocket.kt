@@ -1,0 +1,277 @@
+package com.ryderdavid.hermes.core.network
+
+import android.util.Log
+import com.ryderdavid.hermes.core.json.HermesJson
+import com.ryderdavid.hermes.core.json.asString
+import com.ryderdavid.hermes.core.json.long
+import com.ryderdavid.hermes.core.json.obj
+import com.ryderdavid.hermes.core.json.objAt
+import com.ryderdavid.hermes.core.json.str
+import com.ryderdavid.hermes.core.model.ResolvedConnection
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.random.Random
+
+/** An event the gateway pushed: `{"method":"event","params":{type, session_id, payload}}`. */
+data class GatewayEvent(
+    val type: String,
+    val sessionId: String?,
+    val payload: JsonObject,
+    val turnId: String?,
+)
+
+/** A request the gateway sent us (approval, clarify, sudo, secret); answer with [GatewaySocket.respond]. */
+data class ServerRequest(val id: String, val method: String, val params: JsonObject) {
+    val sessionId: String? get() = params.str("session_id")
+}
+
+class RpcException(val code: Int, message: String, val reason: String? = null) : Exception(message) {
+    val sessionGone: Boolean
+        get() = code == 4001 || code == 4007 ||
+            message.orEmpty().contains("not found", ignoreCase = true) ||
+            message.orEmpty().contains("not in memory", ignoreCase = true)
+}
+
+enum class SocketState { Idle, Connecting, Ready, Reconnecting, Failed }
+
+/**
+ * One JSON-RPC 2.0 socket to the desktop gateway (`/api/ws`), shared by
+ * every chat on a connection. It mints a single-use ticket per connect,
+ * waits for `gateway.ready`, advertises server-request support, pings every
+ * 15 s, and reconnects with jittered backoff (1–30 s). After a reconnect,
+ * [reconnects] ticks so chats can `session.resume` their stored ids.
+ */
+class GatewaySocket(
+    private val resolved: ResolvedConnection,
+    private val dashboard: DashboardApi,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val base = resolved.connection.desktopGatewayBaseUrl
+    private val profile = resolved.connection.gatewayProfile?.takeIf { it.isNotBlank() }
+
+    private val _state = MutableStateFlow(SocketState.Idle)
+    val state: StateFlow<SocketState> = _state.asStateFlow()
+
+    private val _events = MutableSharedFlow<GatewayEvent>(extraBufferCapacity = 512)
+    val events: SharedFlow<GatewayEvent> = _events
+
+    private val _requests = MutableSharedFlow<ServerRequest>(replay = 0, extraBufferCapacity = 64)
+    val requests: SharedFlow<ServerRequest> = _requests
+
+    /** Increments after every successful (re)connect past the first. */
+    private val _reconnects = MutableStateFlow(0)
+    val reconnects: StateFlow<Int> = _reconnects.asStateFlow()
+
+    var lastError: String? = null
+        private set
+
+    private val nextId = AtomicLong(1)
+    private val pending = ConcurrentHashMap<Long, CompletableDeferred<JsonElement>>()
+    @Volatile private var socket: WebSocket? = null
+    @Volatile private var lastFrameAt = 0L
+    private var loop: Job? = null
+    private var connectedOnce = false
+
+    fun start() {
+        if (loop?.isActive == true) return
+        loop = scope.launch { runLoop() }
+    }
+
+    fun close() {
+        loop?.cancel()
+        socket?.close(1000, "closed")
+        scope.cancel()
+    }
+
+    suspend fun awaitReady(timeoutMs: Long = 20_000) {
+        start()
+        withTimeout(timeoutMs) { state.first { it == SocketState.Ready } }
+    }
+
+    private suspend fun runLoop() {
+        var attempt = 0
+        while (scope.isActive) {
+            _state.value = if (connectedOnce) SocketState.Reconnecting else SocketState.Connecting
+            val startedAt = System.currentTimeMillis()
+            try {
+                connectOnce()
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException && !scope.isActive) throw e
+                lastError = e.friendlyMessage()
+                Log.w(TAG, "socket ended: ${e.message}")
+            }
+            failPending("connection_closed")
+            if (System.currentTimeMillis() - startedAt > 10_000) attempt = 0
+            attempt++
+            if (attempt > 3 && !connectedOnce) _state.value = SocketState.Failed
+            val backoff = (1000L shl (attempt - 1).coerceAtMost(5)).coerceAtMost(30_000)
+            delay(backoff / 2 + Random.nextLong(backoff / 2 + 1))
+        }
+    }
+
+    private suspend fun connectOnce() {
+        val ticket = dashboard.let {
+            val response = Http.client.newCall(
+                Request.Builder().url("$base/api/auth/ws-ticket").apply {
+                    it.authHeaders().forEach { (k, v) -> header(k, v) }
+                }.json("POST", null).build(),
+            ).await().jsonOrThrow()
+            response.obj?.str("ticket") ?: throw IllegalStateException("Gateway gave no WebSocket ticket")
+        }
+        val wsUrl = base.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") + "/api/ws?ticket=$ticket"
+        val closed = CompletableDeferred<Throwable?>()
+        val ready = CompletableDeferred<JsonObject>()
+        val ws = Http.streaming.newWebSocket(Request.Builder().url(wsUrl).build(), object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                lastFrameAt = System.currentTimeMillis()
+                handleFrame(text, ready)
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                closed.complete(IllegalStateException("closed $code $reason"))
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                closed.complete(t)
+            }
+        })
+        socket = ws
+        try {
+            withTimeout(15_000) { ready.await() }
+            runCatching { call("client.capabilities", buildJsonObject { put("server_requests", true) }, timeoutMs = 3_000, scoped = false) }
+            lastError = null
+            _state.value = SocketState.Ready
+            if (connectedOnce) _reconnects.value++
+            connectedOnce = true
+            val heartbeat = scope.launch {
+                var n = 0
+                while (isActive) {
+                    delay(15_000)
+                    if (System.currentTimeMillis() - lastFrameAt > 45_000) {
+                        ws.close(4000, "heartbeat timeout")
+                        closed.complete(IllegalStateException("heartbeat timeout"))
+                        break
+                    }
+                    ws.send("""{"jsonrpc":"2.0","id":"heartbeat-${n++}","method":"gateway.ping","params":{}}""")
+                }
+            }
+            val cause = closed.await()
+            heartbeat.cancel()
+            throw cause ?: IllegalStateException("closed")
+        } finally {
+            socket = null
+            ws.cancel()
+        }
+    }
+
+    private fun handleFrame(text: String, ready: CompletableDeferred<JsonObject>) {
+        val frame = runCatching { HermesJson.parseToJsonElement(text).obj }.getOrNull() ?: return
+        val method = frame.str("method")
+        val idElement = frame["id"]
+        when {
+            method == "event" -> {
+                val params = frame.objAt("params") ?: return
+                val type = params.str("type") ?: return
+                val payload = params.objAt("payload") ?: JsonObject(emptyMap())
+                if (type == "gateway.ready") {
+                    ready.complete(payload)
+                    return
+                }
+                _events.tryEmit(
+                    GatewayEvent(type, params.str("session_id", "sid") ?: payload.str("session_id"), payload, params.str("turn_id")),
+                )
+            }
+            method != null && idElement is JsonPrimitive -> {
+                val request = ServerRequest(idElement.content, method, frame.objAt("params") ?: JsonObject(emptyMap()))
+                _requests.tryEmit(request)
+            }
+            idElement is JsonPrimitive -> {
+                val id = idElement.content.toLongOrNull() ?: return // heartbeat answers have string ids
+                val deferred = pending.remove(id) ?: return
+                val error = frame.objAt("error")
+                if (error != null) {
+                    deferred.completeExceptionally(
+                        RpcException(
+                            error.long("code")?.toInt() ?: -1,
+                            error.str("message") ?: "Gateway error",
+                            error.objAt("data")?.str("reason"),
+                        ),
+                    )
+                } else {
+                    deferred.complete(frame["result"] ?: JsonNull)
+                }
+            }
+        }
+    }
+
+    suspend fun call(method: String, params: JsonObject = JsonObject(emptyMap()), timeoutMs: Long = 30_000, scoped: Boolean = true): JsonElement {
+        val ws = socket ?: throw RpcException(-1, "Not connected to the gateway", "transport_closed")
+        val id = nextId.getAndIncrement()
+        val scopedParams = if (scoped && profile != null && "profile" !in params) {
+            JsonObject(params + ("profile" to JsonPrimitive(profile)))
+        } else {
+            params
+        }
+        val frame = buildJsonObject {
+            put("jsonrpc", "2.0"); put("method", method); put("params", scopedParams); put("id", id)
+        }
+        val deferred = CompletableDeferred<JsonElement>()
+        pending[id] = deferred
+        if (!ws.send(HermesJson.encodeToString(JsonObject.serializer(), frame))) {
+            pending.remove(id)
+            throw RpcException(-1, "Could not send to the gateway", "transport_closed")
+        }
+        return try {
+            withTimeout(timeoutMs) { deferred.await() }
+        } finally {
+            pending.remove(id)
+        }
+    }
+
+    /** Answers a server request (approval, sudo, …). */
+    fun respond(requestId: String, result: JsonObject) {
+        val frame = buildJsonObject { put("jsonrpc", "2.0"); put("id", requestId); put("result", result) }
+        socket?.send(HermesJson.encodeToString(JsonObject.serializer(), frame))
+    }
+
+    fun eventsFor(sessionId: () -> String?) = events.filter { e -> e.sessionId == null || e.sessionId == sessionId() }
+
+    private fun failPending(reason: String) {
+        val all = pending.values.toList()
+        pending.clear()
+        all.forEach { it.completeExceptionally(RpcException(-1, "Connection closed", reason)) }
+    }
+
+    companion object {
+        private const val TAG = "GatewaySocket"
+    }
+}
+
+fun JsonElement?.stringOrNull(): String? = this.asString()

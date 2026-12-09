@@ -1,0 +1,55 @@
+package com.ryderdavid.hermes
+
+import android.content.Context
+import com.ryderdavid.hermes.data.connections.ConnectionRepository
+import com.ryderdavid.hermes.data.prefs.AppPreferences
+import com.ryderdavid.hermes.data.workspace.Workspace
+import com.ryderdavid.hermes.service.TurnNotifier
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** Manual dependency container: one instance per process, owned by [HermesApplication]. */
+class AppContainer(val context: Context) {
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val preferences = AppPreferences(context)
+    val connections = ConnectionRepository(context)
+    val notifier = TurnNotifier(context, this)
+
+    private val _workspace = MutableStateFlow<Workspace?>(null)
+    /** The server the app is bound to, or null before one is chosen. */
+    val workspace: StateFlow<Workspace?> = _workspace.asStateFlow()
+    private val switchLock = Mutex()
+
+    suspend fun open(connectionId: String): Workspace? = switchLock.withLock {
+        _workspace.value?.let { if (it.connection.id == connectionId) return it }
+        val resolved = connections.resolve(connectionId) ?: return null
+        _workspace.value?.close()
+        val ws = Workspace(resolved)
+        _workspace.value = ws
+        connections.setLast(connectionId)
+        notifier.attach(ws)
+        ws
+    }
+
+    /** Re-opens the current server after its settings changed. */
+    suspend fun reopen(connectionId: String) {
+        switchLock.withLock {
+            if (_workspace.value?.connection?.id == connectionId) {
+                _workspace.value?.close()
+                _workspace.value = null
+            }
+        }
+        open(connectionId)
+    }
+
+    suspend fun closeWorkspace() = switchLock.withLock {
+        _workspace.value?.close()
+        _workspace.value = null
+    }
+}

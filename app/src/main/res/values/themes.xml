@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Hermes" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">@color/hermes_window</item>
+    </style>
+
+    <style name="Theme.Hermes.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/hermes_window</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_glyph</item>
+        <item name="postSplashScreenTheme">@style/Theme.Hermes</item>
+    </style>
+</resources>

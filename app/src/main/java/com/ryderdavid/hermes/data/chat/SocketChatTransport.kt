@@ -1,0 +1,180 @@
+package com.ryderdavid.hermes.data.chat
+
+import com.ryderdavid.hermes.core.json.bool
+import com.ryderdavid.hermes.core.json.obj
+import com.ryderdavid.hermes.core.json.objAt
+import com.ryderdavid.hermes.core.json.str
+import com.ryderdavid.hermes.core.model.PendingRequest
+import com.ryderdavid.hermes.core.network.GatewaySocket
+import com.ryderdavid.hermes.core.network.RpcException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * Chat over the shared [GatewaySocket]. The gateway gives a runtime session
+ * id (valid on this socket) and a stored id (durable); after a reconnect the
+ * stored id is resumed and the runtime id remapped.
+ */
+class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var runtimeId: String? = null
+    @Volatile private var storedId: String? = null
+    private var sink: ((ChatEvent) -> Unit)? = null
+
+    init {
+        scope.launch {
+            socket.reconnects.drop(1).collect {
+                val stored = storedId ?: return@collect
+                runCatching { resume(stored) }
+            }
+        }
+    }
+
+    override fun events(): Flow<ChatEvent> = callbackFlow {
+        sink = { trySend(it) }
+        val events = launch {
+            socket.events.collect { e ->
+                val mine = e.sessionId != null && (e.sessionId == runtimeId || e.sessionId == storedId)
+                if (mine) mapGatewayEvent(e.type, e.payload).forEach { trySend(it) }
+            }
+        }
+        val requests = launch {
+            socket.requests.collect { r ->
+                val sid = r.sessionId
+                if (sid == null || sid == runtimeId || sid == storedId) {
+                    parseServerRequest(r.id, r.method, r.params)?.let { trySend(ChatEvent.Request(it)) }
+                }
+            }
+        }
+        awaitClose {
+            sink = null
+            events.cancel(); requests.cancel()
+        }
+    }
+
+    override suspend fun bind(storedSessionId: String?, model: String?): String? {
+        socket.awaitReady()
+        if (storedSessionId != null) {
+            try {
+                resume(storedSessionId)
+                return storedId
+            } catch (e: RpcException) {
+                if (!e.sessionGone) throw e
+            }
+        }
+        val result = socket.call("session.create", buildJsonObject { if (model != null) put("model", model) }).obj
+            ?: throw RpcException(-1, "Gateway did not create a session")
+        runtimeId = result.str("session_id")
+        storedId = result.str("stored_session_id") ?: runtimeId
+        storedId?.let { sink?.invoke(ChatEvent.Bound(it)) }
+        return storedId
+    }
+
+    private suspend fun resume(stored: String) {
+        val r = socket.call(
+            "session.resume",
+            buildJsonObject {
+                put("session_id", stored); put("omit_messages", true); put("defer_history", true); put("inline_images", false)
+            },
+        ).obj ?: JsonObject(emptyMap())
+        runtimeId = r.str("session_id") ?: stored
+        storedId = r.str("stored_session_id") ?: stored
+        // Requests the gateway still holds open come back as new server requests.
+        r["open_requests"]?.let { it as? kotlinx.serialization.json.JsonArray }?.forEach { item ->
+            val o = item.obj ?: return@forEach
+            val id = o.str("id") ?: return@forEach
+            parseServerRequest(id, o.str("method") ?: return@forEach, o.objAt("params") ?: JsonObject(emptyMap()))
+                ?.let { sink?.invoke(ChatEvent.Request(it)) }
+        }
+        val inflight = r.objAt("inflight")
+        if (r.bool("running") == true) {
+            sink?.invoke(ChatEvent.MessageStart)
+            inflight?.str("assistant")?.let { sink?.invoke(ChatEvent.Interim(it)) }
+        } else if (inflight?.str("error") != null) {
+            sink?.invoke(ChatEvent.TurnError(inflight.str("error")!!))
+        }
+    }
+
+    private suspend fun <T> withSession(block: suspend (String) -> T): T {
+        val id = runtimeId ?: throw RpcException(-1, "Chat is not connected yet")
+        return try {
+            block(id)
+        } catch (e: RpcException) {
+            val stored = storedId
+            if (e.sessionGone && stored != null) {
+                resume(stored)
+                block(runtimeId!!)
+            } else {
+                throw e
+            }
+        }
+    }
+
+    override suspend fun send(text: String, history: List<Pair<String, String>>, attachments: List<Attachment>, model: String?) {
+        withSession { sid ->
+            val refs = attachments.mapNotNull { a ->
+                socket.call(
+                    "file.attach",
+                    buildJsonObject { put("session_id", sid); put("name", a.name); put("path", ""); put("data_url", a.dataUrl) },
+                    timeoutMs = 120_000,
+                ).obj?.str("ref_text")
+            }
+            val full = if (refs.isEmpty()) text else text + "\n\n" + refs.joinToString("\n")
+            socket.call("prompt.submit", buildJsonObject { put("session_id", sid); put("text", full) }, timeoutMs = 120_000)
+        }
+    }
+
+    override suspend fun interrupt() {
+        withSession { sid -> socket.call("session.interrupt", buildJsonObject { put("session_id", sid) }) }
+    }
+
+    override suspend fun answer(request: PendingRequest, answer: RequestAnswer) {
+        val wire = request.wireId
+        when (answer) {
+            is RequestAnswer.Approval -> if (wire != null) {
+                socket.respond(wire, buildJsonObject { put("choice", answer.choice) })
+            } else {
+                withSession { sid -> socket.call("approval.respond", buildJsonObject { put("session_id", sid); put("choice", answer.choice) }) }
+            }
+            is RequestAnswer.Secret -> if (wire != null) {
+                socket.respond(wire, buildJsonObject { if (answer.value != null) put("value", answer.value) else put("error", "declined") })
+            } else {
+                socket.call("secret.respond", buildJsonObject { put("request_id", request.requestId); put("value", answer.value.orEmpty()) })
+            }
+            is RequestAnswer.Clarify -> {
+                val entries = answer.answers.entries.toList()
+                entries.forEach { (qid, text) ->
+                    socket.call(
+                        "clarify.respond",
+                        buildJsonObject {
+                            put("request_id", wire ?: request.requestId); put("answer", text)
+                            if (entries.size > 1) put("question_id", qid)
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    override suspend fun setModel(provider: String?, model: String) {
+        val value = if (provider.isNullOrBlank() || provider == "custom") "$model --session" else "$model --provider $provider --session"
+        withSession { sid ->
+            val r = socket.call("config.set", buildJsonObject { put("session_id", sid); put("key", "model"); put("value", value) }).obj
+            if (r?.bool("confirm_required") == true) throw RpcException(-1, r.str("confirm_message") ?: "The gateway asked to confirm the model change")
+        }
+    }
+
+    override fun close() {
+        scope.cancel()
+    }
+}
