@@ -118,6 +118,8 @@ fun HermesNavDisplay(backStack: NavBackStack<NavKey>) {
             entry<com.ryderdavid.hermes.ui.navigation.ProjectBoardRoute> { r -> com.ryderdavid.hermes.ui.boards.ProjectBoardScreen(r.projectId, r.projectName, onNavigate = push, onBack = back) }
             entry<com.ryderdavid.hermes.ui.navigation.ProjectIssueRoute> { r -> com.ryderdavid.hermes.ui.boards.ProjectIssueScreen(r, onNavigate = push, onBack = back) }
             entry<com.ryderdavid.hermes.ui.navigation.ProjectExecutionRoute> { r -> com.ryderdavid.hermes.ui.boards.ProjectExecutionScreen(r, onBack = back) }
+            entry<com.ryderdavid.hermes.ui.navigation.SurfacesSettingsRoute> { com.ryderdavid.hermes.ui.surfaces.SurfacesSettingsScreen(onNavigate = push, onBack = back) }
+            entry<com.ryderdavid.hermes.ui.navigation.McpAppsRoute> { com.ryderdavid.hermes.ui.mcp.McpAppsSettingsScreen(onBack = back) }
         },
     )
 }

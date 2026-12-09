@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material3.ButtonGroupDefaults
@@ -145,6 +146,7 @@ fun SettingsScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
                             supporting = "For debugging: shows each message's stored fields", icon = Icons.Rounded.BugReport,
                         )
                     }
+                    item { GroupRow("Interactive cards", supporting = "Cards, charts, canvases and MCP apps Hermes shows in chats", icon = Icons.Rounded.Widgets, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.SurfacesSettingsRoute) }) }
                 }
             }
             item {

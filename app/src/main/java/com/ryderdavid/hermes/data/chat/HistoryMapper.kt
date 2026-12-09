@@ -10,6 +10,8 @@ import com.ryderdavid.hermes.core.model.Role
 import com.ryderdavid.hermes.core.model.ToolActivity
 import com.ryderdavid.hermes.core.model.ToolState
 import com.ryderdavid.hermes.core.model.TranscriptItem
+import com.ryderdavid.hermes.data.surfaces.SurfaceFollowUpText
+import com.ryderdavid.hermes.data.surfaces.SurfaceRowAnnotation
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -35,8 +37,10 @@ object HistoryMapper {
             val ts = row.double("timestamp")?.let { (it * 1000).toLong() }
             when (role) {
                 "user" -> {
-                    flushTools(key)
                     val (text, images) = content(row["content"])
+                    // The hidden turn a surface action became never draws.
+                    if (SurfaceFollowUpText.isHiddenRow(row.str("display_kind"), text)) return@forEachIndexed
+                    flushTools(key)
                     if (row.str("display_kind") == "process_complete") {
                         items += TranscriptItem.Notice("n-$key", text.lineSequence().firstOrNull() ?: "Process finished")
                     } else {
@@ -62,6 +66,15 @@ object HistoryMapper {
                         val fn = call.objAt("function")
                         val meta = metadata(row)?.objAt("tool_activity")
                         val result = results[id]
+                        // A call that made a UI surface draws as the surface, in its place.
+                        val surfaceRow = result?.let { SurfaceRowAnnotation.ofRow(it) }
+                        if (surfaceRow != null) {
+                            flushTools(id)
+                            if (items.none { it.key == "surface-${surfaceRow.surfaceId}" }) {
+                                items += TranscriptItem.Surface("surface-${surfaceRow.surfaceId}", surfaceRow.surfaceId)
+                            }
+                            return@forEach
+                        }
                         val output = result?.let { content(it["content"]).first }
                         val failed = output?.let { looksFailed(it) } ?: false
                         pendingTools += ToolActivity(
@@ -81,6 +94,9 @@ object HistoryMapper {
         flushTools("end")
         return items
     }
+
+    /** The `ui_surface` annotations of [rows], for the chat's surface store. */
+    fun surfaceRows(rows: List<JsonObject>): List<SurfaceRowAnnotation> = rows.mapNotNull { SurfaceRowAnnotation.ofRow(it) }
 
     private fun looksFailed(output: String): Boolean {
         val head = output.take(200).lowercase()

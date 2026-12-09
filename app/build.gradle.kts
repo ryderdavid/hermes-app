@@ -139,6 +139,7 @@ dependencies {
     implementation(libs.markdown.coil)
     implementation(libs.markdown.code)
     implementation(libs.material.kolor)
+    implementation(libs.androidx.webkit)
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)

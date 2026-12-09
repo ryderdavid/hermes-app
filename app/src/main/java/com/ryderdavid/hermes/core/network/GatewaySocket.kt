@@ -165,7 +165,8 @@ class GatewaySocket(
         socket = ws
         try {
             withTimeout(15_000) { ready.await() }
-            runCatching { call("client.capabilities", buildJsonObject { put("server_requests", true) }, timeoutMs = 3_000, scoped = false) }
+            val extras = ClientCapabilities.extras()
+            runCatching { call("client.capabilities", buildJsonObject { put("server_requests", true); extras.forEach { (k, v) -> put(k, v) } }, timeoutMs = 3_000, scoped = false) }
             lastError = null
             _state.value = SocketState.Ready
             if (connectedOnce) _reconnects.value++

@@ -105,4 +105,7 @@ sealed interface TranscriptItem {
 
     /** A row a feature layers onto the transcript at display time (agent thread cards); never stored. */
     interface Decoration : TranscriptItem
+    /** An agent-made UI surface (card, chart, canvas, MCP app); its content lives in the chat's surface store. */
+    @Immutable
+    data class Surface(override val key: String, val surfaceId: String) : TranscriptItem
 }

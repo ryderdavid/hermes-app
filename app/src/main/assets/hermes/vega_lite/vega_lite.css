@@ -1,0 +1,42 @@
+/* The Vega-Lite page (CONTRACT.md). Transparent: the app's surface shows
+   through, in the workspace and behind the poster. */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  height: 100%;
+}
+
+#chart {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: auto;
+}
+
+html[data-mode='live'] #chart {
+  padding: 8px;
+}
+
+html[data-mode='poster'] #chart {
+  overflow: hidden;
+}
+
+.chart {
+  transform-origin: 0 0;
+  display: inline-block;
+}
+
+.chart.fill {
+  display: block;
+  width: 100%;
+}
+
+html[data-mode='poster'] .chart.fill {
+  height: 100%;
+}
+
+/* A drag on the chart brushes; it does not scroll the page. */
+.chart canvas {
+  touch-action: none;
+}

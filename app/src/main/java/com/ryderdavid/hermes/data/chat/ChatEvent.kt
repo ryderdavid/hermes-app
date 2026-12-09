@@ -38,6 +38,8 @@ sealed interface ChatEvent {
             const val SESSION_BOUND = "client.session_bound"
         }
     }
+    /** A `ui.surface.*` (or `ui.canvas.facts`/`hint`) event, for the chat's surface store. */
+    data class Surface(val type: String, val payload: kotlinx.serialization.json.JsonObject) : ChatEvent
 }
 
 /** The chat's latest gateway bind: its runtime session id (valid on this socket) and `session.info`. */
@@ -62,6 +64,8 @@ interface ChatTransport {
     suspend fun answer(request: PendingRequest, answer: RequestAnswer)
     suspend fun setModel(provider: String?, model: String)
     fun events(): kotlinx.coroutines.flow.Flow<ChatEvent>
+    /** A session-scoped gateway call (`session_id` added); null when the transport has none (SSE). */
+    suspend fun rpc(method: String, params: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonElement? = null
     fun close()
     /** Whether a turn can outlive its connection and be resumed (the socket gateway); see TurnRecovery. */
     val supportsRecovery: Boolean get() = false
