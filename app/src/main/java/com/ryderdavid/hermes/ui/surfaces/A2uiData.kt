@@ -21,6 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.CalendarToday
@@ -70,6 +72,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,7 +80,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -89,6 +95,7 @@ import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiScope
 import com.ryderdavid.hermes.data.surfaces.a2ui.Bounds
 import com.ryderdavid.hermes.data.surfaces.a2ui.Honesty
 import com.ryderdavid.hermes.data.surfaces.a2ui.TableColumn
+import com.ryderdavid.hermes.data.surfaces.a2ui.TableSort
 import com.ryderdavid.hermes.data.surfaces.a2ui.displayText
 import com.ryderdavid.hermes.data.surfaces.num
 import com.ryderdavid.hermes.data.surfaces.str
@@ -282,24 +289,49 @@ internal fun A2Table(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: Mod
     DataTable(ctx, c, s, columns, rows, A2uiEval.stringOrNull(c.props["caption"], s), modifier)
 }
 
-/** A table of [rows] under [columns]: the Table component, and a chart whose data is shown as it is. */
+/**
+ * A table of [rows] under [columns]: the Table component, and a chart whose
+ * data is shown as it is. A tap on a column's header sorts by it on this
+ * screen only: ascending, descending, then the order the rows came in.
+ */
 @Composable
 internal fun DataTable(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, columns: List<TableColumn>, rows: List<JsonObject>, caption: String?, modifier: Modifier = Modifier) {
+    val sort = TableSort.parse(ctx.viewOf(c, s, "sort"))?.takeIf { kept -> columns.any { it.key == kept.key } }
+    val ordered = remember(rows, sort) { TableSort.sorted(rows, sort) }
     Column(modifier.fillMaxWidth()) {
         Column(Modifier.horizontalScroll(rememberScrollState())) {
-            Row(Modifier.padding(vertical = 8.dp)) {
+            Row {
                 columns.forEach { col ->
-                    Text(
-                        col.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = if (col.alignEnd) TextAlign.End else TextAlign.Start,
-                        modifier = Modifier.width(120.dp).padding(horizontal = 6.dp),
-                    )
+                    val mine = sort?.takeIf { it.key == col.key }
+                    Row(
+                        Modifier.width(120.dp).heightIn(min = 48.dp).clip(MaterialTheme.shapes.small)
+                            .clickable(onClickLabel = "Sort by ${col.label}", role = Role.Button) { ctx.setViewOf(c, s, "sort", TableSort.next(sort, col.key)?.kept) }
+                            // Read with the heading, and read again when a tap changes it.
+                            .semantics { stateDescription = mine?.spoken ?: TableSort.NOT_SORTED }
+                            .padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // The arrow's place is always kept, so sorting never moves the heading.
+                        val arrow = @Composable {
+                            Box(Modifier.size(16.dp)) {
+                                if (mine != null) Icon(if (mine.descending) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        if (col.alignEnd) { arrow(); Spacer(Modifier.width(4.dp)) }
+                        Text(
+                            col.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (mine != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = if (col.alignEnd) TextAlign.End else TextAlign.Start,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (!col.alignEnd) { Spacer(Modifier.width(4.dp)); arrow() }
+                    }
                 }
             }
             HorizontalDivider(Modifier.width((columns.size * 120).dp))
-            rows.forEach { row ->
+            ordered.forEach { row ->
                 Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                     columns.forEach { col ->
                         Text(
