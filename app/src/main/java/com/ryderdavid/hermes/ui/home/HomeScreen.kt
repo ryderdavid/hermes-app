@@ -13,7 +13,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -115,6 +117,15 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val attention by workspace.attention.collectAsStateWithLifecycle()
     val running by workspace.runningChats.collectAsStateWithLifecycle()
+    // Workers outlive the turn that started them: a chat whose reply is finished can still
+    // have threads running, or one that waits on the person.
+    val chats by workspace.openChats.collectAsStateWithLifecycle()
+    val workers = chats.mapNotNull { c ->
+        key(c.key) {
+            val t = remember(c) { workspace.threads.forChat(c) }?.state?.collectAsStateWithLifecycle()?.value
+            if (t != null && (t.needsYouCount > 0 || t.runningCount > 0)) c to t else null
+        }
+    }
     val socket by workspace.socketState.collectAsStateWithLifecycle()
     val extensions = LocalExtensions.current
     val starters = remember(extensions) { extensions.starters.filterNot { it.starter.ongoing } }
@@ -176,10 +187,19 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     // Chats that wait on the person, each with its own request cards: the same
                     // cards the chat shows, so an answer given here is the answer given there.
                     val waiting = attention.map { it.chatKey }.distinct().mapNotNull { workspace.chatByKey(it) }
-                    if (waiting.isNotEmpty()) {
+                    val workersWaiting = workers.filter { (c, t) -> t.needsYouCount > 0 && c !in waiting }
+                    if (waiting.isNotEmpty() || workersWaiting.isNotEmpty()) {
                         item(key = "attention") {
                             Column(column, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                SectionTitle("Needs you", count = attention.size)
+                                SectionTitle("Needs you", count = attention.size + workersWaiting.sumOf { it.second.needsYouCount })
+                                workersWaiting.forEach { (c, t) ->
+                                    val s by c.state.collectAsStateWithLifecycle()
+                                    WorkerNeedsYou(
+                                        title = s.displayTitle ?: "New chat",
+                                        count = t.needsYouCount,
+                                        onOpen = { onNavigate(ChatRoute(sessionId = s.sessionId, chatKey = c.key)) },
+                                    )
+                                }
                                 waiting.forEach { c ->
                                     val s by c.state.collectAsStateWithLifecycle()
                                     NeedsYou(
@@ -194,9 +214,23 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                         }
                     }
                     val runningChats = running.mapNotNull { workspace.chatByKey(it) }
-                    if (runningChats.isNotEmpty()) {
+                    val workersRunning = workers.filter { (c, t) -> t.runningCount > 0 && c.key !in running }
+                    if (runningChats.isNotEmpty() || workersRunning.isNotEmpty()) {
                         item(key = "running") {
                             ListGroup(column, title = "Running") {
+                                workersRunning.forEach { (c, t) ->
+                                    item {
+                                        val s by c.state.collectAsStateWithLifecycle()
+                                        RunningRow(
+                                            title = s.displayTitle ?: "New chat",
+                                            status = threadsSummary(t) ?: "Workers running",
+                                            startedAt = null,
+                                            workers = null,
+                                            waiting = false,
+                                            onClick = { onNavigate(ChatRoute(sessionId = s.sessionId, chatKey = c.key)) },
+                                        )
+                                    }
+                                }
                                 runningChats.forEach { c ->
                                     item {
                                         val s by c.state.collectAsStateWithLifecycle()
@@ -359,7 +393,7 @@ private fun RunningRow(title: String, status: String, startedAt: Long?, workers:
         }
     }
     val seconds = ((now - (startedAt ?: now)) / 1000).coerceAtLeast(0)
-    val elapsed = if (seconds < 60) "${seconds}s" else "${seconds / 60}m ${seconds % 60}s"
+    val elapsed = if (startedAt == null) "" else if (seconds < 60) "${seconds}s" else "${seconds / 60}m ${seconds % 60}s"
     Row(
         Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -376,6 +410,30 @@ private fun RunningRow(title: String, status: String, startedAt: Long?, workers:
         }
         Spacer(Modifier.size(12.dp))
         Text(elapsed, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** A chat whose worker asks something: said in the attention tone, and one tap from the chat that holds the question. */
+@Composable
+private fun WorkerNeedsYou(title: String, count: Int, onOpen: () -> Unit) {
+    val colors = LocalHermesColors.current
+    Surface(
+        onClick = onOpen,
+        color = colors.warningContainer,
+        contentColor = colors.onWarningContainer,
+        shape = MaterialTheme.shapes.extraLarge,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.HelpOutline, null, Modifier.size(24.dp))
+            Spacer(Modifier.size(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (count == 1) "A worker has a question" else "$count workers have questions", style = MaterialTheme.typography.bodyMedium)
+            }
+            Spacer(Modifier.size(12.dp))
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(20.dp))
+        }
     }
 }
 

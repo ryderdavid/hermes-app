@@ -79,6 +79,9 @@ class Workspace(val resolved: ResolvedConnection) {
     /** Fires when a new request arrives, for notifications. */
     val attentionEvents: SharedFlow<AttentionItem> = _attentionEvents
 
+    /** The chats open on this server, for digests that look across them (Home). */
+    val openChats: StateFlow<List<ChatController>> = _chatList
+
     /** Keys of chats with a turn in progress. */
     val runningChats: StateFlow<Set<String>> = _chatList.flatMapLatest { list ->
         if (list.isEmpty()) flowOf(emptySet())
