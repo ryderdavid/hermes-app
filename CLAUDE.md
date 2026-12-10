@@ -105,6 +105,11 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
   Never look for, link, copy or read `key.properties` or a keystore. Gradle still
   honours a `key.properties` or `HERMES_KEY_PROPERTIES` if one exists, and never
   falls back to the debug key.
+- Firebase push is an optional module, `:push-fcm`: it is in the build only when
+  `app/google-services.json` exists (gitignored; never commit or print it). Without the
+  file the APK has no Firebase code. `-PhermesFcm=false` leaves it out, `-PhermesFcm=true`
+  fails if the file is missing; its own tests are `:push-fcm:testDebugUnitTest`. See
+  `docs/self-build.md`, "Notifications".
 - Debug installs as `com.ryderdavid.hermes_you.compose.dev`, release as
   `com.ryderdavid.hermes_you.compose`, beside the Flutter app.
 
