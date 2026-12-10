@@ -164,9 +164,13 @@ private fun SurfaceCard(entry: SurfaceEntry, env: SurfaceEnv, prefs: SurfacePref
         }
     }
 
+    // The outline and the clip must share one shape: OutlinedCard's default (medium, 12dp) clipped
+    // to large (16dp) shaves the border off at every corner.
+    val cardShape = MaterialTheme.shapes.large
     OutlinedCard(
-        modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
+        modifier.fillMaxWidth().clip(cardShape)
             .then(if (prefs.inspector) Modifier.combinedClickable(onClick = {}, onLongClick = { inspecting = true }, onLongClickLabel = "Card details") else Modifier),
+        shape = cardShape,
         colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
