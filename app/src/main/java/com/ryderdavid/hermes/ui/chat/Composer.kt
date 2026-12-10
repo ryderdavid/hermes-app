@@ -7,6 +7,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -88,16 +90,64 @@ fun Composer(
     onOpenModels: () -> Unit,
     modifier: Modifier = Modifier,
     listening: Boolean = false,
+    folded: Boolean = false,
+    onUnfold: () -> Unit = {},
     voiceInput: (@Composable () -> Unit)? = null,
 ) {
+    val isFolded = folded && !listening
+    val showStop = running && !canSend
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = if (isFolded) CircleShape else MaterialTheme.shapes.extraLarge,
         shadowElevation = 2.dp,
         // Dictation outlines the composer in primary so the listening state reads at a glance.
         border = if (listening) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = modifier.widthIn(max = 840.dp).fillMaxWidth(),
     ) {
+        if (isFolded) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AttachMenu(onPickImages, onPickFiles)
+                val preview = text.text.replace('\n', ' ').trim()
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clickable(onClickLabel = "Expand composer", onClick = onUnfold)
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = preview.ifEmpty { if (running) "Steer the agent…" else "Message Hermes" },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (preview.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                voiceInput?.invoke()
+                FilledIconButton(
+                    onClick = { if (showStop) onStop() else onSend() },
+                    enabled = showStop || canSend,
+                    shapes = IconButtonDefaults.shapes(),
+                    colors = if (showStop) IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.tertiary,
+                        contentColor = MaterialTheme.colorScheme.onTertiary,
+                    ) else IconButtonDefaults.filledIconButtonColors(),
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    AnimatedContent(showStop, transitionSpec = { scaleIn() togetherWith scaleOut() }, label = "send-folded") { stop ->
+                        if (stop) Icon(Icons.Rounded.Stop, "Stop") else Icon(Icons.Rounded.ArrowUpward, "Send")
+                    }
+                }
+            }
+            return@Surface
+        }
         Column(Modifier.animateContentSize().padding(top = 6.dp, bottom = 6.dp)) {
             AnimatedVisibility(attachments.isNotEmpty() || attaching) {
                 LazyRow(

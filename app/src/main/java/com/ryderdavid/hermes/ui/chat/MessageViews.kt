@@ -137,16 +137,36 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
     // The highlighter would follow the system theme; follow the app's instead.
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val highlights = remember(dark) { Highlights.Builder().theme(SyntaxThemes.atom(darkMode = dark)) }
+    val codeStyle = t.bodySmall.copy(
+        fontFamily = FontFamily.Monospace,
+        fontSize = androidx.compose.ui.unit.TextUnit(12.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+        lineHeight = androidx.compose.ui.unit.TextUnit(18f, androidx.compose.ui.unit.TextUnitType.Sp),
+        letterSpacing = androidx.compose.ui.unit.TextUnit(0f, androidx.compose.ui.unit.TextUnitType.Sp),
+    )
     val components = remember(highlights) {
         markdownComponents(
-            codeBlock = { MarkdownHighlightedCodeBlock(it.content, it.node, it.typography.code, highlights) },
-            codeFence = { MarkdownHighlightedCodeFence(it.content, it.node, it.typography.code, highlights) },
+            codeBlock = {
+                val raw = it.content.substring(it.node.startOffset, it.node.endOffset)
+                HermesCodeBlockCard(language = null, rawCode = raw) {
+                    MarkdownHighlightedCodeBlock(it.content, it.node, it.typography.code, highlights)
+                }
+            },
+            codeFence = {
+                val raw = it.content.substring(it.node.startOffset, it.node.endOffset)
+                val (lang, code) = parseFenceMeta(raw)
+                HermesCodeBlockCard(language = lang, rawCode = code) {
+                    MarkdownHighlightedCodeFence(it.content, it.node, it.typography.code, highlights)
+                }
+            },
             table = { MarkdownTableBlock(it) },
         )
     }
     Markdown(
         content = text,
-        colors = markdownColor(),
+        colors = markdownColor(
+            codeBackground = androidx.compose.ui.graphics.Color.Transparent,
+            inlineCodeBackground = MaterialTheme.colorScheme.surfaceContainerHighest,
+        ),
         typography = markdownTypography(
             h1 = t.headlineSmallEmphasized,
             h2 = t.titleLargeEmphasized,
@@ -156,8 +176,11 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
             h6 = t.titleSmall,
             text = t.bodyLarge,
             paragraph = t.bodyLarge,
-            code = t.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-            inlineCode = t.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+            code = codeStyle,
+            inlineCode = t.bodyMedium.copy(
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = androidx.compose.ui.unit.TextUnit(0f, androidx.compose.ui.unit.TextUnitType.Sp),
+            ),
             table = t.bodySmall,
         ),
         // Cells share the reply's width, so a table never scrolls sideways.
@@ -165,6 +188,70 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
         components = components,
         modifier = modifier,
     )
+}
+
+/** Extracts the language label and inner code body from a raw Markdown fenced code block. */
+internal fun parseFenceMeta(raw: String): Pair<String?, String> {
+    val lines = raw.lines()
+    if (lines.isEmpty()) return null to raw
+    val first = lines.first().trim()
+    val fenceChar = first.firstOrNull()?.takeIf { it == '`' || it == '~' }
+    val lang = if (fenceChar != null) {
+        first.dropWhile { it == fenceChar }.trim().takeIf { it.isNotEmpty() }
+    } else null
+    val bodyLines = lines.drop(1).let { rest ->
+        val last = rest.lastOrNull()?.trim().orEmpty()
+        if (fenceChar != null && last.isNotEmpty() && last.all { it == fenceChar }) rest.dropLast(1) else rest
+    }
+    return lang to bodyLines.joinToString("\n")
+}
+
+@Composable
+private fun HermesCodeBlockCard(
+    language: String?,
+    rawCode: String,
+    content: @Composable () -> Unit,
+) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var copied by remember { mutableStateOf(false) }
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = language ?: "code",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        scope.launch {
+                            clipboard.setClipEntry(ClipData.newPlainText("code", rawCode).toClipEntry())
+                            copied = true
+                            kotlinx.coroutines.delay(1400)
+                            copied = false
+                        }
+                    },
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text(if (copied) "Copied" else "Copy", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            Box(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 6.dp)) {
+                content()
+            }
+        }
+    }
 }
 
 @Composable
