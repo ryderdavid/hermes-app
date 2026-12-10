@@ -11,6 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
@@ -27,6 +28,10 @@ class AppContainer(val context: Context) {
     val branchLinks = com.ryderdavid.hermes.data.chat.BranchLinks(context)
     /** Packs of starters, reply actions and link rules, and which of them are on. */
     val extensions = com.ryderdavid.hermes.data.extensions.ExtensionStore(context, appScope)
+    /** This phone's assist choices; the latest value is what a send reads. */
+    val assistPrefs = com.ryderdavid.hermes.data.assist.AssistPrefs(context)
+    val assistChoices: StateFlow<com.ryderdavid.hermes.data.assist.AssistChoices> =
+        assistPrefs.choices.stateIn(appScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, com.ryderdavid.hermes.data.assist.AssistChoices())
     val surfaceSettings = com.ryderdavid.hermes.data.surfaces.SurfaceSettings(context).install()
 
     private val _workspace = MutableStateFlow<Workspace?>(null)
@@ -41,7 +46,7 @@ class AppContainer(val context: Context) {
         _workspace.value?.let { if (it.connection.id == connectionId) return it }
         val resolved = connections.resolve(connectionId) ?: return null
         _workspace.value?.close()
-        val ws = Workspace(resolved)
+        val ws = Workspace(resolved) { assistChoices.value }
         // Attach before publishing: publishing recomposes the UI, which can
         // cancel the caller's coroutine before anything after it runs.
         notifier.attach(ws)

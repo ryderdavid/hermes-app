@@ -99,6 +99,14 @@ class BranchLinks(private val context: Context) {
         }
     }
 
+    /** Forgets the branch that made [childId] (an auto-branch the person undid). */
+    suspend fun remove(connectionId: String, childId: String) {
+        context.branchStore.edit { p ->
+            val current = p[key]?.let { raw -> runCatching { json.decodeFromString(serializer, raw) }.getOrNull() }.orEmpty()
+            p[key] = json.encodeToString(serializer, current.filterNot { it.connectionId == connectionId && it.childId == childId })
+        }
+    }
+
     companion object {
         const val MAX = 400
     }

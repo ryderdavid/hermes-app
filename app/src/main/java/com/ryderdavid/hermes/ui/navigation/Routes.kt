@@ -49,6 +49,7 @@ sealed interface TopLevel : NavKey
 /** How one epic-run card was worked: picked up, worked, handed off, verified, landed, closed. */
 @Serializable data class ProjectExecutionRoute(val projectId: String, val runId: String, val issueId: String, val title: String? = null) : NavKey
 @Serializable data object SurfacesSettingsRoute : NavKey
+@Serializable data object IntelligenceRoute : NavKey
 @Serializable data object McpAppsRoute : NavKey
 /** Packs of starters, reply actions and links. */
 @Serializable data object ExtensionsRoute : NavKey

@@ -114,6 +114,10 @@ sealed interface PendingRequest {
 
 enum class Role { User, Assistant }
 
+/** Who answered a routed turn: the model's label and the route's wire name (`quick` or `delegate`). */
+@Immutable
+data class AnsweredBy(val label: String, val route: String)
+
 /** One row in a chat transcript. */
 @Immutable
 sealed interface TranscriptItem {
@@ -129,6 +133,8 @@ sealed interface TranscriptItem {
         val timestamp: Long? = null,
         val imageUris: List<String> = emptyList(),
         val failed: Boolean = false,
+        /** Set when auto-route sent this turn somewhere other than the chat's own model. */
+        val answeredBy: AnsweredBy? = null,
     ) : TranscriptItem
 
     @Immutable
@@ -139,6 +145,27 @@ sealed interface TranscriptItem {
 
     @Immutable
     data class Request(override val key: String, val request: PendingRequest, val answered: String? = null) : TranscriptItem
+
+    /**
+     * "This looks like a new topic": shown under the person's message [messageKey], with its
+     * text kept so a tap can ask it again in a branch. Lives only in this session's transcript.
+     */
+    @Immutable
+    data class BranchOffer(override val key: String, val messageKey: String, val text: String, val title: String?, val busy: Boolean = false) : TranscriptItem
+
+    /** What a finished round taught that is worth keeping in the wiki. Lives only in this session's transcript. */
+    @Immutable
+    data class Capture(
+        override val key: String,
+        val notes: List<Note>,
+        val saving: Boolean = false,
+        /** Paths of the notes once written, in the wiki. */
+        val saved: List<String>? = null,
+        val error: String? = null,
+    ) : TranscriptItem {
+        @Immutable
+        data class Note(val id: String, val title: String, val kind: String, val body: String, val tags: List<String>, val confidence: Double)
+    }
 
     /** A row a feature layers onto the transcript at display time (agent thread cards); never stored. */
     interface Decoration : TranscriptItem
