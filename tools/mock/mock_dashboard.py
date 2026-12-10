@@ -384,6 +384,7 @@ def canvas_apply(doc, ops):
 
 def route(method, path):
     u = urlparse(path); p = u.path
+    if p == "/health": return {"status": "ok"}
     if p == "/api/auth/ws-ticket": return {"ticket": "t-%d" % time.time_ns()}
     if p == "/api/cron/jobs": return {"jobs": CRON}
     if p.startswith("/api/cron/jobs/") and p.endswith("/runs"): return {"runs": []}

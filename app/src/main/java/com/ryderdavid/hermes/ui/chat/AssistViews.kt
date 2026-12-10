@@ -81,7 +81,7 @@ fun RouteLine(by: AnsweredBy, mainLabel: String?, onRedo: (() -> Unit)?, modifie
             Spacer(Modifier.width(4.dp))
             TextButton(onClick = onRedo, modifier = Modifier.heightIn(min = 40.dp)) {
                 Text(
-                    if (mainLabel.isNullOrBlank()) "Ask the main model" else "Ask $mainLabel",
+                    if (mainLabel.isNullOrBlank()) "Ask main model" else "Ask $mainLabel",
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

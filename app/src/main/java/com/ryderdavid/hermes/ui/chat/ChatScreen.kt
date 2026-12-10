@@ -551,7 +551,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         running = state.running,
                         canSend = text.text.isNotBlank() || composer.attachments.isNotEmpty(),
                         sendOnEnter = settings.sendOnEnter,
-                        modelLabel = state.model?.label?.let { if (autoRouteOn) "Auto · $it" else it },
+                        modelLabel = if (autoRouteOn) "Auto · ${state.model?.label ?: "Default"}" else state.model?.label,
                         onSend = {
                             haptics.confirm()
                             vm.send(text.text)
