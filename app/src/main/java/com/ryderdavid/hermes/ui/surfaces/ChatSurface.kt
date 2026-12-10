@@ -100,6 +100,8 @@ fun ChatSurface(item: TranscriptItem.Surface, controller: ChatController, modifi
         SurfaceEnv(controller.surfaces, controller::surfaceRpc, SurfaceActions(controller.surfaces, controller::surfaceRpc))
     }
     LaunchedEffect(item.surfaceId) { controller.surfaces.ensureLoaded(item.surfaceId) }
+    // Read here so every hosted page a card opens is told whether the person turned animations off.
+    rememberReducedMotion()
     if (entry.withdrawn) return
     if (!prefs.enabled) {
         SurfaceFallbackNote(entry, modifier)
