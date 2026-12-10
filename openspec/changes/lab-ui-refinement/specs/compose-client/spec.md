@@ -41,7 +41,7 @@ Home SHALL list, in this order: requests waiting for the person, with the chat's
 - **THEN** Home lists that chat under Running, and under Needs you when it asks
 
 ### Requirement: The Home composer starts a chat on a chosen model
-The chat composer SHALL sit at the bottom of Home as the launcher: text sent from it opens a new chat and sends it. Its model picker SHALL choose the model for that new chat, set before the first message, and SHALL return to the gateway default afterwards.
+The chat composer SHALL sit at the bottom of Home as the launcher: text sent from it opens a new chat and sends it. Its model picker SHALL choose the model for the next chat started from Home, whether a starter sends at once or opens with Edit first; the model SHALL be set before the first message, and Home SHALL return to the gateway default afterwards.
 
 #### Scenario: Picking a model before starting
 - **WHEN** the person picks a model in the Home composer and sends a message
@@ -109,3 +109,10 @@ A user message longer than six lines SHALL fold with Show all, so a starter's lo
 #### Scenario: A sent starter
 - **WHEN** a starter sends a twelve-line prompt
 - **THEN** the bubble shows six lines and Show all
+
+### Requirement: Pages pan sideways between screens
+Opening a page SHALL slide it in from the trailing edge over the page beneath, which moves a third of the way. Going back, by the Back button or the back swipe, SHALL slide the page out to the trailing edge, still on top, uncovering the page beneath; the back swipe SHALL follow the finger. Pages SHALL NOT shrink into a card on back.
+
+#### Scenario: Swiping back from a settings page
+- **WHEN** the person starts a back swipe on Extensions and holds it halfway
+- **THEN** Extensions has moved halfway to the right and More shows beneath it at full size, and releasing completes the pan

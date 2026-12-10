@@ -26,7 +26,8 @@
 - [x] 5.1 Home: Needs you with request cards, Running, starter tiles, launcher composer
 - [x] 5.2 Workers that outlive their turn on Home
 - [x] 5.3 Pane hairline, selected row, Focus on this chat
-- [x] 5.4 Model picker on the Home composer; the pick is set on the new chat before its first message
+- [x] 5.4 Model picker on the Home composer; the pick is set on the new chat before its first message, also with Edit first
+- [x] 5.5 Pages pan sideways on open, back and the back swipe
 
 ## 6. HTML preview and small polish (hc-ptd.6)
 

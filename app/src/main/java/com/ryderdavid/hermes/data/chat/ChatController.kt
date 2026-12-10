@@ -149,13 +149,23 @@ class ChatController(
         scope.launch {
             kotlinx.coroutines.withTimeoutOrNull(20_000) { opened.await() }
             // The model is set before the first message, so the first reply already uses it.
-            if (model != null) {
-                _state.update { it.copy(model = model) }
-                runCatching { transport.setModel(model.provider, model.id) }
-                    .onFailure { e -> _state.update { it.copy(error = e.friendlyMessage()) } }
-            }
+            if (model != null) applyModel(model)
             if (!_state.value.running) send(text)
         }
+    }
+
+    /** Sets [model] once the chat has connected, for a chat opened with a draft to edit. */
+    fun setModelWhenOpen(model: ModelOption) {
+        scope.launch {
+            kotlinx.coroutines.withTimeoutOrNull(20_000) { opened.await() }
+            applyModel(model)
+        }
+    }
+
+    private suspend fun applyModel(model: ModelOption) {
+        _state.update { it.copy(model = model) }
+        runCatching { transport.setModel(model.provider, model.id) }
+            .onFailure { e -> _state.update { it.copy(error = e.friendlyMessage()) } }
     }
 
     private suspend fun connect() {

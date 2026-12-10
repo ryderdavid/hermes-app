@@ -49,7 +49,10 @@ window narrows or the chat closes.
   3. **Stop is `inverseSurface`**, not `error`: stopping a run is not destructive.
   4. **Starter tiles are fixed 132 x 96 dp** rather than a carousel component: three fit a phone
      width with the fourth peeking, which signals the row scrolls.
-  5. **The inline HTML preview takes no touches.** A web view inside a scrolling list steals the
+  5. **Pages pan with emphasized easing, not an expressive spring.** A full-width page that
+     overshoots at the end of a pan reads as a toy; the pan replaces Navigation 3's default
+     back, which shrank the page into a card and dropped it (owner's request, 2026-12-10).
+  6. **The inline HTML preview takes no touches.** A web view inside a scrolling list steals the
      scroll; the whole preview is one button that opens the full view.
 - Accessibility floors kept: 48 dp targets, state descriptions on switches and sorted columns,
   reduced motion honoured in hosted pages, text scales with the system.

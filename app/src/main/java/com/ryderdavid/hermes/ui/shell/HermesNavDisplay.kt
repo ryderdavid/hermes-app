@@ -21,6 +21,7 @@ import com.ryderdavid.hermes.ui.cron.CronRunsScreen
 import com.ryderdavid.hermes.ui.cron.CronScreen
 import com.ryderdavid.hermes.ui.home.HomeScreen
 import com.ryderdavid.hermes.ui.more.MoreScreen
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
@@ -102,6 +103,12 @@ fun HermesNavDisplay(backStack: NavBackStack<NavKey>) {
         onBack = back,
         // Focused, the chat takes the whole window: no list-detail scene, so it shows alone.
         sceneStrategies = if (panes.focused) emptyList() else listOf(listDetail),
+        // Pages pan sideways: forward slides the new page in from the right, back (and the
+        // back swipe, which follows the finger) slides it out to the right again. This
+        // replaces Navigation 3's default back, which shrinks the page into a card and drops it.
+        transitionSpec = { PagePan.forward },
+        popTransitionSpec = { PagePan.back },
+        predictivePopTransitionSpec = { PagePan.back },
         entryDecorators = listOf(
             rememberSaveableStateHolderNavEntryDecorator(),
             rememberViewModelStoreNavEntryDecorator(),
@@ -163,4 +170,27 @@ private fun DetailPane(divided: Boolean = true, content: @Composable () -> Unit)
             drawLine(line, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
         } else Modifier,
     ) { content() }
+}
+
+/**
+ * A plain sideways pan between pages. The page underneath moves a third of the way, so the two
+ * read as layers. Emphasized easing with no overshoot: a page that bounces at the end of a
+ * pan reads as a toy (deviation from the expressive spatial springs, recorded in the spec).
+ */
+private object PagePan {
+    private val easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    private fun <T> spec() = androidx.compose.animation.core.tween<T>(durationMillis = 350, easing = easing)
+    private const val UNDER = 3
+
+    val forward: androidx.compose.animation.ContentTransform
+        get() = androidx.compose.animation.slideInHorizontally(spec()) { it } togetherWith
+            androidx.compose.animation.slideOutHorizontally(spec()) { -it / UNDER }
+
+    // Going back, the page being left stays on top and slides away, uncovering the one beneath.
+    val back: androidx.compose.animation.ContentTransform
+        get() = androidx.compose.animation.ContentTransform(
+            targetContentEnter = androidx.compose.animation.slideInHorizontally(spec()) { -it / UNDER },
+            initialContentExit = androidx.compose.animation.slideOutHorizontally(spec()) { it },
+            targetContentZIndex = -1f,
+        )
 }

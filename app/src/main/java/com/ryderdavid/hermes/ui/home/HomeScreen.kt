@@ -153,8 +153,12 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
     val focus = LocalFocusManager.current
     // A new chat that sends [prompt] as it opens, or holds it in its chat box to edit.
     val start: (String, Boolean) -> Unit = { prompt, send ->
-        onNavigate(if (send) ChatRoute(kickoff = Kickoffs.put(prompt, model)) else ChatRoute(prefill = prompt))
-        if (send) model = null
+        // The model picked here goes with the new chat either way: sent at once, or held to edit.
+        onNavigate(
+            if (send) ChatRoute(kickoff = Kickoffs.put(prompt, model))
+            else ChatRoute(prefill = prompt, kickoff = model?.let { Kickoffs.put("", it, send = false) }),
+        )
+        model = null
     }
     val useStarter: (StarterEntry) -> Unit = { e ->
         if (e.starter.fields.isEmpty()) start(e.plainPrompt(), e.starter.send) else {
