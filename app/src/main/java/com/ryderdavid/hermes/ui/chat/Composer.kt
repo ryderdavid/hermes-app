@@ -49,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,8 +57,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
@@ -96,6 +100,18 @@ fun Composer(
 ) {
     val isFolded = folded && !listening
     val showStop = running && !canSend
+    // One tap on the folded pill both unfolds it and puts the cursor in the field:
+    // the tap arms this flag, and the expanded field claims focus once it is composed.
+    val fieldFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    var focusOnUnfold by remember { mutableStateOf(false) }
+    LaunchedEffect(isFolded, focusOnUnfold) {
+        if (!isFolded && focusOnUnfold) {
+            fieldFocus.requestFocus()
+            keyboard?.show()
+            focusOnUnfold = false
+        }
+    }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = if (isFolded) CircleShape else MaterialTheme.shapes.extraLarge,
@@ -122,7 +138,10 @@ fun Composer(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .clickable(onClickLabel = "Expand composer", onClick = onUnfold)
+                        .clickable(onClickLabel = "Expand composer") {
+                            focusOnUnfold = true
+                            onUnfold()
+                        }
                         .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
@@ -189,7 +208,7 @@ fun Composer(
                     imeAction = if (sendOnEnter) ImeAction.Send else ImeAction.Default,
                 ),
                 keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(fieldFocus),
                 decorationBox = { inner ->
                     Box(
                         Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
