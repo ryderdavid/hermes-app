@@ -47,6 +47,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val optionId = intent.getStringExtra(EXTRA_CHOICE)
         val notifier = container.improvementNotifier
         val pending = goAsync()
+        // Exactly once: a second finish() throws later, on Android's own thread, and takes the app down.
+        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
+        val finish = { if (finished.compareAndSet(false, true)) pending.finish() }
         container.appScope.launch {
             try {
                 val ws = container.workspace.value
@@ -67,7 +70,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         val build = run.build ?: return@launch
                         container.installer.install(build, ws.dashboard)
                         // Follow it in the shade until it ends; an update of this app ends the process first.
-                        pending.finish()
+                        finish()
                         container.installer.states.map { it[build.id] ?: InstallState.Idle }.takeWhile { state ->
                             notifier.showInstallProgress(run, state)
                             state.busy || state is InstallState.Idle
@@ -86,7 +89,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             } catch (e: Exception) {
                 notifier.showActionFailed(runId, "That did not work", e.friendlyMessage())
             } finally {
-                runCatching { pending.finish() }
+                finish()
             }
         }
     }

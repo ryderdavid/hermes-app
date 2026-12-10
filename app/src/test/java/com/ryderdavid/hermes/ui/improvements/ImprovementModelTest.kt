@@ -179,6 +179,12 @@ class ImprovementModelTest {
         assertEquals("Rolling back failed: The release could not be published.", m.detail)
     }
 
+    @Test fun earlierAttemptsAreNotHidden() {
+        assertNull(earlierAttempts(run("ready", app())))
+        assertEquals("This is attempt 2. The first did not finish; the log has what went wrong.", earlierAttempts(run("ready", app()).copy(attempt = 2)))
+        assertEquals("This is attempt 3. The 2 before it did not finish; the log has what went wrong.", earlierAttempts(run("ready", app()).copy(attempt = 3)))
+    }
+
     @Test fun aGatewayBuildWearsAServerMarkNotAPhone() {
         val build = Build(id = "gateway-dev-3", targetWire = "gateway", channel = "dev", version = "0.14.3-dev.3", gateway = GatewayInfo("https://host:9121", 8652, true))
         assertEquals(ChipGlyph.ReadyGateway, chip(run("ready", build, target = "gateway"), status = null).glyph)

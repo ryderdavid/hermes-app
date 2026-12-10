@@ -41,14 +41,14 @@ class SelfBuildNoticesTest {
         assertEquals(setOf("a:1:failed", "b:1:ready"), next)
     }
 
-    @Test fun aPollDecidesNoticesAndTheFirstPollOnlyRecords() {
-        val runs = listOf(run("a", "ready"), run("b", "working"))
+    @Test fun aPollDecidesNoticesAndTheFirstPollTellsOnlyWhatWaits() {
+        val runs = listOf(run("a", "ready"), run("b", "working"), run("old", "failed"))
         val first = ImprovementSync.decide(runs, seen = null)
-        assertTrue(first.notices.isEmpty())
-        assertEquals(setOf("a:1:ready"), first.seen)
+        assertEquals(listOf("a"), first.notices.map { it.run.id })
+        assertEquals(setOf("a:1:ready", "old:1:failed"), first.seen)
         val later = ImprovementSync.decide(runs + run("c", "failed", updated = 300.0), first.seen)
         assertEquals(listOf("c"), later.notices.map { it.run.id })
-        assertEquals(setOf("a:1:ready", "c:1:failed"), later.seen)
+        assertEquals(setOf("a:1:ready", "old:1:failed", "c:1:failed"), later.seen)
         assertTrue(ImprovementSync.decide(runs, later.seen).notices.isEmpty())
     }
 
@@ -128,6 +128,34 @@ class SelfBuildNoticesTest {
 
     private fun user(key: String, text: String, at: Long? = null, failed: Boolean = false) = TranscriptItem.Message(key, Role.User, text, timestamp = at, failed = failed)
     private fun assistant(key: String, text: String) = TranscriptItem.Message(key, Role.Assistant, text)
+
+    @Test fun aRunWhoseRequestTheGatewayRewroteStillBelongsToItsMessage() {
+        // "@Hermes" alone was asked "what?", and the answer became the run's request (seen on the real gateway).
+        val bare = listOf(user("local-1", "@Hermes", 100_000))
+        val rewritten = run("a", "needs_input", created = 100.5, updated = 130.0, request = "@Hermes tidy the about page", title = "Tidy the about page")
+        val d = SelfBuildTranscript.decorate(bare, listOf(rewritten), setOf("ws-1"), nowMs = 200_000)
+        assertEquals("a", d.runs["local-1"]?.id)
+        assertTrue(d.missed.isEmpty() && d.pending.isEmpty())
+        // Not a run filed at another time, nor one from another chat.
+        assertNull(SelfBuildTranscript.decorate(bare, listOf(run("b", "ready", created = 900.0, request = "@Hermes other")), setOf("ws-1"), 200_000).runs["local-1"])
+        assertNull(SelfBuildTranscript.decorate(bare, listOf(rewritten.copy(origin = rewritten.origin?.copy(sessionId = "ws-9"))), setOf("ws-1"), 200_000).runs["local-1"])
+        // Words win over time: the exact request keeps its own message.
+        val two = listOf(user("local-1", "@Hermes", 100_000), user("local-2", "@Hermes fix it", 101_000))
+        val both = SelfBuildTranscript.decorate(two, listOf(rewritten, run("c", "working", created = 101.2)), setOf("ws-1"), 200_000)
+        assertEquals("a", both.runs["local-1"]?.id)
+        assertEquals("c", both.runs["local-2"]?.id)
+    }
+
+    @Test fun aTaggedReplyToAQuestionIsAnAnswerNotARequestThatWentMissing() {
+        val asked = run("a", "needs_input", created = 100.0, updated = 101.0)
+        val items = listOf(user("local-1", "@Hermes fix it", 100_000), user("local-2", "@Hermes app", 160_000))
+        val waiting = SelfBuildTranscript.decorate(items, listOf(asked), setOf("ws-1"), nowMs = 161_000)
+        assertEquals("a", waiting.runs["local-1"]?.id)
+        assertTrue(waiting.pending.isEmpty())
+        // Answered: the run moved on right after the reply.
+        val after = SelfBuildTranscript.decorate(items, listOf(run("a", "working", created = 100.0, updated = 161.0)), setOf("ws-1"), nowMs = 200_000)
+        assertTrue(after.missed.isEmpty() && after.pending.isEmpty())
+    }
 
     @Test fun aTaggedMessageCarriesItsRunAndTheAcknowledgementIsHidden() {
         val items = listOf(

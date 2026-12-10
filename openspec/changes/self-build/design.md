@@ -62,6 +62,14 @@ gateway's run and channel objects; the app invents no state of its own.
 - **Dev gateway.** `DevGateway.server` reuses a saved server on the build's host and
   dashboard port; otherwise it copies the server in use with the build's host, scheme and
   ports, labels it "<name> dev", saves it with the same secrets and opens it for editing.
+- **Read-only means no gateway actions.** Without the socket the runs are listed with their
+  `actions` emptied, so only Install, Open and Review remain.
+- **A rewritten request.** The gateway replaces a run's `request` when a question about it
+  is answered. A tagged message with no run by its words takes the run of the same chat
+  filed within a minute of it. A tagged reply while a run of the chat is asking (or that the
+  run moved on from within 15 seconds) is an answer: no "Filing", no "not picked up".
+- **Earlier attempts.** The protocol carries only the attempt number. The sheet says "This is
+  attempt N. The N-1 before it did not finish; the log has what went wrong."
 - **Filing chip.** A tagged message this screen sent shows the pending chip for 10 seconds,
   then the "not picked up" chip for up to 30 minutes, unless a run matches it.
 - **A tagged send is not a turn.** `ChatController` adds the user's message and sends it,
@@ -74,7 +82,7 @@ gateway's run and channel objects; the app invents no state of its own.
   with one of four fixed prefixes (`SelfBuildAck.PREFIXES`) and names the issue id of a run
   whose chip is shown in that chat. Anything else stays.
 - **Notify once.** A key per run, attempt and state (and question) is kept per connection in
-  DataStore. The first sync on a connection records what it finds without notifying. The
+  DataStore. The first sync on a connection tells only what waits on the person (ready, needs input) and records the rest. The
   socket path and the 15-minute WorkManager poll share one pure function
   (`SelfBuildNotices.diff`). A notification is not posted while the Improvements page or the
   run's own chat is in front; a snackbar says it there instead.

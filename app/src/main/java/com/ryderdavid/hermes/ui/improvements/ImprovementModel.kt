@@ -340,6 +340,13 @@ fun rollbackTarget(channel: Channel, runs: List<Run>): Build? = channel.rollback
     }
 }
 
+/** For a run past its first attempt: how many did not finish, and where to read why. */
+fun earlierAttempts(run: Run): String? = when {
+    run.attempt <= 1 -> null
+    run.attempt == 2 -> "This is attempt 2. The first did not finish; the log has what went wrong."
+    else -> "This is attempt ${run.attempt}. The ${run.attempt - 1} before it did not finish; the log has what went wrong."
+}
+
 /** "12.3 MB" */
 fun sizeLabel(bytes: Long): String = when {
     bytes <= 0 -> ""

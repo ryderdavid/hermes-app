@@ -45,7 +45,7 @@ object ImprovementSync {
     data class Outcome(val notices: List<SelfBuildNotice>, val seen: Set<String>)
 
     fun decide(runs: List<Run>, seen: Set<String>?): Outcome =
-        if (seen == null) Outcome(emptyList(), SelfBuildNotices.keys(runs))
+        if (seen == null) Outcome(SelfBuildNotices.first(runs), SelfBuildNotices.keys(runs))
         else Outcome(SelfBuildNotices.diff(runs, seen), SelfBuildNotices.nextSeen(runs, seen))
 }
 

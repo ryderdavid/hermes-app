@@ -43,19 +43,38 @@ object SelfBuildTranscript {
         val pending = mutableSetOf<String>()
         val missed = mutableSetOf<String>()
         val free = runs.toMutableList()
-        for (item in items) {
-            if (item !is TranscriptItem.Message || item.role != Role.User || item.failed) continue
-            if (!SelfBuildTag.isTag(item.text)) continue
-            val run = SelfBuildRepository.runFor(free, sessionIds, item.text, item.timestamp)
-            if (run != null) {
-                attached[item.key] = run
-                free.remove(run)
-            } else if (awaiting && item.key.startsWith(LOCAL_PREFIX) && item.timestamp != null) {
-                // A message stamped after the clock was last read was sent just now: it is pending.
-                val age = nowMs - item.timestamp
-                if (age <= PENDING_WINDOW_MS) pending += item.key
-                else if (age <= MISSED_WINDOW_MS) missed += item.key
+        val tagged = items.filterIsInstance<TranscriptItem.Message>()
+            .filter { it.role == Role.User && !it.failed && SelfBuildTag.isTag(it.text) }
+        // First by the request's own words.
+        for (item in tagged) {
+            val run = SelfBuildRepository.runFor(free, sessionIds, item.text, item.timestamp) ?: continue
+            attached[item.key] = run
+            free.remove(run)
+        }
+        // The gateway rewrites a run's request once a question about it is answered ("@Hermes"
+        // becomes "@Hermes <the answer>"), so a message left over takes the run of this chat
+        // that was filed when it was sent.
+        for (item in tagged) {
+            if (item.key in attached) continue
+            val at = item.timestamp ?: continue
+            val run = free.filter { r -> r.origin?.sessionId?.let { it in sessionIds } == true && kotlin.math.abs(r.createdAt * 1000 - at) <= FILED_WINDOW_MS }
+                .minByOrNull { kotlin.math.abs(it.createdAt * 1000 - at) } ?: continue
+            attached[item.key] = run
+            free.remove(run)
+        }
+        for (item in tagged) {
+            if (item.key in attached || !awaiting || !item.key.startsWith(LOCAL_PREFIX)) continue
+            val at = item.timestamp ?: continue
+            // A tagged reply to a run's question files nothing new: it is that run's answer.
+            val answers = runs.any { r ->
+                r.origin?.sessionId?.let { it in sessionIds } == true && r.createdAt * 1000 < at &&
+                    (r.state == RunState.NeedsInput || (r.updatedAt * 1000).toLong() in (at - 2_000)..(at + ANSWER_WINDOW_MS))
             }
+            if (answers) continue
+            // A message stamped after the clock was last read was sent just now: it is pending.
+            val age = nowMs - at
+            if (age <= PENDING_WINDOW_MS) pending += item.key
+            else if (age <= MISSED_WINDOW_MS) missed += item.key
         }
         if (attached.isEmpty()) return SelfBuildDecoration(pending = pending, missed = missed)
         val beads = attached.values.mapNotNull { it.beadId }.toSet()
@@ -72,4 +91,8 @@ object SelfBuildTranscript {
 
     /** Keys of messages the chat sent itself (not yet reloaded from stored history). */
     const val LOCAL_PREFIX = "local-"
+    /** How far a run's filing time may sit from its message's for the two to belong together. */
+    const val FILED_WINDOW_MS = 60_000L
+    /** How soon after a tagged reply the run it answered moves on. */
+    const val ANSWER_WINDOW_MS = 15_000L
 }

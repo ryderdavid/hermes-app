@@ -224,10 +224,12 @@ class SelfBuildRepositoryTest {
     }
 
     @Test fun withoutASocketItListsOverRestAndA404MeansUnsupported() = test {
-        val ok = Harness(this, FakeBackend(hasSocket = false, socketReady = false, rest = { listJson(run("a", "ready")) }))
+        val ok = Harness(this, FakeBackend(hasSocket = false, socketReady = false, rest = { listJson(run("a", "ready", actions = listOf("promote", "abandon"))) }))
         assertTrue(ok.repo.supported.value) // listed at once on creation
         assertEquals(listOf("REST"), ok.backend.calls)
         assertFalse(ok.repo.canAct)
+        // Read-only: what the gateway would allow cannot be done from here, so none of it is offered.
+        assertTrue(ok.repo.run("a")!!.actions.isEmpty())
         val missing = Harness(this, FakeBackend(hasSocket = false, socketReady = false, rest = { throw HttpException(404, "not found") }))
         assertFalse(missing.repo.supported.value)
         assertNull(missing.repo.error.value)
@@ -257,9 +259,19 @@ class SelfBuildRepositoryTest {
         assertTrue(h.repo.supported.value)
     }
 
-    @Test fun eachStateIsToldOnceAndTheFirstSyncOnlyRecords() = test {
-        // Already ready when the app first lists: recorded, not announced.
-        val h = Harness(this, FakeBackend(rpc = { _, _ -> listJson(run("old", "ready", created = 1.0)) }))
+    @Test fun theFirstSyncTellsOnlyWhatWaitsOnThePerson() = test {
+        val h = Harness(this, FakeBackend(rpc = { _, _ ->
+            listJson(run("done", "promoted", created = 1.0), run("broke", "failed", created = 2.0), run("waiting", "ready", created = 3.0))
+        }))
+        h.repo.refresh()
+        // A build that is ready on a server just added is news; its old history is not.
+        assertEquals(listOf("waiting"), h.notices.map { it.run.id })
+        h.repo.refresh()
+        assertEquals(1, h.notices.size)
+    }
+
+    @Test fun eachStateIsToldOnce() = test {
+        val h = Harness(this, FakeBackend(rpc = { _, _ -> listJson(run("old", "promoted", created = 1.0)) }))
         h.repo.refresh()
         assertTrue(h.notices.isEmpty())
         h.event(run("a", "working", created = 50.0))

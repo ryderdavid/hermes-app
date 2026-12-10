@@ -136,7 +136,9 @@ class SelfBuildRepository(
             // The feature switch travels with the list; a gateway that does not send it is on.
             _enabled.value = listed.enabled
             listed.channels?.let(::setChannels)
-            _runs.update { replaceRuns(it, listed.runs) }
+            // Without the socket nothing the gateway lists can be done from here: offer none of it.
+            val runs = if (backend.hasSocket) listed.runs else listed.runs.map { it.copy(actions = emptyList()) }
+            _runs.update { replaceRuns(it, runs) }
             listedOnce = true
             tellNew()
         } finally {
@@ -192,13 +194,14 @@ class SelfBuildRepository(
         return null
     }
 
-    /** Emits a notice for every state not told yet, then records them. The first sync only records. */
+    /** Emits a notice for every state not told yet, then records them. The first sync tells only what waits on the person. */
     private suspend fun tellNew() = noticeLock.withLock {
         if (!listedOnce) return@withLock
         val runs = _runs.value
         val seen = store.seen(connectionId)
         if (seen == null) {
             store.setSeen(connectionId, SelfBuildNotices.keys(runs))
+            SelfBuildNotices.first(runs).forEach { _notices.tryEmit(it) }
             return@withLock
         }
         val fresh = SelfBuildNotices.diff(runs, seen)

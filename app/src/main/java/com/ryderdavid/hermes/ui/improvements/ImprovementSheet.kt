@@ -213,7 +213,13 @@ private fun SheetBody(run: Run, actions: ImprovementActions, onNavigate: (NavKey
             }
         }
 
-        Section("Progress") { Timeline(run) }
+        Section("Progress") {
+            Timeline(run)
+            // The protocol keeps no history of attempts: say there were earlier ones, and where they are.
+            earlierAttempts(run)?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
 
         Section("You asked") {
             SelectionContainer { Text(run.request, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }

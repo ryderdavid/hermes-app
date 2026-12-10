@@ -27,7 +27,15 @@ object SelfBuildNotices {
         return "${run.id}:${run.attempt}:${run.state.wire}$detail"
     }
 
-    /** Every key the current list holds: what a first sync records without notifying. */
+    /**
+     * What a first sync on a connection tells: only what waits on the person now (a ready build,
+     * a question). Old outcomes (failed, promoted) are recorded without a word, so adding a
+     * server does not replay its history.
+     */
+    fun first(runs: List<Run>): List<SelfBuildNotice> =
+        diff(runs.filter { it.state == RunState.Ready || it.state == RunState.NeedsInput }, emptySet())
+
+    /** Every key the current list holds: what a first sync records. */
     fun keys(runs: List<Run>): Set<String> = runs.mapNotNull(::keyOf).toSet()
 
     /** The notices to post for [runs], oldest first, leaving out everything in [seen]. */
@@ -50,7 +58,7 @@ object SelfBuildNotices {
 
 /** Where the "already told" set and the "this gateway knows self-build" flag are kept, per connection. */
 interface SelfBuildStore {
-    /** Null until the first sync on this connection, which records without notifying. */
+    /** Null until the first sync on this connection, which tells only what waits on the person. */
     suspend fun seen(connectionId: String): Set<String>?
     suspend fun setSeen(connectionId: String, keys: Set<String>)
     suspend fun supported(connectionId: String): Boolean
