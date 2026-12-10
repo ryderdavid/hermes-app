@@ -91,14 +91,20 @@ and moved here with its history on 2026-12-09.
 ```bash
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug   # the checks
-./gradlew :app:assembleRelease                                       # signed release APK
+./gradlew :app:assembleRelease   # release APK; signs itself via `hermes apk sign` (app-release-unsigned-signed.apk)
 ```
 
 - `local.properties` (gitignored) holds `sdk.dir`.
-- Release signing reads `key.properties` at the repository root (gitignored; on
-  Ryder's Mac a link to `~/Code/hermes-material/key.properties`) or the file
-  `HERMES_KEY_PROPERTIES` names. It is the same key as the Flutter app. Without it
-  the release APK is unsigned; it never falls back to the debug key.
+- Release signing goes through Hermes, not Gradle (since 2026-12-09). The key lives
+  outside every repository, its passwords in the macOS Keychain. Build the release,
+  then sign `app-release-unsigned.apk`. Outside Hermes chats `assembleRelease` does it
+  itself (task `hermesSignRelease`); in a Hermes chat call the `sign_apk` tool (Ryder
+  approves each signing). The signed
+  file appears next to it as `app-release-unsigned-signed.apk`; its certificate
+  SHA-256 must be `e0d6ddb5d4098972dcf88dfd23df5e01552874614762413ee00bb98fa405bb24`.
+  Never look for, link, copy or read `key.properties` or a keystore. Gradle still
+  honours a `key.properties` or `HERMES_KEY_PROPERTIES` if one exists, and never
+  falls back to the debug key.
 - Debug installs as `com.ryderdavid.hermes_you.compose.dev`, release as
   `com.ryderdavid.hermes_you.compose`, beside the Flutter app.
 
