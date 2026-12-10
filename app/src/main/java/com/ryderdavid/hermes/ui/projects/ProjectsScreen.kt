@@ -112,7 +112,7 @@ fun ProjectsScreen(onNavigate: (NavKey) -> Unit) {
 
     HermesScaffold(
         title = "Projects",
-        enterAlways = true,
+        topLevel = true,
         actions = { ServerMenuButton(onNavigate) },
         floatingActionButton = {
             if (supported) {

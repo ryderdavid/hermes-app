@@ -65,7 +65,8 @@ class ChatController(
     private val connectionId: String? = null,
     private val historySource: ChatHistorySource = ApiHistorySource(api),
     /** A new chat's project: its session is created inside it. */
-    private val projectId: String? = null,
+    /** The project a draft chat was started in, if any. */
+    val projectId: String? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val _state = MutableStateFlow(ChatState(sessionId = initialSessionId, canAnswerRequests = supportsRequests))

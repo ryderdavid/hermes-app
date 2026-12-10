@@ -1,6 +1,9 @@
 package com.ryderdavid.hermes.ui.chat
 
+import com.ryderdavid.hermes.core.network.SocketState
+import com.ryderdavid.hermes.ui.components.MarkConnection
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ProvideTextStyle
@@ -186,6 +189,9 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
         }
     }
     val surface = MaterialTheme.colorScheme.surface
+    val socketState by vm.socketState.collectAsStateWithLifecycle()
+    val folderPath by vm.folderPath.collectAsStateWithLifecycle()
+    var chatMenuOpen by remember { mutableStateOf(false) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     var composerAreaPx by remember { mutableIntStateOf(0) }
     val composerArea = with(density) { composerAreaPx.toDp() }
@@ -258,49 +264,68 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
             }
             // Top fade: content dissolves as it slides under the floating header.
             HeaderScrim(statusTop) { 1f }
+            val chatTitle = state.title?.takeIf { it.isNotBlank() } ?: if (state.sessionId == null) "New chat" else "Chat"
+            val connectionWord = when (socketState) {
+                SocketState.Reconnecting -> ConnectionWord.Reconnecting
+                SocketState.Failed -> ConnectionWord.Disconnected
+                SocketState.Connecting, SocketState.Idle -> ConnectionWord.Connecting
+                SocketState.Ready -> if (state.connecting) ConnectionWord.Connecting else null
+            }
+            val elapsed = rememberElapsed(state.running, state.turnStartedAt)
+            val meta = chatHeaderMeta(connectionWord, state.running, elapsed, folderLabel(folderPath), state.model?.label, state.contextUsed, state.contextMax)
+            val menu = ChatMenuModel(
+                title = chatTitle,
+                folderPath = folderPath,
+                model = state.model?.label,
+                contextLine = state.contextUsed?.let { used ->
+                    state.contextMax?.takeIf { it > 0 }?.let { max -> "${used / 1000}k of ${max / 1000}k tokens used · ${100 - (used * 100 / max)}% left" }
+                },
+                onNewChat = { onNavigate(com.ryderdavid.hermes.ui.navigation.ChatRoute(projectId = vm.controller.projectId)) },
+                onRename = if (state.sessionId != null) { { renaming = true } } else null,
+                onRefresh = vm::refresh,
+                onShare = {
+                    val transcript = state.items.filterIsInstance<TranscriptItem.Message>().joinToString("\n\n") {
+                        (if (it.role == Role.User) "You: " else "Hermes: ") + it.text
+                    }
+                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, transcript) }, null))
+                },
+                onInsertFile = { onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute(pickForChat = vm.controller.key, sessionId = state.sessionId)) },
+            )
             FloatingHeaderRow(
                 navigationIcon = if (compact) { { TooltipIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) } } else null,
-                lead = {
-                    Column {
-                        Text(
-                            state.title?.takeIf { it.isNotBlank() } ?: if (state.sessionId == null) "New chat" else "Chat",
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
-                            ProvideTextStyle(MaterialTheme.typography.bodySmall) {
-                                ChatSubtitle(state.running, state.turnStartedAt, state.connecting, state.model?.label, state.contextUsed, state.contextMax)
-                            }
-                        }
-                    }
-                },
-                actions = {
-                    ChatMenu(
-                        canRename = state.sessionId != null,
-                        onRename = { renaming = true },
-                        onRefresh = vm::refresh,
-                        onShare = {
-                            val transcript = state.items.filterIsInstance<TranscriptItem.Message>().joinToString("\n\n") {
-                                (if (it.role == Role.User) "You: " else "Hermes: ") + it.text
-                            }
-                            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, transcript) }, null))
+                lead = { ChatHeaderTitle(chatTitle, meta, onOpenMenu = { chatMenuOpen = true }) },
+                actions = {},
+                trailing = {
+                    ChatMarkMenuButton(
+                        markId = state.sessionId ?: vm.controller.key,
+                        menu = menu,
+                        busy = state.running,
+                        connection = when (connectionWord) {
+                            ConnectionWord.Reconnecting -> MarkConnection.Reconnecting
+                            ConnectionWord.Disconnected -> MarkConnection.Disconnected
+                            else -> MarkConnection.Ok
                         },
-                        onInsertFile = { onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute(pickForChat = vm.controller.key, sessionId = state.sessionId)) },
+                        open = chatMenuOpen,
+                        onOpenChange = { chatMenuOpen = it },
                     )
                 },
                 modifier = Modifier.padding(top = statusTop),
             )
-            // Bottom fade: from mid-composer down to the app's bottom edge.
+            // Bottom fade: from mid-composer down to the app's bottom edge, solid behind the
+            // system navigation buttons so they sit on the app's surface (floating-headers D3).
+            val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val fadeHeight = composerArea * 0.6f + 16.dp
+            val solidFrom = if (fadeHeight.value > 0f) (1f - navInset / fadeHeight).coerceIn(0.4f, 1f) else 1f
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(composerArea * 0.6f + 16.dp)
+                    .height(fadeHeight)
                     .background(
                         androidx.compose.ui.graphics.Brush.verticalGradient(
                             0f to surface.copy(alpha = 0f),
-                            0.55f to surface.copy(alpha = 0.85f),
+                            0.55f * solidFrom to surface.copy(alpha = 0.85f),
+                            solidFrom to surface,
                             1f to surface,
                         ),
                     ),
@@ -361,19 +386,6 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
 }
 
 @Composable
-private fun ChatSubtitle(running: Boolean, startedAt: Long?, connecting: Boolean, model: String?, used: Long?, max: Long?) {
-    val elapsed = rememberElapsed(running, startedAt)
-    val text = when {
-        connecting -> "Connecting…"
-        running -> "Working · $elapsed"
-        used != null && max != null && max > 0 -> listOfNotNull(model, "${(used * 100 / max)}% of context").joinToString(" · ")
-        model != null -> model
-        else -> null
-    }
-    if (text != null) Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-}
-
-@Composable
 private fun rememberElapsed(running: Boolean, startedAt: Long?): String {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(running) {
@@ -413,32 +425,6 @@ private fun EmptyChat(connecting: Boolean, failed: Boolean, onRetry: () -> Unit)
             if (connecting) "Connecting…" else "What can I do for you?",
             body = "Ask anything. Hermes can run tools on your computer and will ask before risky steps.",
         )
-    }
-}
-
-@Composable
-private fun ChatMenu(canRename: Boolean, onRename: () -> Unit, onRefresh: () -> Unit, onShare: () -> Unit, onInsertFile: (() -> Unit)? = null) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        TooltipIconButton(Icons.Rounded.MoreVert, "More options", { open = true })
-        DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                val items = buildList {
-                    if (canRename) add(Triple("Rename", Icons.Rounded.DriveFileRenameOutline, onRename))
-                    add(Triple("Refresh", Icons.Rounded.Refresh, onRefresh))
-                    add(Triple("Share transcript", Icons.Rounded.Share, onShare))
-                    if (onInsertFile != null) add(Triple("Insert server file", Icons.Rounded.FolderOpen, onInsertFile))
-                }
-                items.forEachIndexed { i, (label, icon, action) ->
-                    DropdownMenuItem(
-                        text = { Text(label) },
-                        leadingIcon = { Icon(icon, null) },
-                        onClick = { open = false; action() },
-                        shape = MenuDefaults.itemShape(i, items.size).shape,
-                    )
-                }
-            }
-        }
     }
 }
 

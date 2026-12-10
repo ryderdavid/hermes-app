@@ -18,6 +18,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -79,6 +85,40 @@ import kotlin.math.roundToInt
  */
 val LocalHeaderInset = compositionLocalOf { 0.dp }
 
+/**
+ * How far a bottom navigation bar (plus the system navigation area under it) reaches up
+ * the screen on top-level pages; lists add it to their bottom padding ([belowHeader]) so
+ * their last item scrolls clear of the bar. Zero on pushed pages.
+ */
+val LocalBottomBarInset = compositionLocalOf { 0.dp }
+
+/** Where a soft edge starts: 45% surface in light theme, 30% in dark (a dark fade over lighter cards reads as a shadow). */
+@Composable
+fun softEdgeAlpha(): Float = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) 0.30f else 0.45f
+
+/** Length of the soft edge below a bar or above the navigation bar. */
+val SoftEdgeLength = 12.dp
+
+/**
+ * A surface-coloured band that is solid for [solid] and then falls off over [SoftEdgeLength],
+ * starting at [softEdgeAlpha]. [fromTop] draws it hanging from the top edge; otherwise it rises
+ * from the bottom edge.
+ */
+@Composable
+fun SoftEdge(solid: Dp, fromTop: Boolean, modifier: Modifier = Modifier) {
+    val surface = MaterialTheme.colorScheme.surface
+    val edge = softEdgeAlpha()
+    val total = solid + SoftEdgeLength
+    val stop = if (total.value > 0f) solid / total else 0f
+    val stops = arrayOf(0f to surface, stop to surface, stop + 0.0001f to surface.copy(alpha = edge), 1f to surface.copy(alpha = 0f))
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(total)
+            .background(if (fromTop) Brush.verticalGradient(*stops) else Brush.verticalGradient(*stops, startY = Float.POSITIVE_INFINITY, endY = 0f)),
+    )
+}
+
 /** These content paddings with the floating header's height added to the top. */
 @Composable
 fun PaddingValues.belowHeader(): PaddingValues {
@@ -87,7 +127,7 @@ fun PaddingValues.belowHeader(): PaddingValues {
         start = calculateStartPadding(dir),
         top = calculateTopPadding() + LocalHeaderInset.current,
         end = calculateEndPadding(dir),
-        bottom = calculateBottomPadding(),
+        bottom = calculateBottomPadding() + LocalBottomBarInset.current,
     )
 }
 
@@ -143,8 +183,13 @@ fun HermesScaffold(
     contentWindowInsets: WindowInsets = androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
     collapsible: Boolean = true,
     @Suppress("UNUSED_PARAMETER") enterAlways: Boolean = true,
+    topLevel: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    if (topLevel) {
+        TopLevelScaffold(title, modifier, subtitle, actions, floatingActionButton, snackbarHostState, content)
+        return
+    }
     val header = remember { HeaderScrollState() }
     // A new title (another folder, another file) starts with its list at the top.
     LaunchedEffect(title) { header.offset = 0f }
@@ -173,7 +218,7 @@ fun HermesScaffold(
         var target by remember { mutableStateOf<Rect?>(null) }
 
         Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
-            CompositionLocalProvider(LocalHeaderInset provides inset) { content(contentPadding) }
+            CompositionLocalProvider(LocalHeaderInset provides inset, LocalBottomBarInset provides 0.dp) { content(contentPadding) }
             HeaderScrim(statusTop) {
                 val o = header.offset
                 if (collapsible) ((o - 20.dp.toPx()) / 50.dp.toPx()).coerceIn(0f, 1f) else (o / 24.dp.toPx()).coerceIn(0f, 1f)
@@ -192,7 +237,7 @@ fun HermesScaffold(
                 val baseX = 20.dp
                 val baseY = rowBottom + HeadlineGap
                 val titleStyle = MaterialTheme.typography.headlineLarge
-                val pillStyle = MaterialTheme.typography.titleMedium
+                val pillStyle = MaterialTheme.typography.titleSmall
                 val scaleTo = pillStyle.fontSize.value / titleStyle.fontSize.value
                 var ghostHeight by remember { mutableFloatStateOf(0f) }
                 Column(
@@ -242,13 +287,72 @@ fun HermesScaffold(
     }
 }
 
+/** Height of the nav-tab bar's row, below the status bar. */
+private val TopBarHeight = 64.dp
+
+/**
+ * Frame for the nav-tab pages (Home, Chats, Projects, More): a full-width bar that never
+ * hides, solid behind its text with a [SoftEdge] below, over content that scrolls under it.
+ * The bottom navigation bar is drawn by the shell over the same content; [LocalBottomBarInset]
+ * lifts the FAB and snackbar above it and pads lists through [belowHeader].
+ */
+@Composable
+private fun TopLevelScaffold(
+    title: String,
+    modifier: Modifier,
+    subtitle: String?,
+    actions: @Composable RowScope.() -> Unit,
+    floatingActionButton: @Composable () -> Unit,
+    snackbarHostState: SnackbarHostState,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    val bottom = LocalBottomBarInset.current
+    Scaffold(
+        modifier = modifier,
+        floatingActionButton = { Box(Modifier.padding(bottom = bottom)) { floatingActionButton() } },
+        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = bottom)) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
+    ) { padding ->
+        val dir = LocalLayoutDirection.current
+        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val contentPadding = PaddingValues(start = padding.calculateStartPadding(dir), end = padding.calculateEndPadding(dir))
+        Box(Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalHeaderInset provides statusTop + TopBarHeight) { content(contentPadding) }
+            SoftEdge(solid = statusTop + TopBarHeight, fromTop = true)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = statusTop)
+                    .height(TopBarHeight)
+                    .padding(start = 20.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (subtitle != null) {
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+            }
+        }
+    }
+}
+
 /** Title (and optional subtitle) text as it sits inside the lead pill. */
 @Composable
 fun HeaderTitle(title: String, subtitle: String?, onTitlePositioned: (LayoutCoordinates) -> Unit = {}) {
     Column {
         Text(
             title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.onGloballyPositioned(onTitlePositioned),
@@ -279,6 +383,7 @@ fun FloatingHeaderRow(
     modifier: Modifier = Modifier,
     reveal: Float = 1f,
     textAlpha: Float = 1f,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val showLead = navigationIcon != null || reveal > 0.01f
     Row(
@@ -304,7 +409,7 @@ fun FloatingHeaderRow(
                 }
             }
         }
-        ActionsPill(actions)
+        if (trailing != null) trailing() else ActionsPill(actions)
     }
 }
 

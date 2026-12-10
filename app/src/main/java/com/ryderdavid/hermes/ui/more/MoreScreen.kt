@@ -45,7 +45,7 @@ import com.ryderdavid.hermes.ui.util.LocalWorkspace
 fun MoreScreen(onNavigate: (NavKey) -> Unit) {
     val workspace = LocalWorkspace.current
     val uri = LocalUriHandler.current
-    HermesScaffold(title = "More", enterAlways = true, actions = { ServerMenuButton(onNavigate) }) { padding ->
+    HermesScaffold(title = "More", topLevel = true, actions = { ServerMenuButton(onNavigate) }) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp).belowHeader(),

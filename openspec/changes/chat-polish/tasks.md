@@ -16,6 +16,8 @@
 
 ## 4. Hide-on-scroll headers and floating composer (hc-0lq)
 
+> Header behaviour (4.1, 4.2, 5.3 header part) is superseded by `floating-headers`: headers no longer hide.
+
 - [x] 4.1 `HermesScaffold` defaults to `enterAlways`; pinned form screens use the compact bar
 - [x] 4.2 Chat header uses `enterAlwaysScrollBehavior`, with fold detection ahead of it in the nested scroll chain
 - [x] 4.3 Composer floats over the transcript (elevation, hairline border), transcript and scroll-to-latest padded by the composer height, top and bottom fades

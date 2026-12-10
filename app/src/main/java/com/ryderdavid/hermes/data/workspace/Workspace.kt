@@ -174,6 +174,37 @@ class Workspace(val resolved: ResolvedConnection) {
         socket?.call("projects.archive", buildJsonObject { put("id", id); if (restore) put("restore", true) })
     }
 
+    /** Project id → its session ids, filled once per connection for [projectPathFor]. */
+    private var sessionProjectIndex: Map<String, String>? = null
+    private var projectPaths: Map<String, String?> = emptyMap()
+
+    /**
+     * The working folder of a chat: its project's primary path. A draft started in a project
+     * knows [draftProjectId]; other chats are looked up in a cached project → sessions index
+     * (one `projects.list` plus one cheap `project_sessions` per project). Null for chats
+     * outside any project or without the desktop gateway.
+     */
+    suspend fun projectPathFor(sessionId: String?, draftProjectId: String?): String? {
+        if (socket == null) return null
+        if (projectPaths.isEmpty() || (sessionId != null && sessionProjectIndex?.containsKey(sessionId) != true)) {
+            val projects = runCatching { projects() }.getOrNull().orEmpty().filter { !it.archived }
+            projectPaths = projects.associate { it.id to it.primaryPath }
+            val index = mutableMapOf<String, String>()
+            for (p in projects) {
+                val ids = runCatching {
+                    val s = socket ?: return@runCatching emptyList()
+                    parseProjectSessions(
+                        s.call("projects.project_sessions", buildJsonObject { put("project_id", p.id); put("session_limit", 200) }).obj,
+                    ).map { it.id }
+                }.getOrDefault(emptyList())
+                ids.forEach { index[it] = p.id }
+            }
+            sessionProjectIndex = index
+        }
+        val projectId = draftProjectId ?: sessionId?.let { sessionProjectIndex?.get(it) } ?: return null
+        return projectPaths[projectId]
+    }
+
     suspend fun projectSessionIds(id: String): List<String> =
         projectSessions(id).map { it.id }
 

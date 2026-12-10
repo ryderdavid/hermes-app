@@ -83,7 +83,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
     HermesScaffold(
         title = greeting(),
         subtitle = workspace.connection.label,
-        enterAlways = true,
+        topLevel = true,
         actions = {
             TooltipIconButton(FluentIcons.Search, "Search chats", { onNavigate(SearchRoute) })
             ServerMenuButton(onNavigate)

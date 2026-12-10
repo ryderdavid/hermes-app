@@ -1,6 +1,25 @@
 package com.ryderdavid.hermes.ui.shell
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import com.ryderdavid.hermes.ui.components.LocalBottomBarInset
+import com.ryderdavid.hermes.ui.components.SoftEdge
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -78,33 +97,71 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
     val type = if (showNav) NavigationSuiteScaffoldDefaults.navigationSuiteType(adaptiveInfo) else NavigationSuiteType.None
     val current = backStack.currentTopLevel
 
+    val isBar = type == NavigationSuiteType.NavigationBar ||
+        type == NavigationSuiteType.ShortNavigationBarCompact ||
+        type == NavigationSuiteType.ShortNavigationBarMedium
+    val onSelect: (Destination) -> Unit = { d ->
+        if (d.route == current && backStack.last() != d.route) {
+            while (backStack.last() != d.route) backStack.removeAt(backStack.lastIndex)
+        } else {
+            backStack.selectTopLevel(d.route)
+        }
+    }
+    val icon: @Composable (Destination) -> Unit = { d ->
+        BadgedBox(badge = {
+            if (d.route == HomeRoute && attention.isNotEmpty()) Badge { Text(attention.size.toString()) }
+        }) {
+            AnimatedContent(d.route == current, label = "icon") { s -> Icon(if (s) d.selectedIcon else d.icon, null) }
+        }
+    }
+
+    // Phones: the suite draws no bar; ours floats over the content's bottom edge on a soft
+    // fade, so lists scroll underneath it and the system navigation buttons sit on the same
+    // surface (no system scrim; see MainActivity). One tree for every case, so the nav
+    // display keeps its state when the bar comes and goes.
+    val density = LocalDensity.current
+    var barPx by remember { mutableIntStateOf(0) }
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomInset = when {
+        isBar -> with(density) { barPx.toDp() }
+        showNav -> navInset
+        else -> 0.dp
+    }
     NavigationSuiteScaffold(
-        navigationSuiteType = type,
+        navigationSuiteType = if (isBar) NavigationSuiteType.None else type,
         navigationItems = {
             destinations.forEach { d ->
-                val selected = d.route == current
                 NavigationSuiteItem(
-                    selected = selected,
-                    onClick = {
-                        if (selected && backStack.last() != d.route) {
-                            while (backStack.last() != d.route) backStack.removeAt(backStack.lastIndex)
-                        } else {
-                            backStack.selectTopLevel(d.route)
-                        }
-                    },
-                    icon = {
-                        BadgedBox(badge = {
-                            if (d.route == HomeRoute && attention.isNotEmpty()) Badge { Text(attention.size.toString()) }
-                        }) {
-                            AnimatedContent(selected, label = "icon") { s -> Icon(if (s) d.selectedIcon else d.icon, null) }
-                        }
-                    },
+                    selected = d.route == current,
+                    onClick = { onSelect(d) },
+                    icon = { icon(d) },
                     label = { Text(d.label) },
                     navigationSuiteType = type,
                 )
             }
         },
     ) {
-        HermesNavDisplay(backStack)
+        Box(Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalBottomBarInset provides bottomInset) { HermesNavDisplay(backStack) }
+            if (isBar) {
+                Box(Modifier.align(Alignment.BottomCenter)) {
+                    SoftEdge(solid = with(density) { barPx.toDp() }, fromTop = false)
+                    NavigationBar(
+                        containerColor = Color.Transparent,
+                        tonalElevation = 0.dp,
+                        modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { barPx = it.height },
+                    ) {
+                        destinations.forEach { d ->
+                            NavigationBarItem(
+                                selected = d.route == current,
+                                onClick = { onSelect(d) },
+                                icon = { icon(d) },
+                                label = { Text(d.label) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

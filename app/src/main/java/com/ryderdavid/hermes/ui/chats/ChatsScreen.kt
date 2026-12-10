@@ -152,7 +152,7 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
 
     HermesScaffold(
         title = "Chats",
-        enterAlways = true,
+        topLevel = true,
         actions = {
             TooltipIconButton(FluentIcons.Search, "Search", { onNavigate(SearchRoute) })
             ServerMenuButton(onNavigate)
