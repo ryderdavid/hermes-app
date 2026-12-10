@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.more
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Workspaces
 import androidx.compose.material.icons.rounded.Info
@@ -44,16 +46,17 @@ import com.ryderdavid.hermes.ui.util.LocalWorkspace
 fun MoreScreen(onNavigate: (NavKey) -> Unit) {
     val workspace = LocalWorkspace.current
     val uri = LocalUriHandler.current
-    HermesScaffold(title = "More", enterAlways = true, actions = { ServerMenuButton(onNavigate) }) { padding ->
+    HermesScaffold(title = "More", topLevel = true, actions = { ServerMenuButton(onNavigate) }) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp),
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp).belowHeader(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             item {
                 ListGroup(title = "Automation") {
                     item { GroupRow("Scheduled jobs", supporting = "Cron prompts that run on their own", icon = FluentIcons.Clock, onClick = { onNavigate(CronRoute) }) }
                     item { GroupRow("Skills", supporting = "What Hermes knows how to do", icon = FluentIcons.Sparkle, onClick = { onNavigate(SkillsRoute) }) }
+                    item { GroupRow("Extensions", supporting = "Starters, follow-ups and links for the way you work", icon = Icons.Rounded.Extension, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.ExtensionsRoute) }) }
                     item { GroupRow("Memory", supporting = "What Hermes remembers about you", icon = Icons.Rounded.Memory, onClick = { onNavigate(MemoryRoute) }) }
                 }
             }

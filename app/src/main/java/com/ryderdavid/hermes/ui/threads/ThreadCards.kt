@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.threads
 
+import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -159,12 +160,12 @@ fun ThreadMessageCard(message: ThreadMessageAnnotation, state: ThreadsState, act
         CardHeader(
             if (message.isQuestion) Icons.Rounded.HelpOutline else Icons.Rounded.Forum,
             if (message.isQuestion) "$goal asks" else "$goal · update",
-            tint = if (message.isQuestion) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+            tint = if (message.isQuestion) LocalHermesColors.current.warning else MaterialTheme.colorScheme.primary,
         )
         Surface(
             shape = MaterialTheme.shapes.large,
-            color = if (message.isQuestion) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = if (message.isQuestion) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface,
+            color = if (message.isQuestion) LocalHermesColors.current.warningContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = if (message.isQuestion) LocalHermesColors.current.onWarningContainer else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(Modifier.padding(16.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {

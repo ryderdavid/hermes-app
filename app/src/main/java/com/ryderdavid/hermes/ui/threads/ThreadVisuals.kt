@@ -81,7 +81,7 @@ private data class Mark(val icon: ImageVector, val tint: Color)
 private fun markOf(state: AgentThreadState): Mark? = when (state) {
     AgentThreadState.Running -> null
     AgentThreadState.Queued -> Mark(Icons.Rounded.Schedule, MaterialTheme.colorScheme.outline)
-    AgentThreadState.NeedsYou -> Mark(Icons.Rounded.HelpOutline, MaterialTheme.colorScheme.tertiary)
+    AgentThreadState.NeedsYou -> Mark(Icons.Rounded.HelpOutline, LocalHermesColors.current.warning)
     AgentThreadState.Done -> Mark(Icons.Rounded.CheckCircle, LocalHermesColors.current.success)
     AgentThreadState.Failed -> Mark(Icons.Rounded.ErrorOutline, MaterialTheme.colorScheme.error)
     AgentThreadState.Stopped -> Mark(Icons.Rounded.StopCircle, MaterialTheme.colorScheme.onSurfaceVariant)
@@ -119,7 +119,7 @@ fun KanbanStateMark(status: KanbanThreadStatus, modifier: Modifier = Modifier, s
         val mark = when (status) {
             KanbanThreadStatus.Running -> null
             KanbanThreadStatus.Queued -> Mark(Icons.Rounded.Schedule, MaterialTheme.colorScheme.outline)
-            KanbanThreadStatus.Blocked -> Mark(Icons.Rounded.PauseCircle, MaterialTheme.colorScheme.tertiary)
+            KanbanThreadStatus.Blocked -> Mark(Icons.Rounded.PauseCircle, LocalHermesColors.current.warning)
             KanbanThreadStatus.Review -> Mark(Icons.Rounded.RateReview, MaterialTheme.colorScheme.primary)
             KanbanThreadStatus.Done -> Mark(Icons.Rounded.CheckCircle, LocalHermesColors.current.success)
         }

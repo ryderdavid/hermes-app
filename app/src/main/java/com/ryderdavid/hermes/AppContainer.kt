@@ -23,6 +23,10 @@ class AppContainer(val context: Context) {
     val connections = ConnectionRepository(context)
     val notifier = TurnNotifier(context, this)
     init { com.ryderdavid.hermes.data.chat.TurnJournals.installed = com.ryderdavid.hermes.data.chat.DataStoreTurnJournal(context) }
+    /** Chats branched on this phone: which chat each came from. */
+    val branchLinks = com.ryderdavid.hermes.data.chat.BranchLinks(context)
+    /** Packs of starters, reply actions and link rules, and which of them are on. */
+    val extensions = com.ryderdavid.hermes.data.extensions.ExtensionStore(context, appScope)
     val surfaceSettings = com.ryderdavid.hermes.data.surfaces.SurfaceSettings(context).install()
 
     private val _workspace = MutableStateFlow<Workspace?>(null)

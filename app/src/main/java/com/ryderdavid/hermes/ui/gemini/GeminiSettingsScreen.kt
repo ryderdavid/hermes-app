@@ -1,5 +1,7 @@
 package com.ryderdavid.hermes.ui.gemini
 
+import com.ryderdavid.hermes.ui.theme.LocalHermesColors
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -196,7 +198,7 @@ fun GeminiSettingsScreen(onBack: () -> Unit) {
             )
             else -> LazyColumn(
                 Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
+                contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp).belowHeader(),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -426,7 +428,7 @@ private fun BudgetMeter(budget: GeminiBudget) {
     val scheme = MaterialTheme.colorScheme
     val color = when (budget.level) {
         BudgetLevel.Normal -> scheme.primary
-        BudgetLevel.Warning -> scheme.tertiary
+        BudgetLevel.Warning -> LocalHermesColors.current.warning
         BudgetLevel.Reached -> scheme.error
     }
     val spent = usd(budget.spentUsd)
@@ -443,7 +445,7 @@ private fun BudgetMeter(budget: GeminiBudget) {
         Text("$spent of $total this month (estimate)", style = MaterialTheme.typography.bodyMedium)
         when (budget.level) {
             BudgetLevel.Reached -> Text("Budget reached", style = MaterialTheme.typography.labelLarge, color = scheme.error)
-            BudgetLevel.Warning -> Text("$percent% of this month’s budget used", style = MaterialTheme.typography.labelLarge, color = scheme.tertiary)
+            BudgetLevel.Warning -> Text("$percent% of this month’s budget used", style = MaterialTheme.typography.labelLarge, color = LocalHermesColors.current.warning)
             BudgetLevel.Normal -> Unit
         }
         Text(
@@ -470,7 +472,7 @@ fun RouteLabelChip(label: RouteLabel) {
     val scheme = MaterialTheme.colorScheme
     val (fill, ink, outline) = when (label) {
         RouteLabel.Subscription -> Triple(scheme.secondaryContainer, scheme.onSecondaryContainer, null)
-        RouteLabel.Metered -> Triple(scheme.tertiaryContainer, scheme.onTertiaryContainer, null)
+        RouteLabel.Metered -> Triple(LocalHermesColors.current.warningContainer, LocalHermesColors.current.onWarningContainer, null)
         RouteLabel.Experimental -> Triple(scheme.surfaceContainerHigh, scheme.onSurfaceVariant, scheme.outline)
     }
     Surface(color = fill, contentColor = ink, shape = MaterialTheme.shapes.small, border = outline?.let { BorderStroke(1.dp, it) }) {

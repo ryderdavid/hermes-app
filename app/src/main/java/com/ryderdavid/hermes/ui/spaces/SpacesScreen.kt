@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.spaces
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -102,7 +103,7 @@ fun SpacesScreen(onBack: () -> Unit) {
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp),
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp).belowHeader(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -368,7 +369,7 @@ fun SessionSourcesScreen(onBack: () -> Unit) {
     HermesScaffold(title = "Session sources", subtitle = "Which chats appear in Chats", onBack = onBack) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp).belowHeader(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             item {

@@ -1,5 +1,52 @@
 package com.ryderdavid.hermes.ui.home
 
+import com.ryderdavid.hermes.ui.components.belowHeader
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import com.ryderdavid.hermes.ui.theme.LocalHermesColors
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.TextFieldValue
+import com.ryderdavid.hermes.data.chat.RequestAnswer
+import com.ryderdavid.hermes.core.model.TranscriptItem
+import com.ryderdavid.hermes.core.model.ModelOption
+import com.ryderdavid.hermes.core.network.friendlyMessage
+import com.ryderdavid.hermes.data.extensions.Kickoffs
+import com.ryderdavid.hermes.data.extensions.StarterEntry
+import com.ryderdavid.hermes.ui.chat.Composer
+import com.ryderdavid.hermes.ui.chat.RequestCard
+import com.ryderdavid.hermes.ui.components.LocalBottomBarInset
+import com.ryderdavid.hermes.ui.components.ReadableWidth
+import com.ryderdavid.hermes.ui.components.SoftEdge
+import com.ryderdavid.hermes.ui.extensions.LocalExtensions
+import com.ryderdavid.hermes.ui.extensions.StartersSheet
+import com.ryderdavid.hermes.ui.extensions.extensionIcon
+import com.ryderdavid.hermes.ui.extensions.plainPrompt
+import com.ryderdavid.hermes.ui.threads.threadsSummary
+import com.ryderdavid.hermes.ui.util.LocalHaptics
+import com.ryderdavid.hermes.ui.voice.DictationButton
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,7 +101,6 @@ import com.ryderdavid.hermes.ui.components.LoadViewModel
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import com.ryderdavid.hermes.ui.navigation.ChatRoute
 import com.ryderdavid.hermes.ui.navigation.SearchRoute
-import com.ryderdavid.hermes.ui.shell.LocalCompactFloatingNav
 import com.ryderdavid.hermes.ui.shell.ServerMenuButton
 import com.ryderdavid.hermes.ui.util.LocalWorkspace
 import com.ryderdavid.hermes.ui.util.relativeTime
@@ -62,8 +108,9 @@ import com.ryderdavid.hermes.ui.util.relativeTime
 class HomeViewModel(workspace: Workspace) : LoadViewModel<List<Session>>({ workspace.api.sessions(limit = 12).sessions })
 
 /**
- * Home is an attention digest: what needs the person, what is running, and
- * where to pick up. The FAB starts a new chat.
+ * Home is mission control for work that mostly runs without you: what needs you (answered
+ * here, with the chat's own request card), what is running, ways to start something, and
+ * where to pick up. The composer at the bottom starts a new chat with what you type.
  */
 @Composable
 fun HomeScreen(onNavigate: (NavKey) -> Unit) {
@@ -72,99 +119,380 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val attention by workspace.attention.collectAsStateWithLifecycle()
     val running by workspace.runningChats.collectAsStateWithLifecycle()
+    // Workers outlive the turn that started them: a chat whose reply is finished can still
+    // have threads running, or one that waits on the person.
+    val chats by workspace.openChats.collectAsStateWithLifecycle()
+    val workers = chats.mapNotNull { c ->
+        key(c.key) {
+            val t = remember(c) { workspace.threads.forChat(c) }?.state?.collectAsStateWithLifecycle()?.value
+            if (t != null && (t.needsYouCount > 0 || t.runningCount > 0)) c to t else null
+        }
+    }
     val socket by workspace.socketState.collectAsStateWithLifecycle()
+    val extensions = LocalExtensions.current
+    val starters = remember(extensions) { extensions.starters.filterNot { it.starter.ongoing } }
+    val haptics = LocalHaptics.current
+    val openChat = com.ryderdavid.hermes.ui.util.LocalPanes.current.openChat
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
     // Refresh when the last running turn finishes, so the digest shows its result.
     var hadRunning by remember { mutableStateOf(false) }
     LaunchedEffect(running.isEmpty()) {
         if (running.isEmpty() && hadRunning) vm.refresh()
         hadRunning = running.isNotEmpty()
     }
+    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    var composerFolded by rememberSaveable { mutableStateOf(true) }
+    var listening by remember { mutableStateOf(false) }
+    var startersOpen by remember { mutableStateOf(false) }
+    var starterForm by remember { mutableStateOf<StarterEntry?>(null) }
+    // The model for the next chat started here; null is the gateway's default. It applies to one chat.
+    var model by remember(workspace.connection.id) { mutableStateOf<ModelOption?>(null) }
+    var models by remember(workspace.connection.id) { mutableStateOf(com.ryderdavid.hermes.ui.chat.ModelsState()) }
+    var showModels by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    // A new chat that sends [prompt] as it opens, or holds it in its chat box to edit.
+    val start: (String, Boolean) -> Unit = { prompt, send ->
+        // The model picked here goes with the new chat either way: sent at once, or held to edit.
+        onNavigate(
+            if (send) ChatRoute(kickoff = Kickoffs.put(prompt, model))
+            else ChatRoute(prefill = prompt, kickoff = model?.let { Kickoffs.put("", it, send = false) }),
+        )
+        model = null
+    }
+    val useStarter: (StarterEntry) -> Unit = { e ->
+        if (e.starter.fields.isEmpty()) start(e.plainPrompt(), e.starter.send) else {
+            starterForm = e
+            startersOpen = true
+        }
+    }
 
-    val compactFloatingNav = LocalCompactFloatingNav.current
     HermesScaffold(
         title = greeting(),
         subtitle = workspace.connection.label,
-        enterAlways = true,
+        topLevel = true,
+        snackbarHostState = snackbar,
         actions = {
-            if (!compactFloatingNav) {
-                TooltipIconButton(FluentIcons.Search, "Search chats", { onNavigate(SearchRoute) })
-            }
+            TooltipIconButton(FluentIcons.Search, "Search chats", { onNavigate(SearchRoute) })
             ServerMenuButton(onNavigate)
         },
-        floatingActionButton = {
-            if (!compactFloatingNav) {
-                HermesExtendedFab("New chat", FluentIcons.ChatAddFilled, { onNavigate(ChatRoute()) })
-            }
-        },
     ) { padding ->
-        LoadContent(state, vm::refresh, Modifier.padding(padding)) { sessions ->
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                if (socket == SocketState.Failed || socket == SocketState.Reconnecting) {
-                    item(key = "offline") { OfflineCard(workspace.socket?.lastError) }
-                }
-                if (attention.isNotEmpty()) {
-                    item(key = "attention") {
-                        ListGroup(title = "Needs you") {
-                            attention.forEach { a ->
-                                item {
-                                    val (icon, text) = when (val r = a.request) {
-                                        is PendingRequest.Approval -> FluentIcons.Shield to "Approve: ${r.command}"
-                                        is PendingRequest.Clarify -> Icons.Rounded.HelpOutline to (r.questions.firstOrNull()?.text ?: "A question")
-                                        is PendingRequest.Secret -> Icons.Rounded.Key to r.prompt
-                                        is PendingRequest.Scope -> Icons.Rounded.FolderOpen to r.summary
-                                    }
-                                    GroupRow(
-                                        headline = a.title ?: "Chat",
-                                        supporting = text,
-                                        icon = icon,
-                                        onClick = { onNavigate(ChatRoute(sessionId = a.sessionId, chatKey = a.chatKey)) },
-                                    )
-                                }
-                            }
-                        }
+        val bottomBar = LocalBottomBarInset.current
+        val ime = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+        var composerHeight by remember { mutableIntStateOf(0) }
+        val composerSpace = with(LocalDensity.current) { composerHeight.toDp() }
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            LoadContent(state, vm::refresh) { sessions ->
+                LazyColumn(
+                    Modifier.fillMaxSize().pointerInput(Unit) {
+                        detectTapGestures { if (!composerFolded) { composerFolded = true; focus.clearFocus() } }
+                    },
+                    contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomBar + composerSpace + 16.dp).belowHeader(),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val column = Modifier.widthIn(max = ReadableWidth.dp)
+                    if (socket == SocketState.Failed || socket == SocketState.Reconnecting) {
+                        item(key = "offline") { OfflineCard(workspace.socket?.lastError, column) }
                     }
-                }
-                val runningChats = running.mapNotNull { workspace.chatByKey(it) }
-                if (runningChats.isNotEmpty()) {
-                    item(key = "running") {
-                        ListGroup(title = "Running") {
-                            runningChats.forEach { c ->
-                                item {
+                    // Chats that wait on the person, each with its own request cards: the same
+                    // cards the chat shows, so an answer given here is the answer given there.
+                    val waiting = attention.map { it.chatKey }.distinct().mapNotNull { workspace.chatByKey(it) }
+                    val workersWaiting = workers.filter { (c, t) -> t.needsYouCount > 0 && c !in waiting }
+                    if (waiting.isNotEmpty() || workersWaiting.isNotEmpty()) {
+                        item(key = "attention") {
+                            Column(column, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                SectionTitle("Needs you", count = attention.size + workersWaiting.sumOf { it.second.needsYouCount })
+                                workersWaiting.forEach { (c, t) ->
                                     val s by c.state.collectAsStateWithLifecycle()
-                                    GroupRow(
-                                        headline = s.title ?: "New chat",
-                                        supporting = s.status ?: "Working…",
-                                        trailing = { LoadingIndicator(Modifier.size(28.dp)) },
-                                        onClick = { onNavigate(ChatRoute(sessionId = s.sessionId, chatKey = c.key)) },
+                                    WorkerNeedsYou(
+                                        title = s.displayTitle ?: "New chat",
+                                        count = t.needsYouCount,
+                                        onOpen = { onNavigate(ChatRoute(sessionId = s.sessionId, chatKey = c.key)) },
+                                    )
+                                }
+                                waiting.forEach { c ->
+                                    val s by c.state.collectAsStateWithLifecycle()
+                                    NeedsYou(
+                                        title = s.displayTitle ?: "New chat",
+                                        requests = s.pendingRequests,
+                                        canAnswer = s.canAnswerRequests,
+                                        onAnswer = { item, answer, label -> c.answer(item, answer, label) },
+                                        onOpen = { onNavigate(ChatRoute(sessionId = s.sessionId, chatKey = c.key)) },
                                     )
                                 }
                             }
                         }
                     }
-                }
-                if (sessions.isEmpty() && attention.isEmpty()) {
-                    item(key = "empty") { WelcomeCard { onNavigate(ChatRoute()) } }
-                } else {
-                    item(key = "recent") {
-                        ListGroup(title = "Pick up where you left off") {
-                            sessions.take(8).forEach { s ->
-                                item {
-                                    GroupRow(
-                                        headline = s.displayTitle,
-                                        supporting = listOfNotNull(relativeTime(s.sortTime), s.model).joinToString(" · "),
-                                        icon = FluentIcons.ChatRegular,
-                                        onClick = { onNavigate(ChatRoute(sessionId = s.id)) },
-                                    )
+                    val runningChats = running.mapNotNull { workspace.chatByKey(it) }
+                    val workersRunning = workers.filter { (c, t) -> t.runningCount > 0 && c.key !in running }
+                    if (runningChats.isNotEmpty() || workersRunning.isNotEmpty()) {
+                        item(key = "running") {
+                            ListGroup(column, title = "Running") {
+                                workersRunning.forEach { (c, t) ->
+                                    item {
+                                        val s by c.state.collectAsStateWithLifecycle()
+                                        RunningRow(
+                                            title = s.displayTitle ?: "New chat",
+                                            status = threadsSummary(t) ?: "Workers running",
+                                            startedAt = null,
+                                            workers = null,
+                                            waiting = false,
+                                            onClick = { onNavigate(ChatRoute(sessionId = s.sessionId, chatKey = c.key)) },
+                                        )
+                                    }
+                                }
+                                runningChats.forEach { c ->
+                                    item {
+                                        val s by c.state.collectAsStateWithLifecycle()
+                                        val threads = remember(c) { workspace.threads.forChat(c) }?.state?.collectAsStateWithLifecycle()?.value
+                                        RunningRow(
+                                            title = s.displayTitle ?: "New chat",
+                                            status = s.status?.takeIf { it.isNotBlank() } ?: "Working",
+                                            startedAt = s.turnStartedAt,
+                                            workers = threads?.let { threadsSummary(it) },
+                                            waiting = s.pendingRequests.isNotEmpty(),
+                                            onClick = { onNavigate(ChatRoute(sessionId = s.sessionId, chatKey = c.key)) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (starters.isNotEmpty()) {
+                        item(key = "starters") {
+                            Column(column) {
+                                SectionTitle("Start something")
+                                StarterRow(starters, useStarter, onAll = { starterForm = null; startersOpen = true })
+                            }
+                        }
+                    }
+                    if (sessions.isEmpty() && attention.isEmpty()) {
+                        item(key = "empty") { WelcomeCard(column) { composerFolded = false } }
+                    } else {
+                        item(key = "recent") {
+                            ListGroup(column, title = "Pick up where you left off") {
+                                sessions.take(8).forEach { s ->
+                                    item(selected = openChat == s.id) {
+                                        GroupRow(
+                                            headline = s.displayTitle,
+                                            supporting = listOfNotNull(relativeTime(s.sortTime), s.model).joinToString(" · "),
+                                            icon = FluentIcons.ChatRegular,
+                                            onClick = { onNavigate(ChatRoute(sessionId = s.id)) },
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+            // The launcher: the chat composer itself, so a thought goes from Home to a running
+            // chat in one step. It rides above the navigation bar, or the keyboard when that is up.
+            SoftEdge(solid = maxOf(bottomBar, ime) + composerSpace * 0.5f, fromTop = false, modifier = Modifier.align(Alignment.BottomCenter))
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = maxOf(bottomBar, ime) + 8.dp)
+                    .onSizeChanged { composerHeight = it.height },
+                contentAlignment = Alignment.Center,
+            ) {
+                Composer(
+                    text = text,
+                    onTextChange = { text = it },
+                    attachments = emptyList(),
+                    attaching = false,
+                    running = false,
+                    canSend = text.text.isNotBlank(),
+                    sendOnEnter = false,
+                    modelLabel = model?.label,
+                    onSend = {
+                        val prompt = text.text.trim()
+                        if (prompt.isNotEmpty()) {
+                            haptics.confirm()
+                            text = TextFieldValue()
+                            composerFolded = true
+                            focus.clearFocus()
+                            start(prompt, true)
+                        }
+                    },
+                    onStop = {},
+                    onPickImages = {},
+                    onPickFiles = {},
+                    onRemoveAttachment = {},
+                    onOpenModels = {
+                        showModels = true
+                        if (models.providers.isEmpty() && !models.loading) {
+                            models = com.ryderdavid.hermes.ui.chat.ModelsState(loading = true)
+                            scope.launch {
+                                models = try {
+                                    com.ryderdavid.hermes.ui.chat.ModelsState(providers = workspace.modelProviders())
+                                } catch (e: Throwable) {
+                                    if (e is kotlinx.coroutines.CancellationException) throw e
+                                    com.ryderdavid.hermes.ui.chat.ModelsState(error = e.friendlyMessage())
+                                }
+                            }
+                        }
+                    },
+                    listening = listening,
+                    folded = composerFolded,
+                    onUnfold = { composerFolded = false },
+                    voiceInput = {
+                        DictationButton(
+                            text = text,
+                            onTextChange = { text = it },
+                            onListeningChange = { listening = it; if (it) composerFolded = false },
+                            onError = { scope.launch { snackbar.showSnackbar(it) } },
+                        )
+                    },
+                    onOpenStarters = if (starters.isNotEmpty()) { { starterForm = null; startersOpen = true } } else null,
+                    launcher = true,
+                    placeholder = "Start a new chat",
+                    modifier = Modifier.widthIn(max = ReadableWidth.dp),
+                )
+            }
+        }
+    }
+    if (showModels) {
+        com.ryderdavid.hermes.ui.chat.ModelSheet(
+            state = models,
+            selected = model,
+            onSelect = { model = it; showModels = false },
+            onDismiss = { showModels = false },
+            title = "Model for the new chat",
+        )
+    }
+    if (startersOpen) {
+        StartersSheet(
+            starters = starters,
+            onUse = start,
+            onManage = { onNavigate(com.ryderdavid.hermes.ui.navigation.ExtensionsRoute) },
+            onDismiss = { startersOpen = false },
+            initial = starterForm,
+        )
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String, count: Int = 0) {
+    Row(Modifier.padding(start = 16.dp, bottom = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.primary)
+        if (count > 1) {
+            Spacer(Modifier.size(8.dp))
+            Text("$count", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** One chat that waits on the person: which chat (tap to open it), then its request cards. */
+@Composable
+private fun NeedsYou(
+    title: String,
+    requests: List<TranscriptItem.Request>,
+    canAnswer: Boolean,
+    onAnswer: (TranscriptItem.Request, RequestAnswer, String) -> Unit,
+    onOpen: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier
+                .clip(MaterialTheme.shapes.small)
+                .clickable(onClickLabel = "Open the chat", role = Role.Button, onClick = onOpen)
+                .heightIn(min = 40.dp)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(Modifier.size(4.dp))
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        requests.forEach { item ->
+            RequestCard(item, canAnswer, { answer, label -> onAnswer(item, answer, label) })
+        }
+    }
+}
+
+@Composable
+private fun RunningRow(title: String, status: String, startedAt: Long?, workers: String?, waiting: Boolean, onClick: () -> Unit) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    val seconds = ((now - (startedAt ?: now)) / 1000).coerceAtLeast(0)
+    val elapsed = if (startedAt == null) "" else if (seconds < 60) "${seconds}s" else "${seconds / 60}m ${seconds % 60}s"
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(36.dp)) }
+        Spacer(Modifier.size(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(if (waiting) "Waiting for you" else status, workers).joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.size(12.dp))
+        Text(elapsed, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** A chat whose worker asks something: said in the attention tone, and one tap from the chat that holds the question. */
+@Composable
+private fun WorkerNeedsYou(title: String, count: Int, onOpen: () -> Unit) {
+    val colors = LocalHermesColors.current
+    Surface(
+        onClick = onOpen,
+        color = colors.warningContainer,
+        contentColor = colors.onWarningContainer,
+        shape = MaterialTheme.shapes.extraLarge,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.HelpOutline, null, Modifier.size(24.dp))
+            Spacer(Modifier.size(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (count == 1) "A worker has a question" else "$count workers have questions", style = MaterialTheme.typography.bodyMedium)
+            }
+            Spacer(Modifier.size(12.dp))
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(20.dp))
+        }
+    }
+}
+
+/** Starters as a row of tonal tiles that scrolls sideways; the last tile opens the whole list. */
+@Composable
+private fun StarterRow(starters: List<StarterEntry>, onStarter: (StarterEntry) -> Unit, onAll: () -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(starters.take(8), key = { it.key }) { e ->
+            StarterTile(e.starter.label, extensionIcon(e.starter.icon ?: e.extension.manifest.icon)) { onStarter(e) }
+        }
+        if (starters.size > 3) item(key = "all") { StarterTile("All starters", Icons.Rounded.MoreHoriz, quiet = true, onClick = onAll) }
+    }
+}
+
+@Composable
+private fun StarterTile(label: String, icon: ImageVector, quiet: Boolean = false, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        color = if (quiet) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = MaterialTheme.shapes.extraLarge,
+        modifier = Modifier.size(width = 132.dp, height = 96.dp),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Icon(icon, null, Modifier.size(24.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -179,8 +507,8 @@ private fun greeting(): String {
 }
 
 @Composable
-private fun OfflineCard(error: String?) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), shape = MaterialTheme.shapes.extraLarge) {
+private fun OfflineCard(error: String?, modifier: Modifier = Modifier) {
+    Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), shape = MaterialTheme.shapes.extraLarge) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.WifiOff, null, tint = MaterialTheme.colorScheme.onErrorContainer)
             Spacer(Modifier.size(12.dp))
@@ -193,12 +521,12 @@ private fun OfflineCard(error: String?) {
 }
 
 @Composable
-private fun WelcomeCard(onStart: () -> Unit) {
+private fun WelcomeCard(modifier: Modifier = Modifier, onStart: () -> Unit) {
     Surface(
         onClick = onStart,
         color = MaterialTheme.colorScheme.primaryContainer,
         shape = MaterialTheme.shapes.extraLarge,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(24.dp)) {
             Text("Start your first chat", style = MaterialTheme.typography.headlineSmallEmphasized, color = MaterialTheme.colorScheme.onPrimaryContainer)

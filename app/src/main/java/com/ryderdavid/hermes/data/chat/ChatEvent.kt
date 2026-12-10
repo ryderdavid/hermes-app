@@ -68,6 +68,8 @@ interface ChatTransport {
     fun events(): kotlinx.coroutines.flow.Flow<ChatEvent>
     /** A session-scoped gateway call (`session_id` added); null when the transport has none (SSE). */
     suspend fun rpc(method: String, params: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonElement? = null
+    /** True when the transport can copy a chat into a new one (`session.branch`). */
+    val supportsBranching: Boolean get() = false
     fun close()
     /** Whether a turn can outlive its connection and be resumed (the socket gateway); see TurnRecovery. */
     val supportsRecovery: Boolean get() = false

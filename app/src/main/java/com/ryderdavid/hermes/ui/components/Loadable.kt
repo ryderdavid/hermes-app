@@ -82,7 +82,7 @@ fun <T> LoadContent(
 ) {
     val data = state.data
     when {
-        data == null && (state.loading || state.error == null) -> LoadingState(modifier)
+        data == null && (state.loading || state.error == null) -> LoadingState(modifier.belowHeader())
         data == null -> MessageState(
             icon = Icons.Rounded.CloudOff,
             title = "Couldn't load",
@@ -90,7 +90,7 @@ fun <T> LoadContent(
             actionLabel = "Try again",
             onAction = onRefresh,
             isError = true,
-            modifier = modifier,
+            modifier = modifier.belowHeader(),
         )
         else -> {
             val pull = rememberPullToRefreshState()
@@ -103,7 +103,7 @@ fun <T> LoadContent(
                     PullToRefreshDefaults.LoadingIndicator(
                         state = pull,
                         isRefreshing = state.refreshing,
-                        modifier = Modifier.align(Alignment.TopCenter),
+                        modifier = Modifier.align(Alignment.TopCenter).belowHeader(),
                     )
                 },
             ) { content(data) }

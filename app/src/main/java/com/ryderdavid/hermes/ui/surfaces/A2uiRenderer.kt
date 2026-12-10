@@ -2,6 +2,7 @@ package com.ryderdavid.hermes.ui.surfaces
 
 import android.graphics.BitmapFactory
 import android.util.Base64
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -39,11 +40,11 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,14 +53,17 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
@@ -67,13 +71,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
+import com.ryderdavid.hermes.data.surfaces.SurfaceLocalState
+import com.ryderdavid.hermes.data.surfaces.SurfaceLocalStore
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiComponent
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiDocument
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiEval
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiScope
+import com.ryderdavid.hermes.data.surfaces.a2ui.DiagramPlacement
 import com.ryderdavid.hermes.data.surfaces.a2ui.JsonPointer
 import com.ryderdavid.hermes.data.surfaces.a2ui.displayText
 import com.ryderdavid.hermes.data.surfaces.num
@@ -90,7 +98,8 @@ import java.time.ZoneOffset
 
 /**
  * Everything an A2UI component needs while drawing: the document, the
- * person's working copy of the data model, and where actions go.
+ * person's working copy of the data model, how they left the card's view
+ * (open tab, sort, step) and where actions go.
  */
 internal class A2uiCtx(
     val doc: A2uiDocument,
@@ -99,16 +108,71 @@ internal class A2uiCtx(
     val enabled: Boolean,
     val onAction: (String, JsonObject) -> Unit,
     val openUrl: (String) -> Unit,
-)
+    private val view: Map<String, String> = emptyMap(),
+    private val setView: (String, String?) -> Unit = { _, _ -> },
+    private val diagrams: Map<String, DiagramPlacement> = emptyMap(),
+    private val setDiagram: (String, DiagramPlacement) -> Unit = { _, _ -> },
+    /**
+     * The card is still being written (streamed parts of a revision that has
+     * not committed): nothing on it takes a tap, and its labels keep to one
+     * line so rows hold their height while the text under them changes.
+     */
+    val provisional: Boolean = false,
+    /** The surface is drawn inside a container of its host's (the chat's card). */
+    hosted: Boolean = true,
+) {
+    /**
+     * The Card that would only repeat the host's container: the root, or
+     * the root's only child. It is drawn without a container of its own.
+     */
+    val hostCard: String? = if (!hosted) null else doc.root?.let { root ->
+        when (root.type) {
+            "Card" -> root.id
+            "Column", "Row", "List" -> (root.props["children"] as? JsonArray)?.singleOrNull().str()?.takeIf { doc.components[it]?.type == "Card" }
+            else -> null
+        }
+    }
+
+    /** The lines a label may take. */
+    val labelLines: Int get() = if (provisional) 1 else Int.MAX_VALUE
+
+    /** One piece of [c]'s view state; a template item keeps its own. */
+    fun viewOf(c: A2uiComponent, s: A2uiScope, slot: String): String? = view[SurfaceLocalState.viewKey(c.id, slot + s.basePath.orEmpty())]
+
+    fun setViewOf(c: A2uiComponent, s: A2uiScope, slot: String, value: String?) = setView(SurfaceLocalState.viewKey(c.id, slot + s.basePath.orEmpty()), value)
+
+    /** Where [c]'s nodes sat when the diagram was last drawn, or null for one not drawn yet. */
+    fun placementOf(c: A2uiComponent, s: A2uiScope): DiagramPlacement? = diagrams[SurfaceLocalState.viewKey(c.id, s.basePath.orEmpty())]
+
+    fun setPlacementOf(c: A2uiComponent, s: A2uiScope, placement: DiagramPlacement) = setDiagram(SurfaceLocalState.viewKey(c.id, s.basePath.orEmpty()), placement)
+}
 
 /** The deepest a component tree is drawn; deeper nesting is a broken payload. */
 private const val MAX_DEPTH = 24
+
+/** How many tonal containers the component being drawn already sits in. */
+internal val LocalContainerNesting = compositionLocalOf { 0 }
+
+/**
+ * The colour of a quiet container inside a card: one tone up from what it
+ * sits on, alternating as containers nest, so no outline is ever needed.
+ */
+@Composable
+internal fun quietContainerColor(): Color =
+    if (LocalContainerNesting.current % 2 == 0) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerHighest
 
 /**
  * Draws an A2UI surface natively with Material 3 components: every
  * component of the Hermes catalog has a Compose counterpart, so no A2UI
  * card needs the WebView host. [enabled] is false for a closed card (its
  * inputs show what was answered but take nothing).
+ *
+ * What the person sets on the card (values, open tab) is kept in [local]
+ * under [surfaceId], so it is still there when the card scrolls back into
+ * the transcript or takes a new revision. Without a store the values last
+ * as long as the composition. [provisional] marks a card still being
+ * written: read-only throughout, with one-line labels. [hosted] says the
+ * caller already draws a container round the surface (the chat's card).
  */
 @Composable
 fun A2uiSurface(
@@ -117,9 +181,30 @@ fun A2uiSurface(
     onAction: (String, JsonObject) -> Unit,
     openUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
+    local: SurfaceLocalStore? = null,
+    surfaceId: String? = doc.surfaceId,
+    provisional: Boolean = false,
+    hosted: Boolean = true,
 ) {
-    var data by remember(doc) { mutableStateOf(doc.dataModel) }
-    val ctx = A2uiCtx(doc, data, { path, value -> data = JsonPointer.set(data, path, value) }, enabled, onAction, openUrl)
+    val store = local ?: remember { SurfaceLocalStore() }
+    val key = surfaceId.orEmpty()
+    // Held as snapshot state and written through, so a text field sees its own keystroke at once.
+    var state by remember(store, key) { mutableStateOf(store.state(key)) }
+    LaunchedEffect(store, key) { store.states.collect { state = it[key] ?: SurfaceLocalState() } }
+    fun write(next: SurfaceLocalState) {
+        state = next
+        store.update(key) { next }
+    }
+    // A new revision keeps the values whose key it still has with the same type, and drops the rest.
+    // A card still being written is not a revision yet: its missing parts are only not here yet.
+    LaunchedEffect(store, key, doc, provisional) { if (!provisional) write(state.rebased(doc.dataModel, doc.components.keys)) }
+    val data = remember(doc.dataModel, state.edits) { state.dataOver(doc.dataModel) }
+    val ctx = A2uiCtx(
+        doc, data, { path, value -> write(state.edited(doc.dataModel, path, value)) }, enabled && !provisional, onAction, openUrl,
+        view = state.view, setView = { k, v -> write(state.viewed(k, v)) },
+        diagrams = state.diagrams, setDiagram = { k, p -> write(state.placed(k, p)) },
+        provisional = provisional, hosted = hosted,
+    )
     Column(modifier.fillMaxWidth()) {
         A2uiNode(ctx, "root", A2uiScope(data), 0, emptySet())
     }
@@ -154,11 +239,7 @@ internal fun A2uiNode(ctx: A2uiCtx, id: String, scope: A2uiScope, depth: Int, pa
         "Row" -> A2Row(ctx, c, s, depth, next, modifier)
         "Column" -> A2Column(ctx, c, s, depth, next, modifier)
         "List" -> A2List(ctx, c, s, depth, next, modifier)
-        "Card" -> OutlinedCard(modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                c.props["child"].str()?.let { A2uiNode(ctx, it, s, depth + 1, next) }
-            }
-        }
+        "Card" -> A2Card(ctx, c, s, depth, next, modifier)
         "Tabs" -> A2Tabs(ctx, c, s, depth, next, modifier)
         "Modal" -> A2Modal(ctx, c, s, depth, next, modifier)
         "Divider" -> if (c.props["axis"].str() == "vertical") VerticalDivider(modifier.height(IntrinsicSize.Min)) else HorizontalDivider(modifier.padding(vertical = 4.dp))
@@ -168,20 +249,20 @@ internal fun A2uiNode(ctx: A2uiCtx, id: String, scope: A2uiScope, depth: Int, pa
         "ChoicePicker" -> A2ChoicePicker(ctx, c, s, modifier)
         "Slider" -> A2Slider(ctx, c, s, modifier)
         "DateTimeInput" -> A2DateTime(ctx, c, s, modifier)
-        "Metric" -> A2Metric(c, s, modifier)
-        "StatusRow" -> A2StatusRow(c, s, modifier)
-        "Progress" -> A2Progress(c, s, modifier)
+        "Metric" -> A2Metric(c, s, modifier, ctx.labelLines)
+        "StatusRow" -> A2StatusRow(c, s, modifier, ctx.labelLines)
+        "Progress" -> A2Progress(c, s, modifier, ctx.labelLines)
         "Badge" -> A2Badge(A2uiEval.string(c.props["label"], s), c.props["tone"].str(), modifier)
-        "Table" -> A2Table(c, s, modifier)
+        "Table" -> A2Table(ctx, c, s, modifier)
         "BarList" -> A2BarList(c, s, modifier)
         "Sparkline" -> A2Sparkline(c, s, modifier)
-        "Chart" -> A2Chart(c, s, modifier)
-        "Diagram" -> A2Diagram(c, s, modifier)
-        "Sequence" -> A2Sequence(c, s, modifier)
+        "Chart" -> A2Chart(ctx, c, s, modifier)
+        "Diagram" -> A2Diagram(ctx, c, s, modifier)
+        "Sequence" -> A2Sequence(ctx, c, s, modifier)
         "OptionCompare" -> A2OptionCompare(ctx, c, s, modifier)
         "DecisionCard" -> A2DecisionCard(ctx, c, s, modifier)
-        "CodeBlock" -> A2CodeBlock(c, s, modifier)
-        "FileRef" -> A2FileRef(c, s, modifier)
+        "CodeBlock" -> A2CodeBlock(c, s, modifier, live = !ctx.provisional)
+        "FileRef" -> A2FileRef(c, s, modifier, live = !ctx.provisional)
         "Toggle" -> A2Toggle(ctx, c, s, modifier)
     }
 }
@@ -229,6 +310,7 @@ private fun A2Text(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: Modif
         text,
         style = if (caption) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
         color = if (caption) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        maxLines = ctx.labelLines, overflow = TextOverflow.Ellipsis,
         modifier = modifier,
     )
 }
@@ -289,7 +371,7 @@ private fun A2Image(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: Modi
         AsyncImage(model = url, contentDescription = description, modifier = sized, contentScale = fit)
     } else {
         val host = runCatching { android.net.Uri.parse(url).host }.getOrNull().orEmpty()
-        TextButton(onClick = { load = true }, modifier = modifier) {
+        TextButton(onClick = { load = true }, enabled = !ctx.provisional, modifier = modifier) {
             Icon(Icons.Rounded.Image, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(if (host.isEmpty()) "Load image" else "Load image from $host")
@@ -359,16 +441,37 @@ private fun A2List(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, depth: Int, pat
     }
 }
 
+/**
+ * A Card. The chat already draws every surface in an outlined card, so a
+ * Card at the root uses that container instead of drawing a second border
+ * inside it; a Card deeper in the tree is a quiet tonal container. No
+ * outline is ever stacked on another.
+ */
+@Composable
+private fun A2Card(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, depth: Int, path: Set<String>, modifier: Modifier) {
+    val child = c.props["child"].str()
+    if (c.id == ctx.hostCard) {
+        Column(modifier.fillMaxWidth()) { child?.let { A2uiNode(ctx, it, s, depth + 1, path) } }
+        return
+    }
+    Surface(color = quietContainerColor(), shape = MaterialTheme.shapes.medium, modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            CompositionLocalProvider(LocalContainerNesting provides LocalContainerNesting.current + 1) {
+                child?.let { A2uiNode(ctx, it, s, depth + 1, path) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun A2Tabs(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, depth: Int, path: Set<String>, modifier: Modifier) {
     val tabs = (c.props["tabs"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
     if (tabs.isEmpty()) return
-    var selected by remember(c.id) { mutableIntStateOf(0) }
-    val index = selected.coerceIn(0, tabs.lastIndex)
+    val index = (ctx.viewOf(c, s, "tab")?.toIntOrNull() ?: 0).coerceIn(0, tabs.lastIndex)
     Column(modifier.fillMaxWidth()) {
         PrimaryScrollableTabRow(selectedTabIndex = index, edgePadding = 0.dp, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
             tabs.forEachIndexed { i, tab ->
-                Tab(selected = i == index, onClick = { selected = i }, text = { Text(A2uiEval.string(tab["title"], s)) })
+                Tab(selected = i == index, onClick = { ctx.setViewOf(c, s, "tab", i.toString()) }, enabled = !ctx.provisional, text = { Text(A2uiEval.string(tab["title"], s), maxLines = 1, overflow = TextOverflow.Ellipsis) })
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -379,14 +482,17 @@ private fun A2Tabs(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, depth: Int, pat
 @Composable
 private fun A2Modal(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, depth: Int, path: Set<String>, modifier: Modifier) {
     var open by remember(c.id) { mutableStateOf(false) }
-    Box(modifier.clickable(onClickLabel = "Open") { open = true }) {
+    Box(modifier.clickable(enabled = !ctx.provisional, onClickLabel = "Open") { open = true }) {
         c.props["trigger"].str()?.let { A2uiNode(ctx, it, s, depth + 1, path) }
     }
     if (open) {
         Dialog(onDismissRequest = { open = false }) {
-            androidx.compose.material3.Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.padding(24.dp)) {
-                    c.props["content"].str()?.let { A2uiNode(ctx, it, s, depth + 1, path) }
+                    // The dialog is itself a container one tone up.
+                    CompositionLocalProvider(LocalContainerNesting provides 1) {
+                        c.props["content"].str()?.let { A2uiNode(ctx, it, s, depth + 1, path) }
+                    }
                     Spacer(Modifier.height(16.dp))
                     TextButton(onClick = { open = false }, modifier = Modifier.align(Alignment.End)) { Text("Close") }
                 }
@@ -460,7 +566,7 @@ private fun A2CheckBox(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: M
     ) {
         Checkbox(checked = checked, onCheckedChange = null, enabled = ctx.enabled)
         Spacer(Modifier.width(12.dp))
-        Text(A2uiEval.string(c.props["label"], s), style = MaterialTheme.typography.bodyLarge)
+        Text(A2uiEval.string(c.props["label"], s), style = MaterialTheme.typography.bodyLarge, maxLines = ctx.labelLines, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -500,7 +606,7 @@ private fun A2ChoicePicker(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifie
                     if (single) RadioButton(selected = value in selected, onClick = null, enabled = ctx.enabled)
                     else Checkbox(checked = value in selected, onCheckedChange = null, enabled = ctx.enabled)
                     Spacer(Modifier.width(12.dp))
-                    Text(label, style = MaterialTheme.typography.bodyLarge)
+                    Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = ctx.labelLines, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -517,7 +623,7 @@ private fun A2Slider(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: Mod
     val label = A2uiEval.stringOrNull(c.props["label"], s)
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth()) {
-            Text(label.orEmpty(), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+            Text(label.orEmpty(), style = MaterialTheme.typography.labelLarge, maxLines = ctx.labelLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(JsonPrimitive(value.toDouble()).displayText().let { if (it.contains('.')) "%.2f".format(value) else it }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
         Slider(
@@ -606,8 +712,8 @@ private fun A2Toggle(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: Mod
             Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(A2uiEval.string(c.props["label"], s), style = MaterialTheme.typography.bodyLarge)
-            detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Text(A2uiEval.string(c.props["label"], s), style = MaterialTheme.typography.bodyLarge, maxLines = ctx.labelLines, overflow = TextOverflow.Ellipsis)
+            detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = ctx.labelLines, overflow = TextOverflow.Ellipsis) }
         }
         Spacer(Modifier.width(12.dp))
         androidx.compose.material3.Switch(checked = checked, onCheckedChange = null, enabled = ctx.enabled)
@@ -622,9 +728,10 @@ private fun A2OptionCompare(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifi
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { o ->
             val recommended = (o["recommended"] as? JsonPrimitive)?.content == "true"
-            OutlinedCard(
-                Modifier.fillMaxWidth(),
-                border = if (recommended) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else androidx.compose.material3.CardDefaults.outlinedCardBorder(),
+            // Quiet tonal containers inside the host's card; only the recommended option is ringed.
+            Surface(
+                color = quietContainerColor(), shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth(),
+                border = if (recommended) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -654,8 +761,8 @@ private fun A2DecisionCard(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifie
     val choices = (c.props["choices"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
     val recommendation = c.props["recommendation"].str()
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(A2uiEval.string(c.props["question"], s), style = MaterialTheme.typography.titleMedium)
-        A2uiEval.stringOrNull(c.props["context"], s)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Text(A2uiEval.string(c.props["question"], s), style = MaterialTheme.typography.titleMedium, maxLines = ctx.labelLines, overflow = TextOverflow.Ellipsis)
+        A2uiEval.stringOrNull(c.props["context"], s)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = ctx.labelLines, overflow = TextOverflow.Ellipsis) }
         choices.forEach { choice ->
             val id = choice["id"].str()
             val recommended = id != null && id == recommendation

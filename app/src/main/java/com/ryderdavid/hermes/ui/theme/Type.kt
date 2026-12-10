@@ -6,6 +6,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import com.ryderdavid.hermes.R
 
 /**
@@ -37,6 +38,11 @@ fun hermesTypography(scale: Float = 1f): Typography {
         lineHeight = lineHeight * scale,
     )
     val emphasis = FontWeight.SemiBold
+    // Flutter Google Sans Flex tightening: halve letter spacing and tighten line heights
+    // proportionally (Body Large 16/22/+0.25, Body Medium 14/18/+0.125, Body Small 12/15/+0.20).
+    val bodyLargeBase = base.bodyLarge.flex().copy(fontSize = 16.sp, lineHeight = 22.sp, letterSpacing = 0.25.sp)
+    val bodyMediumBase = base.bodyMedium.flex().copy(fontSize = 14.sp, lineHeight = 18.sp, letterSpacing = 0.125.sp)
+    val bodySmallBase = base.bodySmall.flex().copy(fontSize = 12.sp, lineHeight = 15.sp, letterSpacing = 0.2.sp)
     return Typography(
         displayLarge = base.displayLarge.flex().scaled(),
         displayMedium = base.displayMedium.flex().scaled(),
@@ -47,9 +53,9 @@ fun hermesTypography(scale: Float = 1f): Typography {
         titleLarge = base.titleLarge.flex().scaled(),
         titleMedium = base.titleMedium.flex().scaled(),
         titleSmall = base.titleSmall.flex().scaled(),
-        bodyLarge = base.bodyLarge.flex().scaled(),
-        bodyMedium = base.bodyMedium.flex().scaled(),
-        bodySmall = base.bodySmall.flex().scaled(),
+        bodyLarge = bodyLargeBase.scaled(),
+        bodyMedium = bodyMediumBase.scaled(),
+        bodySmall = bodySmallBase.scaled(),
         labelLarge = base.labelLarge.flex().scaled(),
         labelMedium = base.labelMedium.flex().scaled(),
         labelSmall = base.labelSmall.flex().scaled(),
@@ -62,9 +68,9 @@ fun hermesTypography(scale: Float = 1f): Typography {
         titleLargeEmphasized = base.titleLarge.flex(emphasis).scaled(),
         titleMediumEmphasized = base.titleMedium.flex(FontWeight.Bold).scaled(),
         titleSmallEmphasized = base.titleSmall.flex(FontWeight.Bold).scaled(),
-        bodyLargeEmphasized = base.bodyLarge.flex(FontWeight.Medium).scaled(),
-        bodyMediumEmphasized = base.bodyMedium.flex(FontWeight.Medium).scaled(),
-        bodySmallEmphasized = base.bodySmall.flex(FontWeight.Medium).scaled(),
+        bodyLargeEmphasized = bodyLargeBase.copy(fontWeight = FontWeight.Medium).scaled(),
+        bodyMediumEmphasized = bodyMediumBase.copy(fontWeight = FontWeight.Medium).scaled(),
+        bodySmallEmphasized = bodySmallBase.copy(fontWeight = FontWeight.Medium).scaled(),
         labelLargeEmphasized = base.labelLarge.flex(FontWeight.Bold).scaled(),
         labelMediumEmphasized = base.labelMedium.flex(FontWeight.Bold).scaled(),
         labelSmallEmphasized = base.labelSmall.flex(FontWeight.Bold).scaled(),

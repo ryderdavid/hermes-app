@@ -78,6 +78,7 @@ fun MessageState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     isError: Boolean = false,
+    extra: (@Composable () -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val sizing = EmptyStateSizing.forHeight(maxHeight.value)
@@ -116,6 +117,7 @@ fun MessageState(
             if (actionLabel != null && onAction != null) {
                 Button(onClick = onAction, modifier = Modifier.padding(top = 8.dp)) { Text(actionLabel) }
             }
+            extra?.invoke()
         }
     }
 }

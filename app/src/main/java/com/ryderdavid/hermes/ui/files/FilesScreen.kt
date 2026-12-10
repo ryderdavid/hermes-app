@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.files
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -280,7 +281,7 @@ private fun FolderList(state: FilesUiState, onOpenFolder: (String) -> Unit, onOp
     val path = state.path ?: return
     LazyColumn(
         Modifier.fillMaxSize().widthIn(max = ReadableWidth.dp),
-        contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp),
+        contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp).belowHeader(),
     ) {
         item(key = "crumbs") {
             Row(
@@ -339,7 +340,7 @@ private fun FilePreview(state: FilesUiState, onShare: () -> Unit, onSave: () -> 
         state.download?.takeIf { RemoteFilesClient.isImage(state.selected?.path.orEmpty(), it.mimeType) }?.bytes
             ?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
     }
-    Column(Modifier.fillMaxSize().widthIn(max = ReadableWidth.dp).padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxSize().belowHeader().widthIn(max = ReadableWidth.dp).padding(horizontal = 16.dp)) {
         if (preview != null && (preview.truncated || preview.binary && image == null)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                 if (preview.truncated) AssistChip(onClick = {}, enabled = false, label = { Text("Preview truncated") })

@@ -33,12 +33,25 @@ data class ChatState(
     /** A turn sent from here is being settled after a dropped socket, an unanswered send or a restart. */
     val recovering: Boolean = false,
 ) {
+    /** The chat's title, or its first message until the gateway has named it. */
+    val displayTitle: String?
+        get() = title?.takeIf { it.isNotBlank() }
+            ?: items.firstNotNullOfOrNull { (it as? TranscriptItem.Message)?.takeIf { m -> m.role == Role.User }?.text }
+                ?.lineSequence()?.firstOrNull()?.trim()?.take(60)?.takeIf { it.isNotBlank() }
+
     val pendingRequests: List<TranscriptItem.Request>
         get() = items.filterIsInstance<TranscriptItem.Request>().filter { it.answered == null }
 }
 
 /** What a finished turn reports, for notifications. */
 data class TurnOutcome(val chatKey: String, val sessionId: String?, val title: String?, val preview: String?, val error: String?)
+
+/** Unsent composer draft held in [ChatController] so rotation and navigation never lose it. */
+data class DraftState(
+    val text: String = "",
+    val selectionStart: Int = 0,
+    val selectionEnd: Int = 0,
+)
 
 /**
  * One chat's live state. Lives in the workspace scope, not the screen, so a
@@ -58,11 +71,27 @@ class ChatController(
     private val connectionId: String? = null,
     private val historySource: ChatHistorySource = ApiHistorySource(api),
     /** A new chat's project: its session is created inside it. */
-    private val projectId: String? = null,
+    /** The project a draft chat was started in, if any. */
+    val projectId: String? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val _state = MutableStateFlow(ChatState(sessionId = initialSessionId, canAnswerRequests = supportsRequests))
     val state: StateFlow<ChatState> = _state.asStateFlow()
+
+    private val _draft = MutableStateFlow(DraftState())
+    val draft: StateFlow<DraftState> = _draft.asStateFlow()
+
+    fun updateDraft(text: String, selectionStart: Int = text.length, selectionEnd: Int = text.length) {
+        val start = selectionStart.coerceIn(0, text.length)
+        val end = selectionEnd.coerceIn(0, text.length)
+        _draft.value = DraftState(text, start, end)
+    }
+
+    fun initDraftIfEmpty(prefill: String) {
+        if (prefill.isNotEmpty() && _draft.value.text.isEmpty()) {
+            _draft.value = DraftState(prefill, prefill.length, prefill.length)
+        }
+    }
 
     private val _threadSignals = kotlinx.coroutines.flow.MutableSharedFlow<ChatEvent.ThreadSignal>(extraBufferCapacity = 256)
     /** This chat's thread events (`subagent.*`, `session.info`), for the threads controller. */
@@ -105,7 +134,38 @@ class ChatController(
             if (sid != null) loadHistory(sid)
             if (sid != null) restoreJournaledTurn(sid)
             connect()
+            opened.complete(Unit)
         }
+    }
+
+    /** Completes once the chat has read its history and made its first attempt to connect. */
+    private val opened = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+    /**
+     * Sends [text] as soon as the chat has opened: for a prompt handed to a chat that is
+     * still loading (a follow-up asked in a new branch), which a plain [send] would lose.
+     */
+    fun sendWhenOpen(text: String, model: ModelOption? = null) {
+        scope.launch {
+            kotlinx.coroutines.withTimeoutOrNull(20_000) { opened.await() }
+            // The model is set before the first message, so the first reply already uses it.
+            if (model != null) applyModel(model)
+            if (!_state.value.running) send(text)
+        }
+    }
+
+    /** Sets [model] once the chat has connected, for a chat opened with a draft to edit. */
+    fun setModelWhenOpen(model: ModelOption) {
+        scope.launch {
+            kotlinx.coroutines.withTimeoutOrNull(20_000) { opened.await() }
+            applyModel(model)
+        }
+    }
+
+    private suspend fun applyModel(model: ModelOption) {
+        _state.update { it.copy(model = model) }
+        runCatching { transport.setModel(model.provider, model.id) }
+            .onFailure { e -> _state.update { it.copy(error = e.friendlyMessage()) } }
     }
 
     private suspend fun connect() {
@@ -150,6 +210,7 @@ class ChatController(
     fun send(text: String, attachments: List<Attachment> = emptyList()) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() && attachments.isEmpty()) return
+        _draft.value = DraftState()
         val history = _state.value.items.filterIsInstance<TranscriptItem.Message>()
             .filter { it.text.isNotBlank() && !it.failed }
             .map { (if (it.role == Role.User) "user" else "assistant") to it.text }
@@ -220,6 +281,41 @@ class ChatController(
     }
 
     fun dismissError() = _state.update { it.copy(error = null) }
+
+    /** Whether this chat can be branched: it is saved, idle and on the desktop gateway connection. */
+    val canBranch: Boolean get() = transport.supportsBranching && _state.value.sessionId != null
+
+    /**
+     * Makes a new chat holding this one's history up to and including [item] (the whole chat
+     * when [item] is null or its last reply). The gateway copies the history; this chat is
+     * left as it is. Throws with a message the UI can show.
+     */
+    suspend fun branch(item: TranscriptItem.Message?): BranchResult {
+        val sid = _state.value.sessionId ?: throw IllegalStateException("Send a message before branching.")
+        var cutoff = branchCutoff(_state.value.items, item)
+        if (cutoff == BranchCutoff.NeedsRefresh && item != null) {
+            // A reply that streamed in this session has no stored id yet: find its row in saved history.
+            val saved = HistoryMapper.map(historySource.rows(sid))
+            val row = saved.lastOrNull { it is TranscriptItem.Message && it.role == Role.Assistant && it.text == item.text }?.key?.toLongOrNull()
+            cutoff = row?.let { BranchCutoff.Through(it) } ?: throw IllegalStateException("This reply is not saved yet. Try again in a moment.")
+        }
+        val params = kotlinx.serialization.json.buildJsonObject {
+            put("idempotency_key", kotlinx.serialization.json.JsonPrimitive(UUID.randomUUID().toString()))
+            (cutoff as? BranchCutoff.Through)?.let { put("through_message_id", kotlinx.serialization.json.JsonPrimitive(it.rowId)) }
+        }
+        val result = try {
+            transport.rpc("session.branch_whole", params)
+        } catch (e: com.ryderdavid.hermes.core.network.RpcException) {
+            // An older gateway has only the form that echoes the copied history back.
+            if (e.code == -32601) transport.rpc("session.branch", params) else throw e
+        }
+        val o = result as? kotlinx.serialization.json.JsonObject
+            ?: throw IllegalStateException("Branching needs the desktop gateway connection.")
+        val child = (o["stored_session_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+            ?: (o["session_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("The gateway did not return the new chat.")
+        return BranchResult(child, (o["title"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content)
+    }
 
     private fun reduce(event: ChatEvent) {
         when (event) {

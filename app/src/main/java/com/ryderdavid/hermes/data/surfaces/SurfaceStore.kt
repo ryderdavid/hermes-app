@@ -66,6 +66,9 @@ class SurfaceStore(
     private val _entries = MutableStateFlow<Map<String, SurfaceEntry>>(emptyMap())
     val entries: StateFlow<Map<String, SurfaceEntry>> = _entries.asStateFlow()
 
+    /** What the person set on this chat's cards and the gateway does not hold; gone with the chat. */
+    val local = SurfaceLocalStore()
+
     private val refetch = mutableSetOf<String>()
 
     private val _canvasPatches = kotlinx.coroutines.flow.MutableSharedFlow<SurfaceEvent.Patch>(extraBufferCapacity = 64)
@@ -212,6 +215,7 @@ class SurfaceStore(
             repair(event.surfaceId); return
         }
         edit(event.surfaceId) { it.copy(envelope = held.copy(revision = event.revision, status = SurfaceStatus.Removed, actions = emptyList(), statusReason = null)) }
+        local.forget(event.surfaceId)
     }
 
     private fun applyStream(event: SurfaceEvent.Stream) {

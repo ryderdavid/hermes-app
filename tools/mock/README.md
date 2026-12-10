@@ -81,3 +81,27 @@ epic `hm-100`) with cards Working (`hm-101`), Verifying (`hm-102`), Needs you
 (`hm-103`) and Landed (`hm-107`). `projects.beads.issue` gives full detail for
 `hm-101`, `hm-102` and `hm-103`; `epic_runs.card` gives a journey for each
 card. Any other project id gets error 5062.
+
+## Agent-made cards (dashboard mock)
+
+A prompt containing one of these words makes the turn emit a surface
+instead of the approval turn. The first match wins, in this order:
+
+| Word | What the mock sends |
+|---|---|
+| `honest` | A native card of honest figures: two Metrics (measured and estimated, each with an interval), a measured line Chart, an estimated Chart whose forecast series has an interval band beside a measured series, a bar Chart with no provenance ("Source not stated") and a Sparkline (illustrative, with a band). Streamed in two parts first, with a size hint. |
+| `bigdiagram` | A Diagram of 55 nodes and 62 links: too many to draw, so the app lists them. |
+| `grow` | A new revision (a `ui.surface.patch`) of the last `diagram` card in the chat: two more nodes, three more edges and a fifth frame. The eight nodes already drawn should stay where they are, and "Tidy up" appears. Without a diagram to grow, the mock says so. |
+| `diagram` | A Diagram of 8 nodes with 4 frames to step through. |
+| `sequence` | A Sequence of 4 actors and 7 messages with 5 frames (the last shows everything), inside a root `Card`. |
+| `table` | A sortable Table (text, numbers as numbers and as text, an empty cell, `run 9` / `run 10`), and a Chart of kind `radar`, which the app shows as a table. |
+| `surface` | The A2UI deploy form: tabs, inputs, status rows and charts. Streamed first. |
+| `chart` | A Vega-Lite chart. |
+| `canvas` | A canvas with three nodes and a note. |
+| `mock` or `studio` | A MockStudio screen. |
+| `mcp` | An MCP App (the weather view). |
+| `html` | A `MEDIA:` HTML artifact. |
+
+`honest chart` therefore gives the honest card, not the Vega-Lite chart.
+Card actions, `ui.surface.get`, `ui.canvas.apply` and `ui.mcp.*` answer
+from what the mock sent.

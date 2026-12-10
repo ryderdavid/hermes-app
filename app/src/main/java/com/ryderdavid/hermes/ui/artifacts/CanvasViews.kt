@@ -47,6 +47,7 @@ import com.ryderdavid.hermes.data.surfaces.SurfaceEntry
 import com.ryderdavid.hermes.data.surfaces.SurfaceEnvelope
 import com.ryderdavid.hermes.ui.surfaces.SurfaceEnv
 import com.ryderdavid.hermes.ui.surfaces.SurfaceWorkspaceDialog
+import com.ryderdavid.hermes.ui.surfaces.rememberReducedMotion
 import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 import com.ryderdavid.hermes.ui.webhost.HostPage
 import com.ryderdavid.hermes.ui.webhost.HostedView
@@ -69,11 +70,12 @@ fun rememberCanvasTheme(): JsonObject {
     val c = MaterialTheme.colorScheme
     val h = LocalHermesColors.current
     val scale = LocalDensity.current.fontScale
-    return remember(c, h, scale) {
+    val reduceMotion = rememberReducedMotion()
+    return remember(c, h, scale, reduceMotion) {
         buildJsonObject {
             put("dark", c.surface.luminance() < 0.5f)
             put("text_scale", scale)
-            put("reduce_motion", false)
+            put("reduce_motion", reduceMotion)
             put("colors", buildJsonObject {
                 put("surface", vegaHex(c.surface)); put("surface_container", vegaHex(c.surfaceContainer))
                 put("on_surface", vegaHex(c.onSurface)); put("on_surface_variant", vegaHex(c.onSurfaceVariant))

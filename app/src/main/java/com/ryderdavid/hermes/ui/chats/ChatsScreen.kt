@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.chats
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,7 +71,6 @@ import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import com.ryderdavid.hermes.ui.components.segmentShape
 import com.ryderdavid.hermes.ui.navigation.ChatRoute
 import com.ryderdavid.hermes.ui.navigation.SearchRoute
-import com.ryderdavid.hermes.ui.shell.LocalCompactFloatingNav
 import com.ryderdavid.hermes.ui.shell.ServerMenuButton
 import com.ryderdavid.hermes.ui.util.LocalWorkspace
 import com.ryderdavid.hermes.ui.util.dayBucket
@@ -150,20 +150,15 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
     val excludedSources by remember(workspace.connection.id) { sourcesPref.excluded(workspace.connection.id) }.collectAsStateWithLifecycle(emptySet())
     var moving by remember { mutableStateOf<Session?>(null) }
 
-    val compactFloatingNav = LocalCompactFloatingNav.current
     HermesScaffold(
         title = "Chats",
-        enterAlways = true,
+        topLevel = true,
         actions = {
-            if (!compactFloatingNav) {
-                TooltipIconButton(FluentIcons.Search, "Search", { onNavigate(SearchRoute) })
-            }
+            TooltipIconButton(FluentIcons.Search, "Search", { onNavigate(SearchRoute) })
             ServerMenuButton(onNavigate)
         },
         floatingActionButton = {
-            if (!compactFloatingNav) {
-                FloatingActionButton(onClick = { onNavigate(ChatRoute()) }) { Icon(FluentIcons.ChatAddFilled, "New chat") }
-            }
+            FloatingActionButton(onClick = { onNavigate(ChatRoute()) }) { Icon(FluentIcons.ChatAddFilled, "New chat") }
         },
     ) { padding ->
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { sessions ->
@@ -179,7 +174,7 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 96.dp),
+                contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 96.dp).belowHeader(),
             ) {
                 item(key = "filters") {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
@@ -251,9 +246,12 @@ fun SessionRow(
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    // The chat open beside the list wears the selection tone.
+    val open = com.ryderdavid.hermes.ui.util.LocalPanes.current.openChat == s.id
     Box(modifier) {
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            color = if (open) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = if (open) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
             shape = shape,
             modifier = Modifier.fillMaxWidth().clip(shape).combinedClickable(
                 onClick = { onOpen(s) },
@@ -264,7 +262,7 @@ fun SessionRow(
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (s.pinned) {
-                            Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.tertiary)
+                            Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.size(4.dp))
                         }
                         Text(s.displayTitle, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -279,8 +277,8 @@ fun SessionRow(
                     Text(relativeTime(s.sortTime), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (s.isActive()) {
                         Spacer(Modifier.size(6.dp))
-                        Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.small) {
-                            Text("Live", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.small) {
+                            Text("Live", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                         }
                     }
                 }

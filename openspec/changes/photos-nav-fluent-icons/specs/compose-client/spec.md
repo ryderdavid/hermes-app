@@ -18,17 +18,17 @@ A finished assistant reply containing a `MEDIA:` `.html` or `.htm` path SHALL au
 - **WHEN** the user opens a new empty chat and focuses the composer so the soft keyboard shrinks the transcript area
 - **THEN** the empty-state badge remains a 1:1 square shape containing the round chat bubble icon without vertical distortion
 
-### Requirement: Top-level screens use Google Photos-style enterAlways headers, M3E floating pill navigation, and Fluent icons
-Top-level destinations (`Home`, `Chats`, `Projects`, `More`) SHALL use Fluent-style icons (Regular when inactive, Filled when active) with a round chat bubble icon for Chats and chat rows, and an `enterAlways` top app bar that scrolls out of view on scroll down and returns immediately on scroll up. On compact screens, primary navigation SHALL appear in a floating M3 Expressive stadium pill bar with a contextual Search icon (shown on Home, Chats, and Projects; hidden on More) and a companion contextual Create FAB beside the pill on the right (New chat on Home and Chats, New project on Projects, hidden on More).
+### Requirement: Top-level screens use Google Photos-style enterAlways headers, a fixed navigation bar, and Fluent icons
+Top-level destinations (`Home`, `Chats`, `Projects`, `More`) SHALL use Fluent-style icons (Regular when inactive, Filled when active) with a round chat bubble icon for Chats and chat rows, and an `enterAlways` top app bar that scrolls out of view on scroll down and returns immediately on scroll up. On compact screens, primary navigation SHALL appear in a fixed, edge-to-edge M3 navigation bar (no floating pill). Search SHALL be an icon in the top app bar on Home and Chats. Each screen SHALL show its own contextual Create FAB above the navigation bar: New chat on Home and Chats, New project on Projects, none on More.
 
-#### Scenario: Scrolling a top-level list
-- **WHEN** the user scrolls down on Home, Chats, Projects, or More and then scrolls slightly back up
-- **THEN** the top header slides out of view while scrolling down and immediately reappears on upward scroll
+#### Scenario: Header hides and returns
+- **WHEN** the user scrolls a top-level list down and then briefly up
+- **THEN** the top app bar slides out of view and slides back in on the upward scroll while the navigation bar stays fixed
 
-#### Scenario: Switching top-level tabs on a compact screen
-- **WHEN** the user switches between Home, Chats, Projects, and More in the floating bottom pill bar
-- **THEN** the Search button appears on Home, Chats, and Projects and hides on More, and the companion Create FAB shows New chat on Home/Chats, New project on Projects, and hides on More
+#### Scenario: Search and Create placement
+- **WHEN** the user switches between Home, Chats, Projects, and More in the fixed navigation bar
+- **THEN** the Search icon sits in the top app bar on Home and Chats, and the Create FAB shows New chat on Home/Chats, New project on Projects, and is absent on More
 
-#### Scenario: Unfolded or wide screen navigation
-- **WHEN** the app runs on a medium or expanded window width
-- **THEN** the navigation rail remains in place without rendering duplicate floating bottom navigation or duplicate Create FABs
+#### Scenario: Wide screens keep the rail
+- **WHEN** the window is medium width or wider
+- **THEN** the navigation rail replaces the bottom bar without duplicate navigation or duplicate Create FABs

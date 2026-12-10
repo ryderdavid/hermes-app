@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.mcp
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,7 +82,7 @@ fun McpAppsSettingsScreen(onBack: () -> Unit) {
         val names = (servers.orEmpty() + prefs.mcpAppServers).toSortedSet().toList()
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp).belowHeader(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {

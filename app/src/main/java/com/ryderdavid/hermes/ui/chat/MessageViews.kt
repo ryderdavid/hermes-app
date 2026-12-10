@@ -1,5 +1,10 @@
 package com.ryderdavid.hermes.ui.chat
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -26,6 +31,15 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.MenuDefaults
+import com.ryderdavid.hermes.data.extensions.ReplyActionEntry
+import com.ryderdavid.hermes.data.extensions.linkify
+import com.ryderdavid.hermes.ui.extensions.LocalExtensions
+import com.ryderdavid.hermes.ui.extensions.extensionIcon
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,10 +62,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.mikepenz.markdown.annotator.annotatorSettings
+import com.mikepenz.markdown.annotator.buildMarkdownAnnotatedString
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeBlock
 import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeFence
+import com.mikepenz.markdown.model.markdownAnnotator
 import dev.snipme.highlights.Highlights
 import dev.snipme.highlights.model.SyntaxThemes
 import androidx.compose.ui.graphics.luminance
@@ -59,6 +85,8 @@ import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.model.markdownDimens
 import com.mikepenz.markdown.m3.markdownTypography
+import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.ast.ASTNode
 import com.ryderdavid.hermes.core.model.TranscriptItem
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import kotlinx.coroutines.launch
@@ -95,11 +123,30 @@ fun UserMessage(
                 shape = RoundedCornerShape(24.dp, 24.dp, 6.dp, 24.dp),
                 modifier = Modifier.widthIn(max = 560.dp).padding(start = 48.dp),
             ) {
-                SelectionContainer {
-                    Text(
-                        item.text, style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 6.dp else 12.dp),
-                    )
+                // A long message (a pasted log, a starter's full prompt) folds to its first
+                // lines so the reply under it stays in view; the label opens it.
+                var expanded by rememberSaveable(item.key) { mutableStateOf(false) }
+                var folds by remember(item.key) { mutableStateOf(false) }
+                Column(Modifier.padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 6.dp else 12.dp)) {
+                    SelectionContainer {
+                        Text(
+                            item.text, style = MaterialTheme.typography.bodyLarge,
+                            maxLines = if (expanded) Int.MAX_VALUE else USER_MESSAGE_FOLD_LINES,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            onTextLayout = { if (!expanded) folds = it.hasVisualOverflow },
+                        )
+                    }
+                    if (folds) {
+                        Text(
+                            if (expanded) "Show less" else "Show all",
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .clip(MaterialTheme.shapes.small)
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { expanded = !expanded }
+                                .padding(vertical = 8.dp),
+                        )
+                    }
                 }
             }
         }
@@ -112,24 +159,42 @@ fun UserMessage(
 
 /** The agent's reply: full-width markdown, no bubble, with reasoning folded above and actions below. */
 @Composable
-fun AssistantMessage(item: TranscriptItem.Message, showReasoning: Boolean, modifier: Modifier = Modifier, showMetadata: Boolean = false) {
-    Column(modifier.fillMaxWidth().animateContentSize()) {
+fun AssistantMessage(
+    item: TranscriptItem.Message,
+    showReasoning: Boolean,
+    modifier: Modifier = Modifier,
+    showMetadata: Boolean = false,
+    branching: Boolean = false,
+    onBranch: (() -> Unit)? = null,
+    onReplyAction: ((ReplyActionEntry) -> Unit)? = null,
+) {
+    val extensions = LocalExtensions.current
+    Column(modifier.fillMaxWidth()) {
         if (showReasoning && !item.reasoning.isNullOrBlank()) {
             Reasoning(item.reasoning, streaming = item.streaming && item.text.isBlank())
             Spacer(Modifier.size(8.dp))
         }
         if (item.text.isNotBlank()) {
             // A finished reply shows each MEDIA: HTML file as a card, not as its path.
-            val shown = if (item.streaming) item.text else remember(item.text) { com.ryderdavid.hermes.data.surfaces.HtmlArtifacts.prose(item.text) }
+            // Link rules from the packs in force apply once the reply is whole, so a
+            // half-written id never flickers between text and link.
+            val shown = if (item.streaming) item.text else remember(item.text, extensions.linkRules) {
+                linkify(com.ryderdavid.hermes.data.surfaces.HtmlArtifacts.prose(item.text), extensions.linkRules)
+            }
             if (shown.isNotBlank()) SelectionContainer { MarkdownText(shown) }
             if (!item.streaming) com.ryderdavid.hermes.ui.artifacts.HtmlArtifactCards(item.text)
         }
         if (!item.streaming && item.text.isNotBlank()) {
-            ReplyActions(item.text, item.key)
+            ReplyActions(item.text, item.key, branching, onBranch, if (onReplyAction != null) extensions.replyActions else emptyList(), onReplyAction)
         }
         if (showMetadata) MessageMetadata(item, Modifier.padding(top = 4.dp))
     }
 }
+
+/** A message of yours longer than this folds; the reply it got matters more than its length. */
+private const val USER_MESSAGE_FOLD_LINES = 6
+
+private const val INLINE_CODE_TAG = "hermes_inline_code"
 
 @Composable
 fun MarkdownText(text: String, modifier: Modifier = Modifier) {
@@ -137,16 +202,67 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
     // The highlighter would follow the system theme; follow the app's instead.
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val highlights = remember(dark) { Highlights.Builder().theme(SyntaxThemes.atom(darkMode = dark)) }
-    val components = remember(highlights) {
+    val pillColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val inlineCodeTextColor = MaterialTheme.colorScheme.onSurface
+    val codeStyle = t.bodySmall.copy(
+        fontFamily = FontFamily.Monospace,
+        fontSize = 12.5.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.sp,
+    )
+    val annotator = remember(inlineCodeTextColor) {
+        markdownAnnotator(
+            annotate = { content, child ->
+                if (child.type == MarkdownElementTypes.CODE_SPAN) {
+                    val inner = stripInlineBackticks(content.substring(child.startOffset, child.endOffset))
+                    pushStringAnnotation(tag = INLINE_CODE_TAG, annotation = inner)
+                    pushStyle(
+                        SpanStyle(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.5.sp,
+                            letterSpacing = 0.sp,
+                            color = inlineCodeTextColor,
+                            background = Color.Transparent,
+                        ),
+                    )
+                    append("\u2009")
+                    append(inner)
+                    append("\u2009")
+                    pop()
+                    pop()
+                    true
+                } else {
+                    false
+                }
+            },
+        )
+    }
+    val components = remember(highlights, pillColor) {
         markdownComponents(
-            codeBlock = { MarkdownHighlightedCodeBlock(it.content, it.node, it.typography.code, highlights) },
-            codeFence = { MarkdownHighlightedCodeFence(it.content, it.node, it.typography.code, highlights) },
+            paragraph = { HermesInlineCodeText(it.content, it.node, it.typography.paragraph, pillColor) },
+            text = { HermesInlineCodeText(it.content, it.node, it.typography.text, pillColor) },
+            codeBlock = {
+                val raw = it.content.substring(it.node.startOffset, it.node.endOffset)
+                HermesCodeBlockCard(language = null, rawCode = raw) {
+                    MarkdownHighlightedCodeBlock(it.content, it.node, it.typography.code, highlights, showHeader = false)
+                }
+            },
+            codeFence = {
+                val raw = it.content.substring(it.node.startOffset, it.node.endOffset)
+                val (lang, code) = parseFenceMeta(raw)
+                HermesCodeBlockCard(language = lang, rawCode = code) {
+                    com.mikepenz.markdown.compose.elements.MarkdownHighlightedCode(code.trim('\n'), lang, it.typography.code, highlights, showHeader = false)
+                }
+            },
             table = { MarkdownTableBlock(it) },
         )
     }
     Markdown(
         content = text,
-        colors = markdownColor(),
+        colors = markdownColor(
+            codeBackground = Color.Transparent,
+            inlineCodeBackground = Color.Transparent,
+        ),
         typography = markdownTypography(
             h1 = t.headlineSmallEmphasized,
             h2 = t.titleLargeEmphasized,
@@ -156,15 +272,153 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
             h6 = t.titleSmall,
             text = t.bodyLarge,
             paragraph = t.bodyLarge,
-            code = t.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-            inlineCode = t.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+            code = codeStyle,
+            inlineCode = t.bodyMedium.copy(
+                fontFamily = FontFamily.Monospace,
+                fontSize = 13.5.sp,
+                letterSpacing = 0.sp,
+            ),
             table = t.bodySmall,
+            // Links read as links by colour and a thin underline, at the text's own weight.
+            textLink = androidx.compose.ui.text.TextLinkStyles(
+                style = SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
+            ),
         ),
         // Cells share the reply's width, so a table never scrolls sideways.
         dimens = markdownDimens(tableCellWidth = 0.dp),
+        // The code card's own header sits above the code, so the block needs no top padding.
+        padding = com.mikepenz.markdown.model.markdownPadding(codeBlock = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 14.dp)),
+        annotator = annotator,
         components = components,
         modifier = modifier,
     )
+}
+
+/** Strips surrounding CommonMark backticks (and one symmetric space pair) from a CODE_SPAN. */
+internal fun stripInlineBackticks(raw: String): String {
+    val ticks = raw.takeWhile { it == '`' }.length
+    if (ticks == 0 || raw.length < ticks * 2) return raw
+    val inner = raw.substring(ticks, raw.length - ticks)
+    return if (inner.length >= 2 && inner.startsWith(' ') && inner.endsWith(' ') && inner.any { it != ' ' }) {
+        inner.substring(1, inner.length - 1)
+    } else {
+        inner
+    }
+}
+
+@Composable
+private fun HermesInlineCodeText(
+    content: String,
+    node: ASTNode,
+    style: TextStyle,
+    pillColor: Color,
+) {
+    val settings = annotatorSettings()
+    val annotated = remember(content, node, settings) {
+        androidx.compose.ui.text.buildAnnotatedString {
+            buildMarkdownAnnotatedString(content = content, node = node, annotatorSettings = settings)
+        }
+    }
+    var layoutResult by remember(annotated) { mutableStateOf<TextLayoutResult?>(null) }
+    Text(
+        text = annotated,
+        style = style,
+        onTextLayout = { layoutResult = it },
+        modifier = Modifier.drawBehind {
+            val layout = layoutResult ?: return@drawBehind
+            val ranges = annotated.getStringAnnotations(INLINE_CODE_TAG, 0, annotated.length)
+            if (ranges.isEmpty()) return@drawBehind
+            val radius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+            val padX = 2.dp.toPx()
+            val insetY = 1.dp.toPx()
+            for (range in ranges) {
+                if (range.start >= range.end || range.end > annotated.length) continue
+                val startLine = layout.getLineForOffset(range.start)
+                val endLine = layout.getLineForOffset((range.end - 1).coerceAtLeast(range.start))
+                for (line in startLine..endLine) {
+                    val segStart = maxOf(range.start, layout.getLineStart(line))
+                    val segEnd = minOf(range.end, layout.getLineEnd(line, visibleEnd = true))
+                    if (segStart >= segEnd) continue
+                    val left = layout.getBoundingBox(segStart).left - padX
+                    val right = layout.getBoundingBox((segEnd - 1).coerceAtLeast(segStart)).right + padX
+                    val top = layout.getLineTop(line) + insetY
+                    val bottom = layout.getLineBottom(line) - insetY
+                    if (right > left && bottom > top) {
+                        drawRoundRect(
+                            color = pillColor,
+                            topLeft = Offset(left, top),
+                            size = Size(right - left, bottom - top),
+                            cornerRadius = radius,
+                        )
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** Extracts the language label and inner code body from a raw Markdown fenced code block. */
+internal fun parseFenceMeta(raw: String): Pair<String?, String> {
+    val lines = raw.lines()
+    if (lines.isEmpty()) return null to raw
+    val first = lines.first().trim()
+    val fenceChar = first.firstOrNull()?.takeIf { it == '`' || it == '~' }
+    val lang = if (fenceChar != null) {
+        first.dropWhile { it == fenceChar }.trim().takeIf { it.isNotEmpty() }
+    } else null
+    val bodyLines = lines.drop(1).let { rest ->
+        val last = rest.lastOrNull()?.trim().orEmpty()
+        if (fenceChar != null && last.isNotEmpty() && last.all { it == fenceChar }) rest.dropLast(1) else rest
+    }
+    return lang to bodyLines.joinToString("\n")
+}
+
+@Composable
+private fun HermesCodeBlockCard(
+    language: String?,
+    rawCode: String,
+    content: @Composable () -> Unit,
+) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var copied by remember { mutableStateOf(false) }
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(40.dp).padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = language ?: "code",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        scope.launch {
+                            clipboard.setClipEntry(ClipData.newPlainText("code", rawCode).toClipEntry())
+                            copied = true
+                            kotlinx.coroutines.delay(1400)
+                            copied = false
+                        }
+                    },
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text(if (copied) "Copied" else "Copy", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            Box(Modifier.fillMaxWidth()) {
+                content()
+            }
+        }
+    }
 }
 
 @Composable
@@ -180,7 +434,7 @@ private fun Reasoning(text: String, streaming: Boolean) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).animateContentSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    Icons.Outlined.Lightbulb, null, tint = MaterialTheme.colorScheme.tertiary,
+                    Icons.Outlined.Lightbulb, null, tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp).then(if (streaming) Modifier.graphicsAlpha(alpha) else Modifier),
                 )
                 Spacer(Modifier.size(8.dp))
@@ -205,19 +459,69 @@ private fun Reasoning(text: String, streaming: Boolean) {
 
 private fun Modifier.graphicsAlpha(value: Float) = graphicsLayer { alpha = value }
 
+/**
+ * What a finished reply offers: copy it, branch the chat from it, hear it, share it. The
+ * icons sit at 40dp on a 48dp target and stay quiet (onSurfaceVariant) so they read as
+ * part of the reply's footer, not as a toolbar.
+ */
 @Composable
-private fun ReplyActions(text: String, key: String) {
+private fun ReplyActions(
+    text: String,
+    key: String,
+    branching: Boolean,
+    onBranch: (() -> Unit)?,
+    more: List<ReplyActionEntry> = emptyList(),
+    onMore: ((ReplyActionEntry) -> Unit)? = null,
+) {
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-        TooltipIconButton(Icons.Rounded.ContentCopy, "Copy", {
-            scope.launch { clipboard.setClipEntry(ClipData.newPlainText("Reply", text).toClipEntry()) }
-        })
-        TooltipIconButton(Icons.Rounded.Share, "Share", {
-            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }, null))
-        })
-        ReadAloudButton(key, text)
+    val haptics = com.ryderdavid.hermes.ui.util.LocalHaptics.current
+    var copied by remember { mutableStateOf(false) }
+    CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+        Row(Modifier.padding(top = 2.dp).offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
+            TooltipIconButton(if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy, if (copied) "Copied" else "Copy", {
+                haptics.tick()
+                scope.launch {
+                    clipboard.setClipEntry(ClipData.newPlainText("Reply", text).toClipEntry())
+                    copied = true
+                    kotlinx.coroutines.delay(1400)
+                    copied = false
+                }
+            })
+            if (onBranch != null) {
+                if (branching) {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { androidx.compose.material3.LoadingIndicator(Modifier.size(28.dp)) }
+                } else {
+                    TooltipIconButton(Icons.AutoMirrored.Rounded.CallSplit, "Branch in new chat", { haptics.confirm(); onBranch() })
+                }
+            }
+            ReadAloudButton(key, text)
+            TooltipIconButton(Icons.Rounded.Share, "Share", {
+                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }, null))
+            })
+            // Follow-ups the packs in force add. A branching one needs a chat that can branch.
+            val offered = more.filter { !it.action.branch || onBranch != null }
+            if (onMore != null && offered.isNotEmpty() && !branching) {
+                var open by remember { mutableStateOf(false) }
+                Box {
+                    TooltipIconButton(Icons.Rounded.MoreHoriz, "More follow-ups", { haptics.tick(); open = true })
+                    DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
+                        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                            offered.forEachIndexed { i, entry ->
+                                DropdownMenuItem(
+                                    text = { Text(entry.action.label) },
+                                    supportingText = if (entry.action.branch) { { Text("In a new branch") } } else null,
+                                    leadingIcon = { Icon(extensionIcon(entry.action.icon ?: entry.extension.manifest.icon), null) },
+                                    onClick = { open = false; haptics.confirm(); onMore(entry) },
+                                    shape = MenuDefaults.itemShape(i, offered.size).shape,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

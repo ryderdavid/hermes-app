@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.threads
 
+import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -110,8 +111,8 @@ fun ThreadsComposerPill(ui: ChatThreadsUi, modifier: Modifier = Modifier) {
     val needsYou = ui.state.needsYouCount > 0
     Surface(
         shape = CircleShape,
-        color = if (needsYou) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = if (needsYou) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+        color = if (needsYou) LocalHermesColors.current.warningContainer else MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = if (needsYou) LocalHermesColors.current.onWarningContainer else MaterialTheme.colorScheme.onSecondaryContainer,
         modifier = modifier
             .widthIn(max = 840.dp)
             .heightIn(min = 48.dp)

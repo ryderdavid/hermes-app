@@ -13,12 +13,16 @@ import com.ryderdavid.hermes.core.network.friendlyMessage
 import com.ryderdavid.hermes.data.chat.Attachment
 import com.ryderdavid.hermes.data.chat.ChatController
 import com.ryderdavid.hermes.data.chat.ChatState
+import com.ryderdavid.hermes.data.chat.DraftState
 import com.ryderdavid.hermes.data.chat.RequestAnswer
 import com.ryderdavid.hermes.data.workspace.Workspace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import com.ryderdavid.hermes.core.network.SocketState
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,6 +43,27 @@ class ChatViewModel(
 ) : ViewModel() {
     val controller: ChatController = chatKey?.let { workspace.chatByKey(it) } ?: workspace.chat(sessionId, projectId)
     val chat: StateFlow<ChatState> = controller.state
+    val draft: StateFlow<DraftState> = controller.draft
+
+    fun updateDraft(text: String, selectionStart: Int = text.length, selectionEnd: Int = text.length) =
+        controller.updateDraft(text, selectionStart, selectionEnd)
+
+    fun initDraftIfEmpty(prefill: String) = controller.initDraftIfEmpty(prefill)
+
+    /** The shared socket's state, for the header's connection word and the chat mark. */
+    val socketState: StateFlow<SocketState> = workspace.socketState
+
+    private val _folderPath = MutableStateFlow<String?>(null)
+    /** The chat's working folder (its project's path); null outside a project. */
+    val folderPath: StateFlow<String?> = _folderPath.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            chat.map { it.sessionId }.distinctUntilChanged().collect { sid ->
+                _folderPath.value = runCatching { workspace.projectPathFor(sid, controller.projectId) }.getOrNull()
+            }
+        }
+    }
 
     private val _composer = MutableStateFlow(ComposerState())
     val composer: StateFlow<ComposerState> = _composer.asStateFlow()

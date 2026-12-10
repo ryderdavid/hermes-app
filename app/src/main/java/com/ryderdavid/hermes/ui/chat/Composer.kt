@@ -7,6 +7,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -47,6 +50,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,8 +58,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
@@ -88,16 +95,87 @@ fun Composer(
     onOpenModels: () -> Unit,
     modifier: Modifier = Modifier,
     listening: Boolean = false,
+    folded: Boolean = false,
+    onUnfold: () -> Unit = {},
     voiceInput: (@Composable () -> Unit)? = null,
+    onOpenStarters: (() -> Unit)? = null,
+    /** On Home the composer starts a new chat: no attachments yet; the model pill picks the new chat's model. */
+    launcher: Boolean = false,
+    placeholder: String = "Message Hermes",
 ) {
+    val isFolded = folded && !listening
+    val showStop = running && !canSend
+    // One tap on the folded pill both unfolds it and puts the cursor in the field:
+    // the tap arms this flag, and the expanded field claims focus once it is composed.
+    val fieldFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    var focusOnUnfold by remember { mutableStateOf(false) }
+    LaunchedEffect(isFolded, focusOnUnfold) {
+        if (!isFolded && focusOnUnfold) {
+            fieldFocus.requestFocus()
+            keyboard?.show()
+            focusOnUnfold = false
+        }
+    }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.extraLarge,
-        shadowElevation = 2.dp,
+        shape = if (isFolded) CircleShape else MaterialTheme.shapes.extraLarge,
+        // Floats over the transcript: M3 Expressive level-3 elevation, with a hairline
+        // outline so the bubble reads in dark theme where shadows barely show.
+        shadowElevation = 6.dp,
+        tonalElevation = 3.dp,
         // Dictation outlines the composer in primary so the listening state reads at a glance.
-        border = if (listening) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        border = if (listening) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
         modifier = modifier.widthIn(max = 840.dp).fillMaxWidth(),
     ) {
+        if (isFolded) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (launcher) Spacer(Modifier.size(10.dp)) else AttachMenu(onPickImages, onPickFiles)
+                val preview = text.text.replace('\n', ' ').trim()
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clickable(onClickLabel = "Expand composer") {
+                            focusOnUnfold = true
+                            onUnfold()
+                        }
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = preview.ifEmpty { if (running) "Steer the agent…" else placeholder },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (preview.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                voiceInput?.invoke()
+                FilledIconButton(
+                    onClick = { if (showStop) onStop() else onSend() },
+                    enabled = showStop || canSend,
+                    shapes = IconButtonDefaults.shapes(),
+                    colors = if (showStop) IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.inverseSurface,
+                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                    ) else IconButtonDefaults.filledIconButtonColors(),
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    AnimatedContent(showStop, transitionSpec = { scaleIn() togetherWith scaleOut() }, label = "send-folded") { stop ->
+                        if (stop) Icon(Icons.Rounded.Stop, "Stop") else Icon(Icons.Rounded.ArrowUpward, "Send")
+                    }
+                }
+            }
+            return@Surface
+        }
         Column(Modifier.animateContentSize().padding(top = 6.dp, bottom = 6.dp)) {
             AnimatedVisibility(attachments.isNotEmpty() || attaching) {
                 LazyRow(
@@ -135,7 +213,7 @@ fun Composer(
                     imeAction = if (sendOnEnter) ImeAction.Send else ImeAction.Default,
                 ),
                 keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(fieldFocus),
                 decorationBox = { inner ->
                     Box(
                         Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
@@ -143,7 +221,7 @@ fun Composer(
                     ) {
                         if (text.text.isEmpty()) {
                             Text(
-                                if (listening) "Listening…" else if (running) "Steer the agent…" else "Message Hermes",
+                                if (listening) "Listening…" else if (running) "Steer the agent…" else placeholder,
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -153,7 +231,10 @@ fun Composer(
                 },
             )
             Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                AttachMenu(onPickImages, onPickFiles)
+                if (!launcher) AttachMenu(onPickImages, onPickFiles)
+                if (onOpenStarters != null) {
+                    IconButton(onClick = onOpenStarters, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Bolt, "Starters") }
+                }
                 Surface(
                     onClick = onOpenModels,
                     shape = MaterialTheme.shapes.extraLarge,
@@ -168,7 +249,7 @@ fun Composer(
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 180.dp),
+                            modifier = Modifier.widthIn(max = if (onOpenStarters != null) 132.dp else 180.dp),
                         )
                         Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
                     }
@@ -181,8 +262,8 @@ fun Composer(
                     enabled = showStop || canSend,
                     shapes = IconButtonDefaults.shapes(),
                     colors = if (showStop) IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.tertiary,
-                        contentColor = MaterialTheme.colorScheme.onTertiary,
+                        containerColor = MaterialTheme.colorScheme.inverseSurface,
+                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                     ) else IconButtonDefaults.filledIconButtonColors(),
                     modifier = Modifier.size(48.dp),
                 ) {

@@ -1,0 +1,81 @@
+{
+  "id": "hermes.obsidian",
+  "name": "Obsidian wiki",
+  "version": "1",
+  "author": "Hermes",
+  "icon": "book",
+  "description": "Keep what a chat works out in your Obsidian vault and think from your own notes. [[Wikilinks]] in replies open the note in Obsidian.",
+  "variables": [
+    {
+      "id": "vault",
+      "label": "Vault name",
+      "default": "",
+      "hint": "As Obsidian shows it. Leave empty to open the vault you used last."
+    },
+    {
+      "id": "folder",
+      "label": "Wiki folder",
+      "default": "Wiki",
+      "hint": "Where notes are filed inside the vault"
+    }
+  ],
+  "starters": [
+    {
+      "id": "save",
+      "label": "Save to wiki",
+      "icon": "book",
+      "description": "This chat's conclusions as a note",
+      "send": true,
+      "prompt": "Write up what we worked out in this chat as a note in the {{folder}} folder of my Obsidian vault. Give it a clear title, lead with the conclusion, keep my own words where they matter, and link related notes with [[wikilinks]]. Look first for a note that already covers this and update that one instead of adding a duplicate. Tell me the note's name when it is saved.",
+      "ongoing": true
+    },
+    {
+      "id": "ask",
+      "label": "Ask my wiki",
+      "icon": "search",
+      "description": "Answer from your own notes first",
+      "fields": [
+        {
+          "id": "question",
+          "label": "What do you want to know?",
+          "placeholder": "A topic or question",
+          "multiline": true
+        }
+      ],
+      "prompt": "Look in the {{folder}} folder of my Obsidian vault for what I already have on: {{question}}\n\nAnswer from my notes first, and name each note you used as a [[wikilink]]. Say plainly what my notes do not cover."
+    },
+    {
+      "id": "from_note",
+      "label": "Think from a note",
+      "icon": "lightbulb",
+      "description": "Brainstorm from a note and its links",
+      "fields": [
+        {
+          "id": "note",
+          "label": "Note",
+          "placeholder": "The note's name"
+        }
+      ],
+      "prompt": "Read [[{{note}}]] in my Obsidian vault, and the notes it links to. Then brainstorm with me from there: what follows from it, what contradicts it, and what is missing."
+    }
+  ],
+  "reply_actions": [
+    {
+      "id": "save_reply",
+      "label": "Save to wiki",
+      "icon": "book",
+      "prompt": "Save your reply that begins \"{{excerpt}}\" as a note in the {{folder}} folder of my Obsidian vault. Give it a clear title, link related notes with [[wikilinks]], and update an existing note instead of adding a duplicate. Tell me the note's name."
+    }
+  ],
+  "links": [
+    {
+      "id": "wikilink",
+      "pattern": "\\[\\[([^\\]\\[|#\\n]{1,120})(?:#[^\\]\\[|\\n]{0,120})?(?:\\|([^\\]\\[\\n]{1,120}))?\\]\\]",
+      "url": "obsidian://open?vault={{vault}}&file={{1}}",
+      "text": [
+        "{{2}}",
+        "{{1}}"
+      ]
+    }
+  ]
+}

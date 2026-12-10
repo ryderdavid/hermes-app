@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="hermes-color-scheme" content="adaptive">
+<title>Hermes Compose — Chat Typography, Code Blocks &amp; Folded Composer Mockup</title>
+<style>
+  :root {
+    --surface: #F8F9FF;
+    --surface-container-lowest: #FFFFFF;
+    --surface-container-low: #F2F3FA;
+    --surface-container: #ECEEF6;
+    --surface-container-high: #E6E8F0;
+    --surface-container-highest: #DFE2EC;
+    --on-surface: #191C22;
+    --on-surface-variant: #444750;
+    --outline-variant: #C4C6D2;
+    --primary: #2D5DA8;
+    --on-primary: #FFFFFF;
+    --primary-container: #D7E3FF;
+    --on-primary-container: #001B3F;
+    --user-bubble: #D7E3FF;
+    --on-user-bubble: #001B3F;
+    --code-bg: #F0F2F8;
+    --code-border: rgba(25, 28, 34, 0.10);
+    --code-inline-bg: #E6E9F2;
+    --kw: #6E39B5;
+    --str: #166534;
+    --fn: #1D4ED8;
+    --cm: #64748B;
+    --chrome-bg: #E8EBF3;
+    --chrome-card: #FFFFFF;
+    --chrome-border: rgba(25, 28, 34, 0.12);
+    /* Typography variables (default: Proposed Flutter Tight) */
+    --body-size: 16px;
+    --body-lh: 22px;
+    --body-ls: 0.25px;
+    --med-size: 14px;
+    --med-lh: 18px;
+    --med-ls: 0.125px;
+    --small-size: 12px;
+    --small-lh: 15px;
+    --small-ls: 0.2px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-hermes-color-scheme="light"]) {
+      --surface: #111318;
+      --surface-container-lowest: #0C0E13;
+      --surface-container-low: #191C22;
+      --surface-container: #1D2026;
+      --surface-container-high: #282A31;
+      --surface-container-highest: #33353C;
+      --on-surface: #E2E2E9;
+      --on-surface-variant: #C4C6D2;
+      --outline-variant: #444750;
+      --primary: #ABC7FF;
+      --on-primary: #002F65;
+      --primary-container: #0C448E;
+      --on-primary-container: #D7E3FF;
+      --user-bubble: #0C448E;
+      --on-user-bubble: #D7E3FF;
+      --code-bg: #171A21;
+      --code-border: rgba(226, 226, 233, 0.10);
+      --code-inline-bg: #252832;
+      --kw: #C49BFF;
+      --str: #86EFAC;
+      --fn: #93C5FD;
+      --cm: #8E95A5;
+      --chrome-bg: #0B0D11;
+      --chrome-card: #191C22;
+      --chrome-border: rgba(226, 226, 233, 0.12);
+    }
+  }
+
+  :root[data-hermes-color-scheme="dark"] {
+    --surface: #111318;
+    --surface-container-lowest: #0C0E13;
+    --surface-container-low: #191C22;
+    --surface-container: #1D2026;
+    --surface-container-high: #282A31;
+    --surface-container-highest: #33353C;
+    --on-surface: #E2E2E9;
+    --on-surface-variant: #C4C6D2;
+    --outline-variant: #444750;
+    --primary: #ABC7FF;
+    --on-primary: #002F65;
+    --primary-container: #0C448E;
+    --on-primary-container: #D7E3FF;
+    --user-bubble: #0C448E;
+    --on-user-bubble: #D7E3FF;
+    --code-bg: #171A21;
+    --code-border: rgba(226, 226, 233, 0.10);
+    --code-inline-bg: #252832;
+    --kw: #C49BFF;
+    --str: #86EFAC;
+    --fn: #93C5FD;
+    --cm: #8E95A5;
+    --chrome-bg: #0B0D11;
+    --chrome-card: #191C22;
+    --chrome-border: rgba(226, 226, 233, 0.12);
+  }
+
+  /* Current M3 default typography toggle */
+  :root[data-type-mode="current"] {
+    --body-size: 16px;
+    --body-lh: 24px;
+    --body-ls: 0.50px;
+    --med-size: 14px;
+    --med-lh: 20px;
+    --med-ls: 0.25px;
+    --small-size: 12px;
+    --small-lh: 16px;
+    --small-ls: 0.40px;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 540px;
+    font-family: "Google Sans", "Product Sans", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    background: var(--chrome-bg);
+    color: var(--on-surface);
+    overflow: hidden;
+  }
+
+  .stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 540px;
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .proto-bar {
+    width: 100%;
+    max-width: 440px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    padding: 6px 8px;
+    border-radius: 14px;
+    background: var(--chrome-card);
+    border: 1px solid var(--chrome-border);
+    flex: none;
+  }
+
+  .proto-chip {
+    appearance: none;
+    border: 1px solid var(--outline-variant);
+    background: transparent;
+    color: var(--on-surface-variant);
+    border-radius: 999px;
+    padding: 4px 9px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    min-height: 28px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .proto-chip.active {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    border-color: transparent;
+  }
+
+  .phone {
+    position: relative;
+    width: 100%;
+    max-width: 412px;
+    flex: 1 1 0;
+    min-height: 0;
+    background: var(--surface);
+    border-radius: 26px;
+    border: 1px solid var(--chrome-border);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: max-width 220ms ease;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+  }
+
+  .phone.rotated {
+    max-width: 560px;
+  }
+
+  .chat-topbar {
+    height: 54px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--chrome-border);
+    background: var(--surface);
+    flex: none;
+  }
+
+  .topbar-title {
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.15;
+  }
+
+  .topbar-sub {
+    font-size: var(--small-size);
+    line-height: var(--small-lh);
+    letter-spacing: var(--small-ls);
+    color: var(--on-surface-variant);
+  }
+
+  .transcript {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 14px 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .transcript::-webkit-scrollbar { width: 0; }
+
+  .user-row {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .user-bubble {
+    max-width: 86%;
+    background: var(--user-bubble);
+    color: var(--on-user-bubble);
+    border-radius: 20px 20px 6px 20px;
+    padding: 10px 14px;
+    font-size: var(--body-size);
+    line-height: var(--body-lh);
+    letter-spacing: var(--body-ls);
+  }
+
+  .assistant-msg {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: var(--body-size);
+    line-height: var(--body-lh);
+    letter-spacing: var(--body-ls);
+  }
+
+  .assistant-msg p {
+    margin: 0;
+  }
+
+  .tool-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--med-size);
+    line-height: var(--med-lh);
+    letter-spacing: var(--med-ls);
+    color: var(--on-surface-variant);
+  }
+
+  .tool-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--primary);
+    flex: none;
+  }
+
+  /* Inline code: Proposed pill vs Current harsh box */
+  .inline-code {
+    font-family: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, monospace;
+    letter-spacing: 0;
+    font-size: 0.88em;
+    background: var(--code-inline-bg);
+    padding: 1.5px 6px;
+    border-radius: 6px;
+  }
+
+  .code-legacy .inline-code {
+    font-size: 0.96em;
+    border-radius: 2px;
+    padding: 1px 4px;
+    border: 1px solid var(--outline-variant);
+  }
+
+  /* Fenced Code Block: Proposed contemporary rounded quiet surface */
+  .code-card {
+    background: var(--code-bg);
+    border: 1px solid var(--code-border);
+    border-radius: 18px;
+    overflow: hidden;
+    transition: border-radius 180ms ease;
+  }
+
+  .code-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px 4px 14px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--on-surface-variant);
+  }
+
+  .copy-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--on-surface-variant);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 4px 8px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .copy-btn:active { background: var(--surface-container-highest); }
+
+  .code-pre {
+    margin: 0;
+    padding: 6px 14px 13px;
+    overflow-x: auto;
+    font-family: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 18px;
+    letter-spacing: 0;
+    color: var(--on-surface);
+  }
+
+  /* Legacy lo-fi code block comparison */
+  .code-legacy .code-card {
+    border-radius: 4px;
+    border: 1px solid var(--outline-variant);
+    background: var(--surface-container-highest);
+  }
+
+  .code-legacy .code-header {
+    display: none;
+  }
+
+  .code-legacy .code-pre {
+    font-size: 14px;
+    line-height: 21px;
+    padding: 14px;
+  }
+
+  .kw { color: var(--kw); }
+  .str { color: var(--str); }
+  .fn { color: var(--fn); }
+  .cm { color: var(--cm); }
+
+  .meta-line {
+    font-size: var(--small-size);
+    line-height: var(--small-lh);
+    letter-spacing: var(--small-ls);
+    color: var(--on-surface-variant);
+  }
+
+  /* =========================================================
+     AUTO-FOLDING COMPOSER (EXPANDED CARD <-> SINGLE-ROW PILL)
+     ========================================================= */
+  .composer-wrap {
+    padding: 6px 12px 12px;
+    background: var(--surface);
+    flex: none;
+  }
+
+  .composer-card {
+    background: var(--surface-container-high);
+    border-radius: 26px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+    transition: border-radius 200ms cubic-bezier(0.2, 0, 0, 1), padding 200ms ease;
+    overflow: hidden;
+  }
+
+  .composer-card.folded {
+    border-radius: 999px;
+  }
+
+  /* Folded single-row pill view */
+  .folded-row {
+    display: none;
+    align-items: center;
+    height: 52px;
+    padding: 0 6px 0 8px;
+    gap: 6px;
+    cursor: pointer;
+  }
+
+  .composer-card.folded .folded-row {
+    display: flex;
+  }
+
+  .composer-card.folded .expanded-box {
+    display: none;
+  }
+
+  .folded-preview {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: var(--body-size);
+    line-height: var(--body-lh);
+    letter-spacing: var(--body-ls);
+    color: var(--on-surface);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .folded-preview.placeholder {
+    color: var(--on-surface-variant);
+  }
+
+  /* Expanded composer view */
+  .expanded-box {
+    padding: 10px 10px 8px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .draft-input {
+    width: 100%;
+    min-height: 44px;
+    max-height: 110px;
+    border: none;
+    outline: none;
+    resize: none;
+    background: transparent;
+    color: var(--on-surface);
+    font-family: inherit;
+    font-size: var(--body-size);
+    line-height: var(--body-lh);
+    letter-spacing: var(--body-ls);
+  }
+
+  .composer-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .left-actions, .right-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .circle-btn {
+    appearance: none;
+    border: none;
+    width: 38px;
+    height: 38px;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--on-surface-variant);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex: none;
+  }
+
+  .circle-btn.send {
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+
+  .model-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--surface-container-highest);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--on-surface);
+  }
+
+  .state-banner {
+    position: absolute;
+    top: 62px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-8px);
+    background: var(--on-surface);
+    color: var(--surface);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms ease, transform 180ms ease;
+    white-space: nowrap;
+    z-index: 20;
+  }
+
+  .state-banner.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="proto-bar" role="region" aria-label="Mockup comparison controls">
+    <button type="button" class="proto-chip active" id="btnType">Type: Flutter 16/22 +0.25</button>
+    <button type="button" class="proto-chip active" id="btnCode">Code: Rounded</button>
+    <button type="button" class="proto-chip" id="btnFold">Fold</button>
+    <button type="button" class="proto-chip" id="btnRotate">Rotate</button>
+    <button type="button" class="proto-chip" id="btnTheme">Theme</button>
+  </div>
+
+  <div class="phone" id="phone">
+    <header class="chat-topbar">
+      <div style="flex:1;min-width:0">
+        <div class="topbar-title">Chat polish preview</div>
+        <div class="topbar-sub">gemini-4-neon · Scroll up or tap chat to fold composer</div>
+      </div>
+    </header>
+
+    <div class="state-banner" id="banner"></div>
+
+    <main class="transcript" id="transcript">
+      <div class="user-row">
+        <div class="user-bubble">Can you tighten the typography, round out the code blocks, and fold the composer when I scroll up?</div>
+      </div>
+
+      <div class="tool-row">
+        <span class="tool-dot"></span>
+        <span>Read typography tokens and code block renderer (Files)</span>
+      </div>
+
+      <div class="assistant-msg">
+        <p>Here is the updated prose spacing at <strong>16 / 22 / +0.25</strong> (toggle <em>Type</em> above to compare against stock Material 3's <strong>16 / 24 / +0.50</strong>). Inline tokens like <span class="inline-code">animateItem()</span> and <span class="inline-code">TextFieldValue.Saver</span> now sit in soft rounded pills.</p>
+
+        <div class="code-card">
+          <div class="code-header">
+            <span>kotlin</span>
+            <button type="button" class="copy-btn" id="btnCopy">Copy</button>
+          </div>
+          <pre class="code-pre"><span class="cm">// Remove springy animateItem() on transcript rows</span>
+<span class="fn">items</span>(reversed, key = { it.key }) { item -&gt;
+    <span class="kw">val</span> rowModifier = Modifier.<span class="fn">widthIn</span>(max = <span class="str">840.dp</span>)
+    <span class="fn">TranscriptRow</span>(item, rowModifier)
+}</pre>
+        </div>
+
+        <p>Scroll up anywhere in this conversation or tap on a message—the composer below folds into a compact single-row pill showing the start of your drafted message with an ellipsis. Tap the pill to expand it back without losing your text.</p>
+
+        <div class="meta-line">15:46 · gemini-4-neon · Scroll up to test auto-fold</div>
+      </div>
+
+      <div class="user-row">
+        <div class="user-bubble">What about rotating the phone or switching panes while I have a draft?</div>
+      </div>
+
+      <div class="assistant-msg">
+        <p>Draft text moves into <span class="inline-code">ChatController</span> so rotation, folding/unfolding, or leaving and returning to the chat keeps every character and cursor position intact. Tap <strong>Rotate</strong> above to verify the draft stays put.</p>
+      </div>
+    </main>
+
+    <div class="composer-wrap">
+      <div class="composer-card" id="composerCard">
+        <!-- Folded single-row pill -->
+        <div class="folded-row" id="foldedRow" role="button" tabindex="0" aria-label="Expand composer">
+          <span class="circle-btn" aria-hidden="true">+</span>
+          <div class="folded-preview" id="foldedPreview"></div>
+          <span class="circle-btn send" aria-label="Send">↑</span>
+        </div>
+
+        <!-- Expanded multi-line composer -->
+        <div class="expanded-box">
+          <textarea class="draft-input" id="draftInput" rows="2" placeholder="Message Hermes">Can we also check if the folded pill keeps the start of my drafted message visible with an ellipsis when I scroll up?</textarea>
+          <div class="composer-actions">
+            <div class="left-actions">
+              <button type="button" class="circle-btn" aria-label="Attach">+</button>
+              <span class="model-pill">✦ gemini-4-neon</span>
+            </div>
+            <div class="right-actions">
+              <button type="button" class="circle-btn send" id="btnSend" aria-label="Send">↑</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const root = document.documentElement;
+  const phone = document.getElementById('phone');
+  const transcript = document.getElementById('transcript');
+  const composerCard = document.getElementById('composerCard');
+  const foldedRow = document.getElementById('foldedRow');
+  const foldedPreview = document.getElementById('foldedPreview');
+  const draftInput = document.getElementById('draftInput');
+  const banner = document.getElementById('banner');
+  const btnType = document.getElementById('btnType');
+  const btnCode = document.getElementById('btnCode');
+  const btnFold = document.getElementById('btnFold');
+  const btnRotate = document.getElementById('btnRotate');
+
+  let typeTight = true;
+  let codeRounded = true;
+  let folded = false;
+  let lastScrollTop = 0;
+  let bannerTimer = null;
+
+  function notify(msg) {
+    banner.textContent = msg;
+    banner.classList.add('show');
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => banner.classList.remove('show'), 1600);
+  }
+
+  function syncPreview() {
+    const val = draftInput.value.replace(/\s+/g, ' ').trim();
+    if (val) {
+      foldedPreview.textContent = val;
+      foldedPreview.classList.remove('placeholder');
+    } else {
+      foldedPreview.textContent = 'Message Hermes';
+      foldedPreview.classList.add('placeholder');
+    }
+  }
+
+  function setFolded(next, reason) {
+    if (folded === next) return;
+    folded = next;
+    composerCard.classList.toggle('folded', folded);
+    btnFold.classList.toggle('active', folded);
+    btnFold.textContent = folded ? 'Unfold' : 'Fold';
+    syncPreview();
+    if (reason) notify(reason);
+  }
+
+  // Fold on scroll up
+  transcript.addEventListener('scroll', () => {
+    const st = transcript.scrollTop;
+    if (st < lastScrollTop - 6 && !folded) {
+      setFolded(true, 'Folded on scroll up (draft preserved)');
+    }
+    lastScrollTop = st;
+  }, { passive: true });
+
+  // Fold on tap away in transcript
+  transcript.addEventListener('click', (e) => {
+    if (e.target.closest('button')) return;
+    if (!folded) setFolded(true, 'Folded on tap away');
+  });
+
+  // Expand when tapping folded pill
+  foldedRow.addEventListener('click', () => {
+    setFolded(false, 'Expanded with full draft intact');
+    setTimeout(() => draftInput.focus(), 60);
+  });
+
+  draftInput.addEventListener('input', syncPreview);
+
+  btnType.addEventListener('click', () => {
+    typeTight = !typeTight;
+    if (typeTight) {
+      root.removeAttribute('data-type-mode');
+      btnType.textContent = 'Type: Flutter 16/22 +0.25';
+      btnType.classList.add('active');
+    } else {
+      root.setAttribute('data-type-mode', 'current');
+      btnType.textContent = 'Type: Current 16/24 +0.50';
+      btnType.classList.remove('active');
+    }
+  });
+
+  btnCode.addEventListener('click', () => {
+    codeRounded = !codeRounded;
+    phone.classList.toggle('code-legacy', !codeRounded);
+    btnCode.textContent = codeRounded ? 'Code: Rounded' : 'Code: Current box';
+    btnCode.classList.toggle('active', codeRounded);
+  });
+
+  btnFold.addEventListener('click', () => setFolded(!folded));
+
+  btnRotate.addEventListener('click', () => {
+    const rot = phone.classList.toggle('rotated');
+    btnRotate.classList.toggle('active', rot);
+    notify(rot ? 'Rotated to landscape — draft preserved' : 'Back to portrait — draft preserved');
+  });
+
+  document.getElementById('btnTheme').addEventListener('click', () => {
+    const isDark = root.getAttribute('data-hermes-color-scheme') === 'dark' ||
+      (!root.getAttribute('data-hermes-color-scheme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    root.setAttribute('data-hermes-color-scheme', isDark ? 'light' : 'dark');
+  });
+
+  document.getElementById('btnCopy').addEventListener('click', () => notify('Copied code block'));
+  document.getElementById('btnSend').addEventListener('click', () => notify('Draft ready to send'));
+
+  // Start scrolled to bottom so user can immediately scroll up
+  syncPreview();
+  transcript.scrollTop = transcript.scrollHeight;
+  lastScrollTop = transcript.scrollTop;
+})();
+</script>
+</body>
+</html>

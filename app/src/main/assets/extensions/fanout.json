@@ -1,0 +1,48 @@
+{
+  "id": "hermes.fanout",
+  "name": "Worker fan-out",
+  "version": "1",
+  "author": "Hermes",
+  "icon": "workers",
+  "description": "Split a goal into cards on the Kanban board and run one worker per card, with the lead agent reviewing each result.",
+  "starters": [
+    {
+      "id": "fanout",
+      "label": "Fan out to workers",
+      "icon": "workers",
+      "description": "Independent cards, one worker each",
+      "fields": [
+        {
+          "id": "goal",
+          "label": "Goal",
+          "placeholder": "What the workers should deliver between them",
+          "multiline": true
+        },
+        {
+          "id": "workers",
+          "label": "Workers at once",
+          "placeholder": "4"
+        }
+      ],
+      "prompt": "Goal: {{goal}}\n\nSplit this into independent pieces of work that can run at the same time, at most {{workers}} at once. Write a card for each: what to do, which files or area it owns, and the check that proves it is done. No two cards may touch the same files.\n\nShow me the cards first. When I say go, put them on the Kanban board, start one worker per card, and review each result yourself before you accept it. Come back to me only when a card is blocked on a decision of mine, or when every card is done."
+    },
+    {
+      "id": "workers",
+      "label": "How are the workers?",
+      "icon": "summary",
+      "description": "State of every card",
+      "send": true,
+      "prompt": "Give me the state of every worker on the board: done, running, blocked or failed. For anything blocked or failed, say why in one line and what you propose.",
+      "ongoing": true
+    },
+    {
+      "id": "land",
+      "label": "Review and land",
+      "icon": "checklist",
+      "description": "Read the diffs, run the checks, merge",
+      "send": true,
+      "prompt": "Review what the workers finished: read each diff, run the checks, and merge what passes. List anything you sent back and why.",
+      "ongoing": true
+    }
+  ]
+}

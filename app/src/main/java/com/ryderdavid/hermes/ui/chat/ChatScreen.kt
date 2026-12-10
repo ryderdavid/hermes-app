@@ -1,5 +1,15 @@
 package com.ryderdavid.hermes.ui.chat
 
+import com.ryderdavid.hermes.core.network.SocketState
+import com.ryderdavid.hermes.ui.components.MarkConnection
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.runtime.CompositionLocalProvider
+import com.ryderdavid.hermes.ui.components.FloatingHeaderRow
+import com.ryderdavid.hermes.ui.components.HeaderScrim
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -9,8 +19,16 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,6 +48,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
@@ -68,7 +88,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -109,10 +128,104 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(route.prefill.orEmpty(), TextRange(route.prefill?.length ?: 0)))
+    val draft by vm.draft.collectAsStateWithLifecycle()
+    LaunchedEffect(route.prefill) {
+        route.prefill?.let(vm::initDraftIfEmpty)
     }
+    // The field keeps its own value (with the keyboard's composing range); the
+    // draft only stores text and cursor. See syncDraftField (hc-qsv).
+    var text by remember(vm) { mutableStateOf(draft.toFieldValue()) }
+    LaunchedEffect(draft) { text = syncDraftField(text, draft) }
+    val onTextChange: (TextFieldValue) -> Unit = {
+        text = it
+        vm.updateDraft(it.text, it.selection.start, it.selection.end)
+    }
+    var composerFolded by rememberSaveable { mutableStateOf(false) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var showModels by remember { mutableStateOf(false) }
+    // Branching: the reply being branched (its row shows progress), and this chat's place in its family.
+    var branchingKey by remember { mutableStateOf<String?>(null) }
+    val haptics = com.ryderdavid.hermes.ui.util.LocalHaptics.current
+    val branchLinks by container.branchLinks.links.collectAsStateWithLifecycle(initialValue = emptyList())
+    val family = remember(branchLinks, state.sessionId, workspace.connection.id) {
+        com.ryderdavid.hermes.data.chat.branchFamily(branchLinks, workspace.connection.id, state.sessionId)
+    }
+    val listState = rememberLazyListState()
+    val panes = com.ryderdavid.hermes.ui.util.LocalPanes.current
+    val extensions = com.ryderdavid.hermes.ui.extensions.LocalExtensions.current
+    // Starters: the sheet, optionally opened straight at one starter's form.
+    var startersOpen by remember { mutableStateOf(false) }
+    var starterForm by remember { mutableStateOf<com.ryderdavid.hermes.data.extensions.StarterEntry?>(null) }
+    val putInBox: (String) -> Unit = { prompt ->
+        val current = vm.draft.value.text
+        val next = if (current.isBlank()) prompt else current.trimEnd() + "\n\n" + prompt
+        vm.updateDraft(next, next.length, next.length)
+        composerFolded = false
+    }
+    // A prompt handed over by the screen that opened this chat (a starter on Home, a
+    // follow-up asked in a new branch) is sent once, as the chat opens.
+    LaunchedEffect(route.kickoff) {
+        route.kickoff?.let { com.ryderdavid.hermes.data.extensions.Kickoffs.take(it) }?.let { k ->
+            if (k.send) vm.controller.sendWhenOpen(k.prompt, k.model) else k.model?.let(vm.controller::setModelWhenOpen)
+        }
+    }
+    val branchFrom: (TranscriptItem.Message?, String?) -> Unit = { item, followUp ->
+        if (branchingKey == null) {
+            branchingKey = item?.key ?: "whole"
+            scope.launch {
+                try {
+                    val made = vm.controller.branch(item)
+                    container.branchLinks.add(
+                        com.ryderdavid.hermes.data.chat.BranchLink(
+                            connectionId = workspace.connection.id,
+                            childId = made.sessionId,
+                            parentId = state.sessionId.orEmpty(),
+                            parentTitle = state.title?.takeIf { it.isNotBlank() }
+                                ?: state.items.firstNotNullOfOrNull { (it as? TranscriptItem.Message)?.takeIf { m -> m.role == Role.User }?.text }?.take(48),
+                            childTitle = made.title,
+                            excerpt = item?.text?.take(120),
+                            createdAt = System.currentTimeMillis(),
+                        ),
+                    )
+                    onNavigate(
+                        com.ryderdavid.hermes.ui.navigation.ChatRoute(
+                            sessionId = made.sessionId,
+                            kickoff = followUp?.let { com.ryderdavid.hermes.data.extensions.Kickoffs.put(it) },
+                        ),
+                    )
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    haptics.reject()
+                    snackbar.showSnackbar(e.message ?: "Could not branch this chat.")
+                } finally {
+                    branchingKey = null
+                }
+            }
+        }
+    }
+    val runReplyAction: (TranscriptItem.Message, com.ryderdavid.hermes.data.extensions.ReplyActionEntry) -> Unit = { item, entry ->
+        val prompt = com.ryderdavid.hermes.data.extensions.renderTemplate(
+            entry.action.prompt, entry.variables + com.ryderdavid.hermes.data.extensions.replyValues(item.text),
+        )
+        if (entry.action.branch) branchFrom(item, prompt) else {
+            vm.send(prompt)
+            scope.launch { listState.animateScrollToItem(0) }
+        }
+    }
+    // Links in replies: a prompt link lands in the chat box; anything else goes to the
+    // phone, and a link nothing can open says so instead of failing silently.
+    val platformUri = androidx.compose.ui.platform.LocalUriHandler.current
+    val chatUri = remember(platformUri) {
+        object : androidx.compose.ui.platform.UriHandler {
+            override fun openUri(uri: String) {
+                val prompt = com.ryderdavid.hermes.data.extensions.promptFromLink(uri)
+                if (prompt != null) putInBox(prompt)
+                else runCatching { platformUri.openUri(uri) }.onFailure {
+                    scope.launch { snackbar.showSnackbar("Nothing on this phone can open that link.") }
+                }
+            }
+        }
+    }
     var renaming by remember { mutableStateOf(false) }
 
     val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(8)) { vm.attach(context, it) }
@@ -129,8 +242,8 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
         com.ryderdavid.hermes.data.files.FileReferences.pending.collect { pending ->
             if (vm.controller.key in pending) {
                 val path = com.ryderdavid.hermes.data.files.FileReferences.take(vm.controller.key) ?: return@collect
-                val next = com.ryderdavid.hermes.data.files.FileReferences.insert(text.text, path)
-                text = TextFieldValue(next, TextRange(next.length))
+                val next = com.ryderdavid.hermes.data.files.FileReferences.insert(vm.draft.value.text, path)
+                vm.updateDraft(next, next.length, next.length)
             }
         }
     }
@@ -139,61 +252,103 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     }
 
     val compact = !currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
-    val listState = rememberLazyListState()
     val atBottom by remember { derivedStateOf { listState.firstVisibleItemIndex <= 1 } }
     val threads = com.ryderdavid.hermes.ui.threads.rememberChatThreads(vm.controller, state.title, onNavigate, snackbar, sendPrompt = vm::send)
     val reversed = remember(state.items, threads?.state) {
         com.ryderdavid.hermes.ui.threads.decorateTranscript(state.items, threads?.state).asReversed()
     }
 
+    val foldOnScrollUp = remember(focusManager) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                // In reverseLayout = true, dragging finger down (positive y) scrolls UP to older messages.
+                if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput && available.y > 4f && !composerFolded) {
+                    composerFolded = true
+                    focusManager.clearFocus()
+                }
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
+    val surface = MaterialTheme.colorScheme.surface
+    val socketState by vm.socketState.collectAsStateWithLifecycle()
+    val folderPath by vm.folderPath.collectAsStateWithLifecycle()
+    var chatMenuOpen by remember { mutableStateOf(false) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var composerAreaPx by remember { mutableIntStateOf(0) }
+    val composerArea = with(density) { composerAreaPx.toDp() }
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(state.title?.takeIf { it.isNotBlank() } ?: if (state.sessionId == null) "New chat" else "Chat", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                subtitle = { ChatSubtitle(state.running, state.turnStartedAt, state.connecting, state.model?.label, state.contextUsed, state.contextMax) },
-                navigationIcon = { if (compact) TooltipIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) },
-                actions = {
-                    ChatMenu(
-                        canRename = state.sessionId != null,
-                        onRename = { renaming = true },
-                        onRefresh = vm::refresh,
-                        onShare = {
-                            val transcript = state.items.filterIsInstance<TranscriptItem.Message>().joinToString("\n\n") {
-                                (if (it.role == Role.User) "You: " else "Hermes: ") + it.text
-                            }
-                            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, transcript) }, null))
-                        },
-                        onInsertFile = { onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute(pickForChat = vm.controller.key, sessionId = state.sessionId)) },
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-            )
-        },
+        // Fold detection sits outside the header so it sees every drag before the header consumes it.
+        modifier = Modifier.nestedScroll(foldOnScrollUp),
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0),
         containerColor = MaterialTheme.colorScheme.surface,
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+        // The transcript runs edge to edge under a floating composer; fades at the
+        // top (under the header) and bottom (below the composer) soften the scroll-under.
+        // The header floats over the transcript (no bar): back + title share one pill, the
+        // menu sits in its own, and the transcript scrolls underneath both.
+        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val headerInset = statusTop + 68.dp
+        Box(Modifier.fillMaxSize().imePadding()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTapGestures {
+                            if (!composerFolded) {
+                                composerFolded = true
+                                focusManager.clearFocus()
+                            }
+                        }
+                    },
+            ) {
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides chatUri) {
                 when {
-                    state.loadingHistory && state.items.isEmpty() -> LoadingState()
-                    state.items.isEmpty() && !state.running -> EmptyChat(state.connecting, state.sessionId == null && state.error != null, vm::retry)
+                    state.loadingHistory && state.items.isEmpty() -> Box(Modifier.padding(top = headerInset, bottom = composerArea)) { LoadingState() }
+                    state.items.isEmpty() && !state.running -> Box(Modifier.padding(top = headerInset, bottom = composerArea)) {
+                        EmptyChat(
+                            state.connecting, state.sessionId == null && state.error != null, vm::retry,
+                            starters = extensions.starters.filterNot { it.starter.ongoing },
+                            onStarter = { e ->
+                                if (e.starter.fields.isEmpty()) {
+                                    val prompt = com.ryderdavid.hermes.data.extensions.renderTemplate(e.starter.prompt, e.variables)
+                                    if (e.starter.send) vm.send(prompt) else putInBox(prompt)
+                                } else {
+                                    starterForm = e
+                                    startersOpen = true
+                                }
+                            },
+                            onMore = { starterForm = null; startersOpen = true },
+                        )
+                    }
                     else -> LazyColumn(
                         state = listState,
                         reverseLayout = true,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headerInset + 8.dp, bottom = composerArea + 8.dp),
                         verticalArrangement = Arrangement.spacedBy(if (client.chatDensity == ChatDensity.Compact) 6.dp else 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         if (state.running) {
-                            item(key = "status") { WorkingLine(state.status, state.turnStartedAt, Modifier.widthIn(max = 840.dp).animateItem()) }
+                            item(key = "status") { WorkingLine(state.status, state.turnStartedAt, Modifier.widthIn(max = 840.dp)) }
                         }
                         items(reversed, key = { it.key }, contentType = { it::class }) { item ->
-                            val m = Modifier.widthIn(max = 840.dp).animateItem()
+                            val m = Modifier.widthIn(max = 840.dp)
                             when (item) {
                                 is TranscriptItem.Message -> if (item.role == Role.User) UserMessage(item, m, client.chatDensity, client.showMessageMetadata)
-                                    else AssistantMessage(item, settings.showReasoning, m, client.showMessageMetadata)
+                                    else Column(m, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        AssistantMessage(
+                                            item, settings.showReasoning, Modifier, client.showMessageMetadata,
+                                            branching = branchingKey == item.key,
+                                            onBranch = if (vm.controller.canBranch && !state.running) { { branchFrom(item, null) } } else null,
+                                            onReplyAction = if (!state.running) { { runReplyAction(item, it) } } else null,
+                                        )
+                                        BranchesFromHere(family.children, item, onNavigate)
+                                    }
                                 is TranscriptItem.Tools -> if (settings.showToolActivity) ToolGroup(item, m)
                                 is TranscriptItem.Notice -> NoticeRow(item, m)
                                 is TranscriptItem.Request -> RequestCard(item, state.canAnswerRequests, { a, label -> vm.answer(item, a, label) }, m)
@@ -201,73 +356,174 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                                 is TranscriptItem.Surface -> com.ryderdavid.hermes.ui.surfaces.ChatSurface(item, vm.controller, m)
                             }
                         }
+                        family.parent?.let { link ->
+                            item(key = "branch-origin") { BranchOrigin(link, onNavigate, Modifier.widthIn(max = 840.dp)) }
+                        }
                     }
+                }
                 }
                 androidx.compose.animation.AnimatedVisibility(
                     visible = !atBottom && state.items.isNotEmpty(),
                     enter = scaleIn() + fadeIn(),
                     exit = scaleOut() + fadeOut(),
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = composerArea + 4.dp),
                 ) {
-                    SmallFloatingActionButton(onClick = { scope.launch { listState.animateScrollToItem(0) } }) {
-                        Icon(Icons.Rounded.KeyboardArrowDown, "Scroll to latest")
+                    // Sits at the end side, clear of the reply actions, and wears the header pills' surface.
+                    Surface(
+                        onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shadowElevation = 3.dp,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.KeyboardArrowDown, "Scroll to latest", Modifier.size(24.dp)) }
                     }
                 }
             }
-            if (threads != null) com.ryderdavid.hermes.ui.threads.ThreadsComposerPill(threads, Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 12.dp).padding(top = 4.dp))
-            Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                Composer(
-                    text = text,
-                    onTextChange = { text = it },
-                    attachments = composer.attachments,
-                    attaching = composer.attaching,
-                    running = state.running,
-                    canSend = text.text.isNotBlank() || composer.attachments.isNotEmpty(),
-                    sendOnEnter = settings.sendOnEnter,
-                    modelLabel = state.model?.label,
-                    onSend = {
-                        vm.send(text.text)
-                        text = TextFieldValue("")
-                        scope.launch { listState.animateScrollToItem(0) }
-                    },
-                    onStop = vm::stop,
-                    onPickImages = { pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    onPickFiles = { pickFiles.launch(arrayOf("*/*")) },
-                    onRemoveAttachment = vm::removeAttachment,
-                    onOpenModels = { vm.loadModels(); showModels = true },
-                    listening = listening,
-                    voiceInput = {
-                        DictationButton(
-                            text = text,
-                            onTextChange = { text = it },
-                            onListeningChange = { listening = it },
-                            onError = { scope.launch { snackbar.showSnackbar(it) } },
-                        )
-                    },
-                )
+            // Top fade: content dissolves as it slides under the floating header.
+            HeaderScrim(statusTop) { 1f }
+            val chatTitle = state.title?.takeIf { it.isNotBlank() } ?: family.parent?.childTitle?.takeIf { it.isNotBlank() } ?: state.displayTitle ?: "New chat"
+            val connectionWord = when (socketState) {
+                SocketState.Reconnecting -> ConnectionWord.Reconnecting
+                SocketState.Failed -> ConnectionWord.Disconnected
+                SocketState.Connecting, SocketState.Idle -> ConnectionWord.Connecting
+                SocketState.Ready -> if (state.connecting) ConnectionWord.Connecting else null
+            }
+            val elapsed = rememberElapsed(state.running, state.turnStartedAt)
+            val meta = chatHeaderMeta(connectionWord, state.running, elapsed, folderLabel(folderPath), state.model?.label, state.contextUsed, state.contextMax)
+            val menu = ChatMenuModel(
+                title = chatTitle,
+                folderPath = folderPath,
+                model = state.model?.label,
+                contextLine = state.contextUsed?.let { used ->
+                    state.contextMax?.takeIf { it > 0 }?.let { max -> "${used / 1000}k of ${max / 1000}k tokens used · ${100 - (used * 100 / max)}% left" }
+                },
+                onNewChat = { onNavigate(com.ryderdavid.hermes.ui.navigation.ChatRoute(projectId = vm.controller.projectId)) },
+                onRename = if (state.sessionId != null) { { renaming = true } } else null,
+                onRefresh = vm::refresh,
+                onShare = {
+                    val transcript = state.items.filterIsInstance<TranscriptItem.Message>().joinToString("\n\n") {
+                        (if (it.role == Role.User) "You: " else "Hermes: ") + it.text
+                    }
+                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, transcript) }, null))
+                },
+                onInsertFile = { onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute(pickForChat = vm.controller.key, sessionId = state.sessionId)) },
+            )
+            FloatingHeaderRow(
+                // Narrow: Back. Wide: the chat can take the whole window, and give the list back.
+                navigationIcon = if (compact) { { TooltipIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) } } else {
+                    {
+                        if (panes.focused) TooltipIconButton(Icons.Rounded.CloseFullscreen, "Show the list", { panes.focused = false })
+                        else TooltipIconButton(Icons.Rounded.OpenInFull, "Focus on this chat", { panes.focused = true })
+                    }
+                },
+                lead = { ChatHeaderTitle(chatTitle, meta, onOpenMenu = { chatMenuOpen = true }) },
+                actions = {},
+                trailing = {
+                    ChatMarkMenuButton(
+                        markId = state.sessionId ?: vm.controller.key,
+                        menu = menu,
+                        busy = state.running,
+                        connection = when (connectionWord) {
+                            ConnectionWord.Reconnecting -> MarkConnection.Reconnecting
+                            ConnectionWord.Disconnected -> MarkConnection.Disconnected
+                            else -> MarkConnection.Ok
+                        },
+                        open = chatMenuOpen,
+                        onOpenChange = { chatMenuOpen = it },
+                    )
+                },
+                modifier = Modifier.padding(top = statusTop),
+            )
+            // Bottom fade: from mid-composer down to the app's bottom edge, solid behind the
+            // system navigation buttons so they sit on the app's surface (floating-headers D3).
+            val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val fadeHeight = composerArea * 0.6f + 16.dp
+            val solidFrom = if (fadeHeight.value > 0f) (1f - navInset / fadeHeight).coerceIn(0.4f, 1f) else 1f
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(fadeHeight)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to surface.copy(alpha = 0f),
+                            0.55f * solidFrom to surface.copy(alpha = 0.85f),
+                            solidFrom to surface,
+                            1f to surface,
+                        ),
+                    ),
+            )
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { composerAreaPx = it.height },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (threads != null) com.ryderdavid.hermes.ui.threads.ThreadsComposerPill(threads, Modifier.padding(horizontal = 12.dp).padding(top = 4.dp))
+                Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), contentAlignment = Alignment.Center) {
+                    Composer(
+                        text = text,
+                        onTextChange = onTextChange,
+                        attachments = composer.attachments,
+                        attaching = composer.attaching,
+                        running = state.running,
+                        canSend = text.text.isNotBlank() || composer.attachments.isNotEmpty(),
+                        sendOnEnter = settings.sendOnEnter,
+                        modelLabel = state.model?.label,
+                        onSend = {
+                            haptics.confirm()
+                            vm.send(text.text)
+                            scope.launch { listState.animateScrollToItem(0) }
+                        },
+                        onStop = { haptics.reject(); vm.stop() },
+                        onPickImages = { pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        onPickFiles = { pickFiles.launch(arrayOf("*/*")) },
+                        onRemoveAttachment = vm::removeAttachment,
+                        onOpenModels = { vm.loadModels(); showModels = true },
+                        listening = listening,
+                        folded = composerFolded,
+                        onUnfold = { composerFolded = false },
+                        onOpenStarters = if (extensions.starters.isNotEmpty()) { { starterForm = null; startersOpen = true } } else null,
+                        voiceInput = {
+                            DictationButton(
+                                text = text,
+                                onTextChange = onTextChange,
+                                onListeningChange = {
+                                    listening = it
+                                    if (it) composerFolded = false
+                                },
+                                onError = { scope.launch { snackbar.showSnackbar(it) } },
+                            )
+                        },
+                    )
+                }
             }
         }
     }
 
+    if (startersOpen) {
+        com.ryderdavid.hermes.ui.extensions.StartersSheet(
+            starters = extensions.starters,
+            onUse = { prompt, send ->
+                if (send) {
+                    vm.send(prompt)
+                    scope.launch { listState.animateScrollToItem(0) }
+                } else putInBox(prompt)
+            },
+            onManage = { onNavigate(com.ryderdavid.hermes.ui.navigation.ExtensionsRoute) },
+            onDismiss = { startersOpen = false },
+            initial = starterForm,
+        )
+    }
     if (showModels) {
         ModelSheet(models, state.model, onSelect = { vm.selectModel(it); showModels = false }, onDismiss = { showModels = false })
     }
     if (renaming) {
         RenameDialog(state.title.orEmpty(), onDismiss = { renaming = false }, onConfirm = { vm.rename(it); renaming = false })
     }
-}
-
-@Composable
-private fun ChatSubtitle(running: Boolean, startedAt: Long?, connecting: Boolean, model: String?, used: Long?, max: Long?) {
-    val elapsed = rememberElapsed(running, startedAt)
-    val text = when {
-        connecting -> "Connecting…"
-        running -> "Working · $elapsed"
-        used != null && max != null && max > 0 -> listOfNotNull(model, "${(used * 100 / max)}% of context").joinToString(" · ")
-        model != null -> model
-        else -> null
-    }
-    if (text != null) Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -302,40 +558,24 @@ private fun WorkingLine(status: String?, startedAt: Long?, modifier: Modifier) {
 }
 
 @Composable
-private fun EmptyChat(connecting: Boolean, failed: Boolean, onRetry: () -> Unit) {
+private fun EmptyChat(
+    connecting: Boolean,
+    failed: Boolean,
+    onRetry: () -> Unit,
+    starters: List<com.ryderdavid.hermes.data.extensions.StarterEntry> = emptyList(),
+    onStarter: (com.ryderdavid.hermes.data.extensions.StarterEntry) -> Unit = {},
+    onMore: () -> Unit = {},
+) {
     when {
         failed -> MessageState(Icons.Rounded.CloudOff, "Can't reach the gateway", body = "Check that Hermes is running, then try again.", actionLabel = "Retry", onAction = onRetry, isError = true)
         else -> MessageState(
             com.ryderdavid.hermes.ui.components.FluentIcons.ChatRegular,
             if (connecting) "Connecting…" else "What can I do for you?",
             body = "Ask anything. Hermes can run tools on your computer and will ask before risky steps.",
+            extra = if (starters.isEmpty() || connecting) null else {
+                { StarterChips(starters, onStarter, onMore) }
+            },
         )
-    }
-}
-
-@Composable
-private fun ChatMenu(canRename: Boolean, onRename: () -> Unit, onRefresh: () -> Unit, onShare: () -> Unit, onInsertFile: (() -> Unit)? = null) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        TooltipIconButton(Icons.Rounded.MoreVert, "More options", { open = true })
-        DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                val items = buildList {
-                    if (canRename) add(Triple("Rename", Icons.Rounded.DriveFileRenameOutline, onRename))
-                    add(Triple("Refresh", Icons.Rounded.Refresh, onRefresh))
-                    add(Triple("Share transcript", Icons.Rounded.Share, onShare))
-                    if (onInsertFile != null) add(Triple("Insert server file", Icons.Rounded.FolderOpen, onInsertFile))
-                }
-                items.forEachIndexed { i, (label, icon, action) ->
-                    DropdownMenuItem(
-                        text = { Text(label) },
-                        leadingIcon = { Icon(icon, null) },
-                        onClick = { open = false; action() },
-                        shape = MenuDefaults.itemShape(i, items.size).shape,
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -349,4 +589,35 @@ fun RenameDialog(current: String, onDismiss: () -> Unit, onConfirm: (String) -> 
         confirmButton = { TextButton(onClick = { onConfirm(value.trim()) }, enabled = value.isNotBlank()) { Text("Rename") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** A few ways to begin, under the empty chat's greeting; the rest are behind "More". */
+@Composable
+private fun StarterChips(
+    starters: List<com.ryderdavid.hermes.data.extensions.StarterEntry>,
+    onStarter: (com.ryderdavid.hermes.data.extensions.StarterEntry) -> Unit,
+    onMore: () -> Unit,
+) {
+    val shown = starters.take(4)
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+    ) {
+        shown.forEach { e ->
+            androidx.compose.material3.AssistChip(
+                onClick = { onStarter(e) },
+                label = { Text(e.starter.label) },
+                leadingIcon = {
+                    Icon(
+                        com.ryderdavid.hermes.ui.extensions.extensionIcon(e.starter.icon ?: e.extension.manifest.icon), null,
+                        Modifier.size(androidx.compose.material3.AssistChipDefaults.IconSize),
+                    )
+                },
+            )
+        }
+        if (starters.size > shown.size) {
+            androidx.compose.material3.AssistChip(onClick = onMore, label = { Text("More") })
+        }
+    }
 }

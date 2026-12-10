@@ -30,8 +30,8 @@ android {
         applicationId = "com.ryderdavid.hermes_you.compose"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "3.0.0-compose.10"
+        versionCode = 16
+        versionName = "3.0.0-compose.16"
         manifestPlaceholders["appLabel"] = "Hermes"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -62,6 +62,15 @@ android {
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
             manifestPlaceholders["appLabel"] = "Hermes Dev"
+        }
+        // The side app for trying UI work: a debug build under its own id, so it installs
+        // beside both the dev build and the release and keeps its own data.
+        create("lab") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".lab"
+            versionNameSuffix = "-lab"
+            manifestPlaceholders["appLabel"] = "Hermes Lab"
+            matchingFallbacks += "debug"
         }
         release {
             isMinifyEnabled = true
@@ -126,6 +135,7 @@ dependencies {
     implementation(libs.compose.material.icons)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
+    "labImplementation"(libs.compose.ui.tooling)
 
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.runtime.compose)

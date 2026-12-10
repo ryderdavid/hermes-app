@@ -1,0 +1,86 @@
+{
+  "id": "hermes.thinking",
+  "name": "Thinking tools",
+  "version": "1",
+  "author": "Hermes",
+  "icon": "lightbulb",
+  "description": "Ways to open up a question, and follow-ups that take one reply somewhere new without lengthening the chat it came from.",
+  "starters": [
+    {
+      "id": "brainstorm",
+      "label": "Brainstorm",
+      "icon": "lightbulb",
+      "description": "Start wide before narrowing down",
+      "fields": [
+        {
+          "id": "topic",
+          "label": "What about?",
+          "placeholder": "The question or idea",
+          "multiline": true
+        }
+      ],
+      "prompt": "Brainstorm with me about: {{topic}}\n\nStart wide. Give me six to eight distinct directions, two or three sentences each, including at least two I would not expect. Do not narrow down yet and do not start building anything. Then ask me which directions to push further."
+    },
+    {
+      "id": "options",
+      "label": "Weigh options",
+      "icon": "scale",
+      "description": "Lay out a decision and pick",
+      "fields": [
+        {
+          "id": "decision",
+          "label": "What needs deciding?",
+          "placeholder": "The decision",
+          "multiline": true
+        }
+      ],
+      "prompt": "Help me decide: {{decision}}\n\nLay out the real options, including doing nothing. For each: what it costs, what it risks, and what would have to be true for it to be the right call. Then say which you would pick and why, and what would change your mind."
+    },
+    {
+      "id": "diagram",
+      "label": "Draw it",
+      "icon": "draw",
+      "description": "See the parts and how they connect",
+      "fields": [
+        {
+          "id": "topic",
+          "label": "What should the picture show?",
+          "placeholder": "A system, a plan, a flow",
+          "multiline": true
+        }
+      ],
+      "prompt": "Draw this as a diagram I can look at while we talk: {{topic}}\n\nShow the parts, how they connect, and where the open questions are. Keep it to what fits on one screen. Then ask me what to change."
+    },
+    {
+      "id": "recap",
+      "label": "Where are we?",
+      "icon": "summary",
+      "description": "Decided, open, next step",
+      "send": true,
+      "prompt": "Summarise where this chat stands: what we decided, what is still open, and the next step you would take. Keep it short.",
+      "ongoing": true
+    }
+  ],
+  "reply_actions": [
+    {
+      "id": "explore",
+      "label": "Explore in a branch",
+      "icon": "branch",
+      "branch": true,
+      "prompt": "Take the most interesting idea in your last reply and run with it: where does it lead, what would it take, and what would break? This is a side branch, so go as far as is useful."
+    },
+    {
+      "id": "challenge",
+      "label": "Challenge this",
+      "icon": "scale",
+      "branch": true,
+      "prompt": "Argue against your last reply the way a sharp sceptic would. Find its weakest assumptions and the strongest alternative, then say what survives."
+    },
+    {
+      "id": "plan",
+      "label": "Make it a plan",
+      "icon": "checklist",
+      "prompt": "Turn your reply that begins \"{{excerpt}}\" into a plan: the steps in order, what each needs, and how we will know it worked. Mark anything you need from me before you start."
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.voice
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.tts.TextToSpeech
@@ -107,7 +108,7 @@ fun VoicePickerScreen(onBack: () -> Unit) {
                 val selected = settings.voice.name
                 LazyColumn(
                     Modifier.fillMaxSize().padding(padding),
-                    contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
+                    contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp).belowHeader(),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     item(key = "search") {

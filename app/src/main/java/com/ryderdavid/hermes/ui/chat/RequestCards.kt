@@ -60,6 +60,14 @@ fun RequestCard(
     onAnswer: (RequestAnswer, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // A tap that answers the agent is felt: firm for a yes, a refusal for Deny.
+    val haptics = com.ryderdavid.hermes.ui.util.LocalHaptics.current
+    val answerNow = onAnswer
+    @Suppress("NAME_SHADOWING")
+    val onAnswer: (RequestAnswer, String) -> Unit = { answer, label ->
+        if ((answer as? RequestAnswer.Approval)?.choice == "deny") haptics.reject() else haptics.confirm()
+        answerNow(answer, label)
+    }
     val answered = item.answered
     val (icon, title) = when (item.request) {
         is PendingRequest.Approval -> Icons.Rounded.Shield to "Approve this command?"
@@ -72,8 +80,8 @@ fun RequestCard(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
-            containerColor = if (answered == null) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-            contentColor = if (answered == null) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface,
+            containerColor = if (answered == null) LocalHermesColors.current.warningContainer else MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = if (answered == null) LocalHermesColors.current.onWarningContainer else MaterialTheme.colorScheme.onSurface,
         ),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -94,7 +102,8 @@ fun RequestCard(
                     is PendingRequest.Scope -> (r.targetPath ?: r.destinationRoot)?.let { CommandBlock(it) }
                 }
             }
-            AnimatedContent(answered, label = "answered") { a ->
+            // Composed only when it has something to say: an empty slot would still take the column's spacing.
+            if (answered != null || !enabled) AnimatedContent(answered, label = "answered") { a ->
                 if (a != null) {
                     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
                         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -260,7 +269,7 @@ private fun ScopeDetail(label: String, value: String) {
         Text(
             label,
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.75f),
+            color = LocalHermesColors.current.onWarningContainer.copy(alpha = 0.75f),
             modifier = Modifier.weight(0.38f),
         )
         Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(0.62f))

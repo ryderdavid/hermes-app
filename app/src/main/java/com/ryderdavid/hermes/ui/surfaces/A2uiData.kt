@@ -21,6 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.CalendarToday
@@ -70,12 +72,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -84,6 +92,10 @@ import androidx.compose.ui.unit.dp
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiComponent
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiEval
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiScope
+import com.ryderdavid.hermes.data.surfaces.a2ui.Bounds
+import com.ryderdavid.hermes.data.surfaces.a2ui.Honesty
+import com.ryderdavid.hermes.data.surfaces.a2ui.TableColumn
+import com.ryderdavid.hermes.data.surfaces.a2ui.TableSort
 import com.ryderdavid.hermes.data.surfaces.a2ui.displayText
 import com.ryderdavid.hermes.data.surfaces.num
 import com.ryderdavid.hermes.data.surfaces.str
@@ -159,26 +171,34 @@ internal fun A2Badge(label: String, tone: String?, modifier: Modifier = Modifier
     }
 }
 
-/** "measured · ms · as of 10:42" under a number, so the reader knows what kind of figure it is. */
-internal fun provenanceLine(c: A2uiComponent): String? = listOfNotNull(
-    c.props["provenance"].str()?.replaceFirstChar { it.uppercase() },
-    c.props["as_of"].str()?.let { "as of $it" },
-).joinToString(" · ").ifEmpty { null }
-
 @Composable
-internal fun A2Metric(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
+internal fun A2Metric(c: A2uiComponent, s: A2uiScope, modifier: Modifier, labelLines: Int = Int.MAX_VALUE) {
     val trend = c.props["trend"].str()
-    val unit = c.props["unit"].str()
-    Column(modifier.widthIn(min = 120.dp)) {
-        Text(A2uiEval.string(c.props["label"], s), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val honesty = Honesty.of(c)
+    val bounds = Bounds.parse(c.props["interval"])
+    val label = A2uiEval.string(c.props["label"], s)
+    val value = A2uiEval.string(c.props["value"], s)
+    val delta = A2uiEval.stringOrNull(c.props["delta"], s)
+    val caption = A2uiEval.stringOrNull(c.props["caption"], s)
+    val trendWord = when (trend) { "up" -> "Up"; "down" -> "Down"; else -> "Flat" }
+    // One sentence for a screen reader: the figure, then what kind of figure it is.
+    val spoken = listOfNotNull(
+        "$label: $value" + honesty.unit?.let { " $it" }.orEmpty(),
+        delta?.let { "$trendWord $it" },
+        caption,
+        bounds?.let { "Between ${honesty.spoken(it)}" },
+        honesty.spoken(withUnit = false),
+    ).joinToString(". ") + "."
+    Column(modifier.widthIn(min = 120.dp).clearAndSetSemantics { contentDescription = spoken }) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = labelLines, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(A2uiEval.string(c.props["value"], s), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
-            if (!unit.isNullOrEmpty()) {
+            Text(value, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
+            if (honesty.unit != null) {
                 Spacer(Modifier.width(4.dp))
-                Text(unit, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+                Text(honesty.unit, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
             }
         }
-        A2uiEval.stringOrNull(c.props["delta"], s)?.let { delta ->
+        delta?.let {
             val color = when (trend) {
                 "up" -> LocalHermesColors.current.success
                 "down" -> MaterialTheme.colorScheme.error
@@ -187,20 +207,21 @@ internal fun A2Metric(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     when (trend) { "up" -> Icons.Rounded.TrendingUp; "down" -> Icons.Rounded.TrendingDown; else -> Icons.Rounded.TrendingFlat },
-                    contentDescription = when (trend) { "up" -> "Up"; "down" -> "Down"; else -> "Flat" },
+                    contentDescription = trendWord,
                     tint = color, modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(4.dp))
-                Text(delta, style = MaterialTheme.typography.labelLarge, color = color)
+                Text(it, style = MaterialTheme.typography.labelLarge, color = color)
             }
         }
-        A2uiEval.stringOrNull(c.props["caption"], s)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        provenanceLine(c)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        caption?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = labelLines, overflow = TextOverflow.Ellipsis) }
+        bounds?.let { Text("Range ${honesty.shown(it)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        HonestyLabel(honesty, withUnit = false)
     }
 }
 
 @Composable
-internal fun A2StatusRow(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
+internal fun A2StatusRow(c: A2uiComponent, s: A2uiScope, modifier: Modifier, labelLines: Int = Int.MAX_VALUE) {
     val status = c.props["status"].str()
     val h = LocalHermesColors.current
     val (icon, tint, word) = when (status) {
@@ -215,21 +236,21 @@ internal fun A2StatusRow(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
         Icon(icon, word, tint = tint, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(A2uiEval.string(c.props["label"], s), style = MaterialTheme.typography.bodyLarge)
-            A2uiEval.stringOrNull(c.props["detail"], s)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Text(A2uiEval.string(c.props["label"], s), style = MaterialTheme.typography.bodyLarge, maxLines = labelLines, overflow = TextOverflow.Ellipsis)
+            A2uiEval.stringOrNull(c.props["detail"], s)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = labelLines, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
 
 @Composable
-internal fun A2Progress(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
+internal fun A2Progress(c: A2uiComponent, s: A2uiScope, modifier: Modifier, labelLines: Int = Int.MAX_VALUE) {
     val value = A2uiEval.number(c.props["value"], s)
     val max = c.props["max"].num()?.takeIf { it > 0 } ?: 1.0
     val label = A2uiEval.stringOrNull(c.props["label"], s)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (label != null || value != null) {
             Row(Modifier.fillMaxWidth()) {
-                Text(label.orEmpty(), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                Text(label.orEmpty(), style = MaterialTheme.typography.labelLarge, maxLines = labelLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (value != null) Text("${Math.round(value / max * 100)}%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -258,39 +279,74 @@ private fun formatCell(value: Any?, format: String?): String {
 }
 
 @Composable
-internal fun A2Table(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
-    val columns = (c.props["columns"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.take(8).orEmpty()
+internal fun A2Table(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
+    val columns = (c.props["columns"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.take(8)?.map { col ->
+        val key = col["key"].str().orEmpty()
+        TableColumn(key, col["label"].str() ?: key, col["format"].str(), col["align"].str() == "end")
+    }.orEmpty()
     val rows = resolvedList(c.props["rows"], s).mapNotNull { it as? JsonObject }.take(200)
     if (columns.isEmpty()) return
+    DataTable(ctx, c, s, columns, rows, A2uiEval.stringOrNull(c.props["caption"], s), modifier)
+}
+
+/**
+ * A table of [rows] under [columns]: the Table component, and a chart whose
+ * data is shown as it is. A tap on a column's header sorts by it on this
+ * screen only: ascending, descending, then the order the rows came in.
+ */
+@Composable
+internal fun DataTable(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, columns: List<TableColumn>, rows: List<JsonObject>, caption: String?, modifier: Modifier = Modifier) {
+    val sort = TableSort.parse(ctx.viewOf(c, s, "sort"))?.takeIf { kept -> columns.any { it.key == kept.key } }
+    val ordered = remember(rows, sort) { TableSort.sorted(rows, sort) }
     Column(modifier.fillMaxWidth()) {
         Column(Modifier.horizontalScroll(rememberScrollState())) {
-            Row(Modifier.padding(vertical = 8.dp)) {
+            Row {
                 columns.forEach { col ->
-                    Text(
-                        col["label"].str() ?: col["key"].str().orEmpty(),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = if (col["align"].str() == "end") TextAlign.End else TextAlign.Start,
-                        modifier = Modifier.width(120.dp).padding(horizontal = 6.dp),
-                    )
+                    val mine = sort?.takeIf { it.key == col.key }
+                    Row(
+                        Modifier.width(120.dp).heightIn(min = 48.dp).clip(MaterialTheme.shapes.small)
+                            .clickable(enabled = !ctx.provisional, onClickLabel = "Sort by ${col.label}", role = Role.Button) { ctx.setViewOf(c, s, "sort", TableSort.next(sort, col.key)?.kept) }
+                            // Read with the heading, and read again when a tap changes it.
+                            .semantics { stateDescription = mine?.spoken ?: TableSort.NOT_SORTED }
+                            .padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = if (col.alignEnd) Arrangement.End else Arrangement.Start,
+                    ) {
+                        // The arrow's place is always kept, so sorting never moves the heading; it sits beside the label.
+                        val arrow = @Composable {
+                            Box(Modifier.size(16.dp)) {
+                                if (mine != null) Icon(if (mine.descending) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        if (col.alignEnd) { arrow(); Spacer(Modifier.width(4.dp)) }
+                        Text(
+                            col.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (mine != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = if (col.alignEnd) TextAlign.End else TextAlign.Start,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (!col.alignEnd) { Spacer(Modifier.width(4.dp)); arrow() }
+                    }
                 }
             }
             HorizontalDivider(Modifier.width((columns.size * 120).dp))
-            rows.forEach { row ->
+            ordered.forEach { row ->
                 Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                     columns.forEach { col ->
                         Text(
-                            formatCell(row[col["key"].str().orEmpty()], col["format"].str()),
+                            formatCell(row[col.key], col.format),
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            textAlign = if (col["align"].str() == "end") TextAlign.End else TextAlign.Start,
+                            textAlign = if (col.alignEnd) TextAlign.End else TextAlign.Start,
                             modifier = Modifier.width(120.dp).padding(horizontal = 6.dp),
                         )
                     }
                 }
             }
         }
-        Caption(A2uiEval.stringOrNull(c.props["caption"], s))
+        Caption(caption)
     }
 }
 
@@ -318,7 +374,7 @@ internal fun A2BarList(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
 }
 
 @Composable
-internal fun A2CodeBlock(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
+internal fun A2CodeBlock(c: A2uiComponent, s: A2uiScope, modifier: Modifier, live: Boolean = true) {
     val code = A2uiEval.string(c.props["code"], s)
     val wrap = (c.props["wrap"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
     val clipboard = LocalClipboardManager.current
@@ -326,7 +382,7 @@ internal fun A2CodeBlock(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
         Column {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(c.props["language"].str().orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                TooltipIconButton(Icons.Rounded.ContentCopy, "Copy code", { clipboard.setText(AnnotatedString(code)) })
+                TooltipIconButton(Icons.Rounded.ContentCopy, "Copy code", { clipboard.setText(AnnotatedString(code)) }, enabled = live)
             }
             val text = @Composable { Text(code, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, softWrap = wrap, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) }
             if (wrap) text() else Box(Modifier.horizontalScroll(rememberScrollState())) { text() }
@@ -335,13 +391,13 @@ internal fun A2CodeBlock(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
 }
 
 @Composable
-internal fun A2FileRef(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
+internal fun A2FileRef(c: A2uiComponent, s: A2uiScope, modifier: Modifier, live: Boolean = true) {
     val path = c.props["path"].str().orEmpty()
     val label = A2uiEval.stringOrNull(c.props["label"], s) ?: path.substringAfterLast('/')
     val clipboard = LocalClipboardManager.current
     Row(
         modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
-            .clickable(onClickLabel = "Copy path") { clipboard.setText(AnnotatedString(path)) }
+            .clickable(enabled = live, onClickLabel = "Copy path") { clipboard.setText(AnnotatedString(path)) }
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

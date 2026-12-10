@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.boards
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -154,7 +155,7 @@ private fun Journey(j: CardJourney) {
     val steps = steps(j)
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp).belowHeader(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         item(key = "card") {
