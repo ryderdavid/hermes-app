@@ -102,6 +102,9 @@ class ChartModelTest {
         assertEquals("n/a", rows[1]["s0"].displayText())
         assertEquals("99", rows[1]["s1"].displayText())
         assertEquals("90 – 110", rows[1]["b1"].displayText())
+        // No axis label: a heading that says what the column holds.
+        assertEquals("Item", ChartModel.table(series("""[{"points":[{"x":"Mon","y":1}]}]"""), null).first.first().label)
+        assertEquals("x", ChartModel.table(series("""[{"points":[{"x":1,"y":1}]}]"""), null).first.first().label)
     }
 
     @Test fun theDescriptionSpeaksProvenanceUnitDateAndBounds() {

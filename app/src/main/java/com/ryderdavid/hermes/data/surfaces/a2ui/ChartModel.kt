@@ -190,7 +190,9 @@ object ChartModel {
      * each series that has any.
      */
     fun table(series: List<ChartSeries>, xLabel: String?): Pair<List<TableColumn>, List<JsonObject>> {
-        val columns = mutableListOf(TableColumn("x", xLabel?.takeIf { it.isNotBlank() } ?: "x"))
+        // Without an axis label the first column still needs a heading a person can tap to sort by.
+        val numericX = series.all { sr -> sr.points.all { it.xNumber != null } }
+        val columns = mutableListOf(TableColumn("x", xLabel?.takeIf { it.isNotBlank() } ?: if (numericX) "x" else "Item", alignEnd = numericX))
         series.forEachIndexed { i, sr ->
             val name = sr.name.ifBlank { if (series.size == 1) "Value" else "Series ${i + 1}" }
             columns += TableColumn("s$i", name, alignEnd = true)
