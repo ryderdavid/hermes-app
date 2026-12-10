@@ -173,7 +173,9 @@ class ImprovementModelTest {
             run("ready").copy(id = "r"), run("needs_input").copy(id = "q"), run("working").copy(id = "w"),
             run("failed", updated = now - 3600).copy(id = "recent"), run("failed", updated = now - 25 * 3600).copy(id = "old"), run("promoted", updated = now).copy(id = "p"),
         )
-        assertEquals(listOf("r", "q", "recent"), homeRuns(runs, now).map { it.id })
+        assertEquals(listOf("q", "r", "recent"), homeRuns(runs, now).map { it.id })
+        // A ready build this phone already runs needs no tap, so Home leaves it out.
+        assertEquals(listOf("q", "recent"), homeRuns(runs, now) { it.id == "r" }.map { it.id })
     }
 
     @Test fun smallHelpersReadWell() {

@@ -238,10 +238,16 @@ fun groupRuns(runs: List<Run>): RunGroups = RunGroups(
 /** How many runs wait on the person: the badge on More and on the Home card. */
 fun needsYouCount(runs: List<Run>): Int = runs.count { it.state == RunState.NeedsInput || it.state == RunState.Ready }
 
-/** What Home shows: runs that wait on the person, and failures of the last day. */
-fun homeRuns(runs: List<Run>, nowSeconds: Double): List<Run> = runs.filter {
-    it.state == RunState.NeedsInput || it.state == RunState.Ready ||
+/**
+ * What Home shows: questions first, then builds to install, then failures of the last day.
+ * A ready build this phone already runs is left to the Improvements page: Home is for what
+ * still needs a tap.
+ */
+fun homeRuns(runs: List<Run>, nowSeconds: Double, installed: (Run) -> Boolean = { false }): List<Run> = runs.filter {
+    it.state == RunState.NeedsInput || (it.state == RunState.Ready && !installed(it)) ||
         (it.state == RunState.Failed && nowSeconds - it.updatedAt < 24 * 3600)
+}.sortedBy {
+    when (it.state) { RunState.NeedsInput -> 0; RunState.Ready -> 1; else -> 2 }
 }
 
 /** "12.3 MB" */

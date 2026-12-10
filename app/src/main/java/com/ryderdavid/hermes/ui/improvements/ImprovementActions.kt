@@ -195,7 +195,7 @@ fun ImprovementOverlays(actions: ImprovementActions, onNavigate: (NavKey) -> Uni
                 else "This builds a signed release of the app."
             AlertDialog(
                 onDismissRequest = { actions.confirm = null },
-                title = { Text("Promote ${c.run.displayTitle} to main?") },
+                title = { Text("Promote “${c.run.displayTitle}” to main?") },
                 text = { Text("$consequence You can roll back.") },
                 confirmButton = { Button(onClick = { actions.confirm = null; actions.promote(c.run) }) { Text("Promote") } },
                 dismissButton = { TextButton(onClick = { actions.confirm = null }) { Text("Cancel") } },

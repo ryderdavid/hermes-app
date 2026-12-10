@@ -132,6 +132,8 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
     // Self-build: runs that wait on the person, and the last day's failures, sit beside "Needs you".
     val improvements by workspace.selfBuild.supported.collectAsStateWithLifecycle()
     val improvementRuns by workspace.selfBuild.runs.collectAsStateWithLifecycle()
+    val installer = com.ryderdavid.hermes.ui.util.LocalAppContainer.current.installer
+    val installedApps by installer.installed.collectAsStateWithLifecycle()
     val extensions = LocalExtensions.current
     val starters = remember(extensions) { extensions.starters.filterNot { it.starter.ongoing } }
     val haptics = LocalHaptics.current
@@ -229,7 +231,9 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                             }
                         }
                     }
-                    val shownRuns = if (improvements) com.ryderdavid.hermes.ui.improvements.homeRuns(improvementRuns, System.currentTimeMillis() / 1000.0) else emptyList()
+                    val shownRuns = if (improvements) com.ryderdavid.hermes.ui.improvements.homeRuns(improvementRuns, System.currentTimeMillis() / 1000.0) { run ->
+                        installedApps.isNotEmpty() && run.build?.let(installer::status) == com.ryderdavid.hermes.data.update.InstallStatus.Installed
+                    } else emptyList()
                     if (shownRuns.isNotEmpty()) {
                         item(key = "improvements") {
                             Column(column, verticalArrangement = Arrangement.spacedBy(12.dp)) {
