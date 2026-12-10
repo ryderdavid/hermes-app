@@ -33,6 +33,10 @@ class AppContainer(val context: Context) {
     val assistChoices: StateFlow<com.ryderdavid.hermes.data.assist.AssistChoices> =
         assistPrefs.choices.stateIn(appScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, com.ryderdavid.hermes.data.assist.AssistChoices())
     val surfaceSettings = com.ryderdavid.hermes.data.surfaces.SurfaceSettings(context).install()
+    /** Where mind maps are kept. On this phone for now; a gateway store can take its place. */
+    var mindMaps: com.ryderdavid.hermes.data.mindmap.MindMapStore = com.ryderdavid.hermes.data.mindmap.LocalMindMapStore(java.io.File(context.filesDir, "mindmaps"))
+    /** The assistant's part in mind maps. None until one is wired in; the screens hide their AI controls meanwhile. */
+    var mindMapAssist: com.ryderdavid.hermes.data.mindmap.MindMapAssist = com.ryderdavid.hermes.data.mindmap.NoMindMapAssist
 
     private val _workspace = MutableStateFlow<Workspace?>(null)
     /** The server the app is bound to, or null before one is chosen. */

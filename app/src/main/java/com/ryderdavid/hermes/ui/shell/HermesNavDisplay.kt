@@ -152,6 +152,8 @@ fun HermesNavDisplay(backStack: NavBackStack<NavKey>) {
             entry<com.ryderdavid.hermes.ui.navigation.ExtensionsRoute> { com.ryderdavid.hermes.ui.extensions.ExtensionsScreen(onNavigate = push, onBack = back) }
             entry<com.ryderdavid.hermes.ui.navigation.ExtensionRoute> { r -> com.ryderdavid.hermes.ui.extensions.ExtensionScreen(r.id, onBack = back) }
             entry<com.ryderdavid.hermes.ui.navigation.McpAppsRoute> { com.ryderdavid.hermes.ui.mcp.McpAppsSettingsScreen(onBack = back) }
+            entry<com.ryderdavid.hermes.ui.navigation.MindMapsRoute> { com.ryderdavid.hermes.ui.mindmap.MindMapsScreen(onNavigate = push, onBack = back) }
+            entry<com.ryderdavid.hermes.ui.navigation.MindMapRoute> { r -> com.ryderdavid.hermes.ui.mindmap.MindMapScreen(r.name, onBack = back) }
         },
     )
     }

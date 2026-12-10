@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Extension
@@ -75,6 +76,7 @@ fun MoreScreen(onNavigate: (NavKey) -> Unit) {
                     }
                     item { GroupRow("Files", supporting = "Browse files on the gateway's computer", icon = FluentIcons.FolderRegular, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute()) }) }
                     item { GroupRow("Spaces", supporting = "Group chats on this phone", icon = Icons.Rounded.Workspaces, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.SpacesRoute) }) }
+                    item { GroupRow("Mind maps", supporting = "Ideas as branches, kept as Markdown notes", icon = Icons.Rounded.AccountTree, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.MindMapsRoute) }) }
                 }
             }
             item {
