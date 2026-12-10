@@ -13,6 +13,9 @@ key.properties
 # The shared debug key (not secret): every agent, sandbox and Mac signs debug builds alike.
 !app/debug.keystore
 
+# Firebase push (optional): each owner's own project file, never committed.
+google-services.json
+
 # Beads / Dolt files (added by bd init)
 .dolt/
 *.db

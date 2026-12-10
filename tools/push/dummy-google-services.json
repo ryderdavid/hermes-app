@@ -1,0 +1,25 @@
+{
+  "_comment": "NOT A REAL FIREBASE PROJECT. A dummy for compiling and unit-testing :push-fcm only (-PhermesFcmConfig=tools/push/dummy-google-services.json). It cannot receive messages. Never copy it to app/google-services.json.",
+  "project_info": {
+    "project_number": "000000000000",
+    "project_id": "dummy-not-a-real-project",
+    "storage_bucket": "dummy-not-a-real-project.invalid"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:000000000000:android:0000000000000001",
+        "android_client_info": { "package_name": "com.ryderdavid.hermes_you.compose" }
+      },
+      "api_key": [ { "current_key": "DUMMY-KEY-NOT-REAL-0000000000000000000" } ]
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:000000000000:android:0000000000000002",
+        "android_client_info": { "package_name": "com.ryderdavid.hermes_you.compose.dev" }
+      },
+      "api_key": [ { "current_key": "DUMMY-KEY-NOT-REAL-0000000000000000000" } ]
+    }
+  ],
+  "configuration_version": "1"
+}

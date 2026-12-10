@@ -40,6 +40,8 @@ class AppContainer(val context: Context) {
     val assistChoices: StateFlow<com.ryderdavid.hermes.data.assist.AssistChoices> =
         assistPrefs.choices.stateIn(appScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, com.ryderdavid.hermes.data.assist.AssistChoices())
     val surfaceSettings = com.ryderdavid.hermes.data.surfaces.SurfaceSettings(context).install()
+    /** "Deliver updates": the keep-alive service and the optional push extension. */
+    val push by lazy { com.ryderdavid.hermes.data.push.PushController(context, this) }
     private val _workspace = MutableStateFlow<Workspace?>(null)
     /** The server the app is bound to, or null before one is chosen. */
     val workspace: StateFlow<Workspace?> = _workspace.asStateFlow()

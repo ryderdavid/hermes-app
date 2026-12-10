@@ -177,6 +177,10 @@ dependencies {
     implementation(libs.biometric)
     implementation(libs.core.splashscreen)
 
+    implementation(project(":push-api"))
+    // Firebase push, only when settings.gradle.kts found a Firebase config.
+    if (findProject(":push-fcm") != null) implementation(project(":push-fcm"))
+
     implementation(libs.coroutines.android)
     implementation(libs.serialization.json)
     implementation(libs.okhttp)
