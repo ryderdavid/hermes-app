@@ -561,10 +561,11 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     }
                 },
                 lead = { ChatHeaderTitle(chatTitle, meta, onOpenMenu = { chatMenuOpen = true }) },
-                actions = {
-                    if (familyCount > 0) BranchMapButton(familyCount, onClick = { branchMapOpen = true })
-                },
+                actions = {},
                 trailing = {
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    // The chat's family, when it has one: the header is where a branch is found again.
+                    if (familyCount > 0) BranchMapButton(familyCount, onClick = { branchMapOpen = true })
                     ChatMarkMenuButton(
                         markId = state.sessionId ?: vm.controller.key,
                         menu = menu,
@@ -577,6 +578,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         open = chatMenuOpen,
                         onOpenChange = { chatMenuOpen = it },
                     )
+                  }
                 },
                 modifier = Modifier.padding(top = statusTop),
             )

@@ -50,8 +50,12 @@ class GatewayMindMapStore(private val rpc: MindMapRpc) : MindMapStore {
         })
         MindMapPut.Saved(o.str("hash") ?: mindMapHash(content))
     } catch (e: RpcException) {
-        val current = if (e.code == NOTE_CONFLICT) get(name) else null
-        if (current != null) MindMapPut.Conflict(current) else throw e
+        if (e.code != NOTE_CONFLICT) throw e
+        // The note changed since it was read. If it is gone altogether, this save simply makes it again.
+        val current = get(name)
+        if (current != null) MindMapPut.Conflict(current)
+        else if (baseHash != null) put(name, content, null)
+        else throw e
     }
 
     override suspend fun delete(name: String) {

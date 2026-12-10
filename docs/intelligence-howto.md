@@ -14,7 +14,8 @@ obvious cases; a small judge model is asked only when the rules are unsure.
 
 - An easy ask (a lookup, a rename, a conversion) runs that one turn on the quick model.
 - A chore inside a long or code chat is handed to a helper, so the main model keeps its
-  context and its prompt cache.
+  context and its prompt cache. The helper runs on the model set for delegation on the
+  gateway, not on the quick model.
 - Anything hard, anything with attachments, and anything the judge is unsure about stays on
   the chat's own model.
 
@@ -23,6 +24,8 @@ obvious cases; a small judge model is asked only when the rules are unsure.
 
 **Choose the quick model:** Settings > Intelligence > Quick model. "Let Hermes pick" uses the
 fastest model your subscriptions cover; metered models are listed last and never picked for you.
+With no subscription model available nothing is routed, and every message goes to the chat's
+own model.
 
 ## Topic branches: a chat that became two chats
 
@@ -42,13 +45,18 @@ all in a chat where you declined twice.
 
 ## Branch map: see how a conversation split
 
-Open it from the branch button in a chat's header (shown when the chat has a parent or
-branches). Each chat in the family is one row on a rail, with the words that started it,
-whether you or Hermes made it, and whether it was merged back. Tap a row to open that chat.
-In the parent, each branch also shows as a small marker at the reply it left from.
+Open it from the branch button in a chat's header. The button appears when the chat has a
+parent or branches, and its badge counts the other chats in the family. Each chat is one row
+on a rail, with the words that started it, an "auto" tag when Hermes made it, and a mark when
+it was merged back. The chat you have open is filled in. Tap a row to open that chat. Deep
+nesting folds into "+N nested branches"; tap it to open them out.
 
-**Merge back:** from a branch, "Bring back to <parent>" posts the branch's conclusions into
-the parent as one message.
+In the parent, each branch also shows as a small rail marker under the reply it left from.
+Tap the marker to open the branch.
+
+**Bring conclusions back:** in the map, open a branch's menu (the three dots, or a long press)
+and choose **Bring conclusions back**. Hermes writes what the branch settled and sends it into
+the parent as one message. The branch is then marked as merged.
 
 ## Wiki capture: keep what a round taught
 
@@ -60,8 +68,10 @@ Settings > Intelligence > Wiki.
 - **Automatic.** Notes are saved when the round ends; the card shows what was kept.
 - **Off.** Nothing is written.
 
-Short rounds never produce a card. Notes go to the wiki folder shown under the setting, with
-the same structure the wiki skills use. The wiki also works the other way: Hermes searches
+Short rounds never produce a card. Notes go to the inbox folder of the wiki shown under the
+setting. A note that holds a password or key is refused, and the card says so. Capture, wiki
+search and wiki-stored mind maps all need the wiki's folder set on the gateway
+(`assist.capture.wiki_path`). The wiki also works the other way: Hermes searches
 it for context when a question touches something already written down.
 
 ## Eagerness to enrich: how readily answers become cards
@@ -76,7 +86,7 @@ Settings > Intelligence > Answers. Five steps:
 | Eager | Reaches for visuals and controls whenever they could help. |
 | Showcase | The richest form that fits, with follow-up controls offered freely. |
 
-The change applies to the next reply.
+The change applies to chats started after it; a chat already open keeps the level it began with.
 
 ## Optional packs for richer answers
 
@@ -91,17 +101,32 @@ Home and follow-up actions under replies.
 
 ## Mind maps
 
-More > Mind maps. A map is a Markdown nested list in your vault, so Obsidian opens the same
-file.
+More > Mind maps. A map is a Markdown nested list. When the gateway has a wiki, maps are notes
+in its "Mind Maps" folder, so Obsidian opens the same file; otherwise they stay on the phone
+and move to the wiki the first time one is there.
 
-- Tap a node to select it; tap **+** on it to add a child; type and press Enter for a sibling.
-- Drag a node onto another to move it. Tap the fold dot to hide or show a subtree.
-- **Outline** shows the same map as an indented list; edits in either view are the same edits.
-- **Expand** on a node asks Hermes for children. They appear as ghost nodes; tap the ones to keep.
-- In a chat, **Map this chat** makes a map of the conversation so far.
-- Undo and redo are in the toolbar. Maps save by themselves a moment after you stop typing.
+- **Select and edit:** tap a node to select it; tap it again, or double-tap, to edit its text.
+- **Add:** the large **+** beside a selected node adds a child, the small **+** below it adds
+  a sibling. While typing, Enter starts the next sibling, and the bar above the keyboard has
+  Sibling, Child, Outdent, Indent and Done.
+- **Move:** long-press a node and drag it onto another. The target is ringed.
+- **Fold:** tap the dot on a node to hide its branch; the dot then shows how many are hidden.
+- **Focus:** select a node and choose Focus to see that branch as its own map.
+- **Outline:** the list button shows the same map as an indented list. Both views share one
+  undo history.
+- **Expand:** select a node and choose **Expand**. Hermes proposes children as dashed ghost
+  nodes. Tap one to keep it, or use **Add all** or **Dismiss** in the bar. Nothing is added
+  until you accept it.
+- **Map this chat:** in a chat, open the chat menu (the mark at the top right) and choose
+  **Map this chat**. Hermes draws the conversation as a map and opens it.
+- **Save and share:** maps save by themselves a moment after a change. The menu exports OPML
+  or an Obsidian Canvas, and shares the Markdown.
+- A wide screen draws the map on both sides of the centre; a phone draws it to the right.
 
 ## Gemini on your Google AI Ultra plan
+
+This route is off until it is switched on at the gateway (`google_ai_ultra.enabled`). Until
+then the page says so and offers no sign-in.
 
 Settings > Gemini > Google AI Ultra. Tap **Sign in with Google**, finish in the browser, and
 the page updates by itself. The sign-in is held on the gateway; the phone stores nothing.
@@ -110,7 +135,7 @@ the page updates by itself. The sign-in is held on the gateway; the phone stores
   thinking levels. They then appear in every model picker and as auto-route candidates.
 - The plan has a monthly allowance. When it runs out the route reads "Paused until <time>";
   Hermes does not switch to another model behind your back.
-- The sign-in lasts seven days; the page shows the date to sign in again by.
+- The page shows the date to sign in again by.
 - This is Google's pilot and runs until 9 January 2027.
 
 If the browser shows an error page after you sign in, copy its address and paste it into the

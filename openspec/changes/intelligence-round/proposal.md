@@ -50,3 +50,22 @@ for three-way modes, `Slider` with stops for the tuner, list groups with segment
 `tertiary`/`tertiaryContainer` for assist's own accents, colours from the scheme only.
 Deviation: the auto-route row draws a `Switch` inside a clickable `Surface` instead of a
 `ListItem`, so the whole row is one 64 dp target inside the bottom sheet.
+
+## Material 3 Expressive deviations
+
+Recorded as the design spec asks; each is deliberate.
+
+- **Branch map is a bottom sheet at every width**, opened fully expanded. The app has no side
+  sheet, and a half-open sheet could leave the open chat's row off screen.
+- **Branch count badge uses primary**, not the default error colour: it is a count, not an alert.
+- **Branch map scrolls to the open chat with a jump**, not an animation; the animated scroll did
+  not move the list inside the sheet. Row entry still animates, and reduced motion is honoured.
+- **Mind map nodes and their "+" handles are drawn on a canvas**, not built from components, so a
+  thousand nodes stay smooth. The handles' touch areas are smaller than 48dp; the selection bar
+  and the typing bar give full-size controls for the same actions, and TalkBack has custom
+  actions on every node.
+- **Mind map branch colours** are six hues derived from the colour scheme in `ui/theme`
+  (`mindMapBranchPalette`), because one branch must be told from the next.
+- **The mind map's inline editor** uses the value-based `BasicTextField`, which is deprecated.
+- **The assist rows in the transcript** (route line, branch offer, capture card) are quiet
+  one-line rows, not cards with emphasis, so they never compete with the reply.

@@ -122,6 +122,7 @@ fun IntelligenceScreen(onBack: () -> Unit) {
                                     modifier = Modifier.fillMaxWidth().semantics { stateDescription = step.first },
                                 )
                                 Text(step.second, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Experimental. Applies to chats you start from now on.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                             }
                         }
                     }

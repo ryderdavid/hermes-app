@@ -155,9 +155,9 @@ fun BranchMapContent(
     }
 }
 
-/** "4 chats · 2 running". */
+/** "4 chats · 2 live". */
 internal fun branchMapSummary(graph: BranchGraph): String =
-    listOfNotNull("${graph.chatCount} chats", if (graph.runningCount > 0) "${graph.runningCount} running" else null).joinToString(" · ")
+    listOfNotNull("${graph.chatCount} chats", if (graph.runningCount > 0) "${graph.runningCount} live" else null).joinToString(" · ")
 
 /**
  * What a screen reader says for a row: the chat, how it relates to its parent, and its state.
@@ -174,7 +174,7 @@ internal fun branchRowDescription(row: BranchRow, started: String): String {
     val states = listOfNotNull(
         if (row.auto) "automatic" else null,
         if (row.mergedBackAt != null) "conclusions brought back" else null,
-        if (row.running) "running" else null,
+        if (row.running) "live" else null,
         if (row.isCurrent) "the chat you have open" else null,
         if (row.missing) "no longer on the server" else null,
     )

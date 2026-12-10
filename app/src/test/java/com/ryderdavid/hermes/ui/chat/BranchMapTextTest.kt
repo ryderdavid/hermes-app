@@ -20,7 +20,7 @@ class BranchMapTextTest {
         val g = buildBranchGraph(links, "c", "b", chats)
         assertEquals("Trunk. Where this family of chats began", branchRowDescription(g.rows[0], ""))
         assertEquals(
-            "Side. Branch of Trunk, started 2 hours ago, automatic, conclusions brought back, running, the chat you have open",
+            "Side. Branch of Trunk, started 2 hours ago, automatic, conclusions brought back, live, the chat you have open",
             branchRowDescription(g.rows[1], "2 hours ago"),
         )
         assertEquals("Deeper. Branch of Side", branchRowDescription(g.rows[2], ""))
@@ -31,7 +31,7 @@ class BranchMapTextTest {
 
     @Test
     fun summaryCountsChatsAndRunning() {
-        assertEquals("4 chats · 1 running", branchMapSummary(buildBranchGraph(links, "c", "b", chats)))
+        assertEquals("4 chats · 1 live", branchMapSummary(buildBranchGraph(links, "c", "b", chats)))
         assertEquals("4 chats", branchMapSummary(buildBranchGraph(links, "c", "b", emptyList(), chatsComplete = false)))
     }
 

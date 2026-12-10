@@ -397,7 +397,9 @@ class ChatController(
         scope.launch {
             try {
                 val saved = assist.saveCapture(current.notes)
-                updateCapture(item.key) { it.copy(saving = false, saved = saved.map { n -> n.path }) }
+                // The gateway refuses a note that holds a secret or has no body; none saved is a failure to show.
+                if (saved.isEmpty()) updateCapture(item.key) { it.copy(saving = false, error = "The wiki refused these notes (a secret, or nothing to keep).") }
+                else updateCapture(item.key) { it.copy(saving = false, saved = saved.map { n -> n.path }) }
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 updateCapture(item.key) { it.copy(saving = false, error = e.friendlyMessage()) }
