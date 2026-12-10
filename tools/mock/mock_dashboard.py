@@ -1040,6 +1040,8 @@ def extra_route(method, path, body):
     data = json.loads(body) if body else {}
     sb = SB.sb_route(method, p, q)
     if sb is not None: return sb
+    push = SB.push_route(method, p, q, data)
+    if push is not None: return push
     if p == "/api/fs/default-cwd": return {"cwd": ROOT, "branch": "main"}
     if p == "/api/fs/list":
         target = q.get("path", ROOT).rstrip("/") or "/"
