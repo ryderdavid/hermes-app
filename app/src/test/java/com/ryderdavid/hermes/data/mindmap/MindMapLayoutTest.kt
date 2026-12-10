@@ -192,4 +192,19 @@ class MindMapLayoutTest {
         val fan = MindNode("r", "root", children = (0 until 500).map { MindNode("f$it", "f$it") })
         assertNoOverlap(MindMapLayout.layout(fan, ::size, true, spacing))
     }
+
+    @Test fun keptSidesWinOverBalanceButNotOverExplicitSides() {
+        val kids = (0 until 6).map { MindNode("k$it", "k$it", side = if (it == 5) MindSide.Right else null) }
+        val root = MindNode("r", "root", children = kids)
+        val keep = mapOf("k0" to MindSide.Left, "k1" to MindSide.Left, "k5" to MindSide.Left)
+        val r = MindMapLayout.layout(root, ::size, true, spacing, keep)
+        assertEquals(MindSide.Left, r["k0"]!!.side)
+        assertEquals(MindSide.Left, r["k1"]!!.side)
+        assertEquals(MindSide.Right, r["k5"]!!.side)
+        // The rest still fill what is left of the balance.
+        assertTrue(r.nodes.count { it.depth == 1 && it.side == MindSide.Right } >= 2)
+        assertNoOverlap(r)
+        // One-sided layouts ignore kept sides.
+        assertTrue(MindMapLayout.layout(root, ::size, false, spacing, keep).nodes.all { it.side == MindSide.Right })
+    }
 }

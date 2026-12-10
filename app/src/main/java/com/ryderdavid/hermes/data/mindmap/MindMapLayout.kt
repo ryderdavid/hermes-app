@@ -59,6 +59,12 @@ class MindMapLayoutResult(
     fun moved(dx: Float, dy: Float): MindMapLayoutResult =
         if (dx == 0f && dy == 0f) this else MindMapLayoutResult(nodes.map { it.moved(dx, dy) }, left + dx, top + dy, right + dx, bottom + dy)
 
+    /** The same picture in other units (pixels to dp, say). */
+    fun scaled(f: Float): MindMapLayoutResult = MindMapLayoutResult(
+        nodes.map { PlacedNode(it.node, it.parentId, it.depth, it.side, it.branch, it.x * f, it.y * f, it.width * f, it.height * f) },
+        left * f, top * f, right * f, bottom * f,
+    )
+
     companion object {
         val Empty = MindMapLayoutResult(emptyList(), 0f, 0f, 0f, 0f)
     }
@@ -80,14 +86,20 @@ object MindMapLayout {
         sizes: (MindNode) -> NodeSize,
         twoSided: Boolean = true,
         spacing: LayoutSpacing = LayoutSpacing(),
+        /**
+         * Sides to keep for first-level branches that have no explicit side, by node id: what
+         * the view showed last, so a branch does not change sides just because it grew.
+         */
+        keepSides: Map<String, MindSide> = emptyMap(),
     ): MindMapLayoutResult {
         val rootSize = sizes(root)
-        val kids = if (root.folded) emptyList() else root.children
+        // The centre is never drawn folded: a map must always show its first level.
+        val kids = root.children
         val out = ArrayList<PlacedNode>(64)
         out += PlacedNode(root, null, 0, MindSide.Right, -1, -rootSize.width / 2f, -rootSize.height / 2f, rootSize.width, rootSize.height)
         if (kids.isEmpty()) return finish(out)
 
-        val sides = assignSides(kids, sizes, twoSided, spacing)
+        val sides = assignSides(kids, sizes, twoSided, spacing, keepSides)
         for (side in MindSide.entries) {
             val indices = kids.indices.filter { sides[it] == side }
             if (indices.isEmpty()) continue
@@ -109,15 +121,21 @@ object MindMapLayout {
      * Right first, in order, until the right side holds half the summed height; the rest go
      * left. A branch with an explicit side keeps it. One-sided layouts put everything right.
      */
-    internal fun assignSides(kids: List<MindNode>, sizes: (MindNode) -> NodeSize, twoSided: Boolean, spacing: LayoutSpacing): Array<MindSide> {
+    internal fun assignSides(
+        kids: List<MindNode>,
+        sizes: (MindNode) -> NodeSize,
+        twoSided: Boolean,
+        spacing: LayoutSpacing,
+        keepSides: Map<String, MindSide> = emptyMap(),
+    ): Array<MindSide> {
         if (!twoSided) return Array(kids.size) { MindSide.Right }
         val heights = FloatArray(kids.size) { subtreeHeight(kids[it], sizes, spacing) }
         val total = heights.sum()
         var right = 0f
-        for (i in kids.indices) if (kids[i].side == MindSide.Right) right += heights[i]
+        for (i in kids.indices) if ((kids[i].side ?: keepSides[kids[i].id]) == MindSide.Right) right += heights[i]
         var filling = true
         return Array(kids.size) { i ->
-            kids[i].side ?: if (filling && right < total / 2f) {
+            kids[i].side ?: keepSides[kids[i].id] ?: if (filling && right < total / 2f) {
                 right += heights[i]
                 MindSide.Right
             } else {

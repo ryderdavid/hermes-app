@@ -53,3 +53,7 @@ sealed interface TopLevel : NavKey
 /** Packs of starters, reply actions and links. */
 @Serializable data object ExtensionsRoute : NavKey
 @Serializable data class ExtensionRoute(val id: String) : NavKey
+/** The list of mind maps. */
+@Serializable data object MindMapsRoute : NavKey
+/** One mind map, by its name in the store. A name the store does not have opens a new, empty map. */
+@Serializable data class MindMapRoute(val name: String) : NavKey
