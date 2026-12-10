@@ -79,6 +79,7 @@ import com.ryderdavid.hermes.core.model.Project
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import com.ryderdavid.hermes.core.model.Session
 import com.ryderdavid.hermes.data.workspace.Workspace
+import com.ryderdavid.hermes.ui.components.FluentIcons
 import com.ryderdavid.hermes.ui.components.HermesScaffold
 import com.ryderdavid.hermes.ui.components.HermesExtendedFab
 import com.ryderdavid.hermes.ui.components.LoadContent
@@ -86,6 +87,8 @@ import com.ryderdavid.hermes.ui.components.LoadViewModel
 import com.ryderdavid.hermes.ui.components.MessageState
 import com.ryderdavid.hermes.ui.navigation.ChatRoute
 import com.ryderdavid.hermes.ui.navigation.ProjectRoute
+import com.ryderdavid.hermes.ui.shell.LocalCompactFloatingNav
+import com.ryderdavid.hermes.ui.shell.LocalNewProjectTrigger
 import com.ryderdavid.hermes.ui.shell.ServerMenuButton
 import com.ryderdavid.hermes.ui.util.LocalWorkspace
 import com.ryderdavid.hermes.core.network.SocketState
@@ -108,11 +111,24 @@ fun ProjectsScreen(onNavigate: (NavKey) -> Unit) {
     var creating by remember { mutableStateOf(false) }
     val supported = workspace.usesSocket && state.data != null
 
+    val compactFloatingNav = LocalCompactFloatingNav.current
+    val newProjectTrigger = LocalNewProjectTrigger.current
+    var handledTrigger by remember { mutableStateOf(newProjectTrigger) }
+    androidx.compose.runtime.LaunchedEffect(newProjectTrigger, supported) {
+        if (newProjectTrigger != handledTrigger) {
+            handledTrigger = newProjectTrigger
+            if (supported) creating = true
+        }
+    }
+
     HermesScaffold(
         title = "Projects",
+        enterAlways = true,
         actions = { ServerMenuButton(onNavigate) },
         floatingActionButton = {
-            if (supported) HermesExtendedFab("New project", Icons.Rounded.CreateNewFolder, { creating = true })
+            if (supported && !compactFloatingNav) {
+                HermesExtendedFab("New project", FluentIcons.FolderAddFilled, { creating = true })
+            }
         },
     ) { padding ->
         if (!workspace.usesSocket) {
@@ -226,8 +242,7 @@ private fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, String?, 
 }
 
 class ProjectViewModel(workspace: Workspace, id: String) : LoadViewModel<List<Session>>({
-    val ids = workspace.projectSessionIds(id)
-    ids.mapNotNull { sid -> runCatching { workspace.api.session(sid) }.getOrNull() }
+    workspace.projectSessions(id)
 })
 
 /** Chats the project page shows before "Show all". */
@@ -257,8 +272,10 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     } else {
         null
     }
-    LifecycleStartEffect(controller) {
+    var startedOnce by remember(id) { mutableStateOf(false) }
+    LifecycleStartEffect(controller, vm) {
         controller?.setVisible(true)
+        if (startedOnce) vm.refresh() else startedOnce = true
         onStopOrDispose { controller?.setVisible(false) }
     }
     val coroutines = rememberCoroutineScope()
@@ -283,7 +300,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
         subtitle = "Project",
         onBack = onBack,
         actions = {
-            TooltipIconButton(Icons.Rounded.Folder, "Project files", {
+            TooltipIconButton(FluentIcons.FolderRegular, "Project files", {
                 coroutines.launch {
                     val folder = runCatching { workspace.projectFolder(id) }.getOrNull()
                     onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute(path = folder))
@@ -292,7 +309,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
             TooltipIconButton(Icons.Rounded.OpenInFull, "Full board", openBoard)
         },
         floatingActionButton = {
-            HermesExtendedFab("New chat", Icons.Rounded.Add, { onNavigate(ChatRoute(projectId = id)) })
+            HermesExtendedFab("New chat", FluentIcons.ChatAddFilled, { onNavigate(ChatRoute(projectId = id)) })
         },
     ) { padding ->
         val pull = rememberPullToRefreshState()
@@ -340,7 +357,7 @@ private fun LazyListScope.chatsSection(
             Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(40.dp)) }
         }
         sessions.isEmpty() -> item(key = "chats-note") {
-            InlineNote(Icons.Rounded.ChatBubbleOutline, "No chats in this project yet. Start one and it lands here, above the board.")
+            InlineNote(FluentIcons.ChatRegular, "No chats in this project yet. Start one and it lands here, above the board.")
         }
         else -> {
             val sorted = sessions.sortedWith(compareByDescending<Session> { it.pinned }.thenByDescending { it.sortTime })

@@ -2,15 +2,20 @@ package com.ryderdavid.hermes.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
@@ -43,6 +48,23 @@ fun LoadingState(modifier: Modifier = Modifier) {
     }
 }
 
+internal data class EmptyStateSizing(
+    val badgeDp: Int,
+    val iconDp: Int,
+    val verticalPaddingDp: Int,
+    val spacingDp: Int,
+    val showBody: Boolean,
+) {
+    companion object {
+        /** Scales the hero badge down on tight viewports (e.g., IME open) while keeping it 1:1 square. */
+        fun forHeight(availableHeightDp: Float): EmptyStateSizing = when {
+            availableHeightDp >= 260f -> EmptyStateSizing(96, 40, 32, 12, showBody = true)
+            availableHeightDp >= 180f -> EmptyStateSizing(72, 32, 16, 8, showBody = true)
+            else -> EmptyStateSizing(56, 26, 8, 6, showBody = availableHeightDp >= 140f)
+        }
+    }
+}
+
 /**
  * Empty or error state: the icon sits in an M3 Expressive "cookie" shape,
  * then a headline, a line of guidance and an optional action.
@@ -57,21 +79,25 @@ fun MessageState(
     onAction: (() -> Unit)? = null,
     isError: Boolean = false,
 ) {
-    Box(modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val sizing = EmptyStateSizing.forHeight(maxHeight.value)
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.widthIn(max = 420.dp),
+            verticalArrangement = Arrangement.spacedBy(sizing.spacingDp.dp),
+            modifier = Modifier
+                .widthIn(max = 420.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 32.dp, vertical = sizing.verticalPaddingDp.dp),
         ) {
             val container = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
             val onContainer = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
             Surface(
                 color = container,
                 shape = MaterialShapes.Cookie9Sided.toShape(),
-                modifier = Modifier.size(96.dp),
+                modifier = Modifier.requiredSize(sizing.badgeDp.dp).aspectRatio(1f),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, null, tint = onContainer, modifier = Modifier.size(40.dp))
+                    Icon(icon, null, tint = onContainer, modifier = Modifier.size(sizing.iconDp.dp))
                 }
             }
             Text(
@@ -79,7 +105,7 @@ fun MessageState(
                 style = MaterialTheme.typography.headlineSmallEmphasized,
                 textAlign = TextAlign.Center,
             )
-            if (body != null) {
+            if (body != null && sizing.showBody) {
                 Text(
                     body,
                     style = MaterialTheme.typography.bodyLarge,

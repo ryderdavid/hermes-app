@@ -9,6 +9,7 @@ import com.ryderdavid.hermes.core.model.ModelProvider
 import com.ryderdavid.hermes.core.model.PendingRequest
 import com.ryderdavid.hermes.core.model.Project
 import com.ryderdavid.hermes.core.model.ResolvedConnection
+import com.ryderdavid.hermes.core.model.Session
 import com.ryderdavid.hermes.core.network.DashboardApi
 import com.ryderdavid.hermes.core.network.GatewayApi
 import com.ryderdavid.hermes.core.network.GatewaySocket
@@ -173,12 +174,18 @@ class Workspace(val resolved: ResolvedConnection) {
         socket?.call("projects.archive", buildJsonObject { put("id", id); if (restore) put("restore", true) })
     }
 
-    suspend fun projectSessionIds(id: String): List<String> {
+    suspend fun projectSessionIds(id: String): List<String> =
+        projectSessions(id).map { it.id }
+
+    suspend fun projectSessions(id: String): List<Session> {
         val s = socket ?: return emptyList()
         s.awaitReady()
-        val project = s.call("projects.project_sessions", buildJsonObject { put("project_id", id); put("session_limit", 50) }).obj
-            ?.get("project").obj
-        return project?.arrAt("sessions")?.mapNotNull { it.obj?.str("id", "session_id", "session_key") }.orEmpty()
+        val result = s.call("projects.project_sessions", buildJsonObject { put("project_id", id); put("session_limit", 50) }).obj
+        val parsed = parseProjectSessions(result)
+        return parsed.map { session ->
+            val isStub = session.title == null && session.preview == null && session.startedAt == null && session.lastActive == null
+            if (isStub) runCatching { api.session(session.id) }.getOrNull() ?: session else session
+        }
     }
 
     suspend fun keys(): List<KeySlot>? {
@@ -194,6 +201,50 @@ class Workspace(val resolved: ResolvedConnection) {
                 source = o.str("source"),
                 last4 = o.str("last4"),
             )
+        }
+    }
+
+    companion object {
+        /**
+         * Extracts hydrated [Session] rows from a `projects.project_sessions` result.
+         * Handles the gateway's `project.repos[*].lanes[*].sessions` tree as well as
+         * direct `project.sessions`, `unassigned_sessions`, `preview_sessions`, and
+         * top-level `sessions` arrays, deduped by session ID.
+         */
+        internal fun parseProjectSessions(result: kotlinx.serialization.json.JsonObject?): List<Session> {
+            if (result == null) return emptyList()
+            val project = result["project"].obj ?: result
+            val rawObjects = buildList<kotlinx.serialization.json.JsonObject> {
+                project.arrAt("repos")?.forEach { repoEl ->
+                    val repo = repoEl.obj ?: return@forEach
+                    repo.arrAt("lanes")?.forEach { laneEl ->
+                        laneEl.obj?.arrAt("sessions")?.mapNotNull { it.obj }?.let(::addAll)
+                    }
+                    repo.arrAt("sessions")?.mapNotNull { it.obj }?.let(::addAll)
+                }
+                project.arrAt("sessions")?.mapNotNull { it.obj }?.let(::addAll)
+                project.arrAt("unassigned_sessions")?.mapNotNull { it.obj }?.let(::addAll)
+                project.arrAt("preview_sessions")?.mapNotNull { it.obj }?.let(::addAll)
+                if (project !== result) {
+                    result.arrAt("sessions")?.mapNotNull { it.obj }?.let(::addAll)
+                }
+            }
+            val byId = LinkedHashMap<String, Session>()
+            for (o in rawObjects) {
+                val parsed = Session.parse(o) ?: o.str("session_key")?.let { key ->
+                    Session(
+                        id = key, title = o.str("title"), model = o.str("model"), source = o.str("source"),
+                        messageCount = 0, preview = o.str("preview", "snippet"),
+                        startedAt = null, endedAt = null, lastActive = null,
+                        pinned = false, archived = false, isActiveFlag = null,
+                    )
+                } ?: continue
+                val existing = byId[parsed.id]
+                if (existing == null || (existing.title == null && parsed.title != null) || (existing.sortTime == 0.0 && parsed.sortTime > 0.0)) {
+                    byId[parsed.id] = parsed
+                }
+            }
+            return byId.values.toList()
         }
     }
 

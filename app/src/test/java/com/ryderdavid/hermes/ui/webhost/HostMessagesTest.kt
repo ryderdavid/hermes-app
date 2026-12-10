@@ -60,6 +60,25 @@ class HostMessagesTest {
         assertTrue(ArtifactHtml.inject("﻿<p>x</p>").startsWith("﻿<meta"))
     }
 
+    @Test fun artifactHtmlAdaptiveColorSchemeSyncsAppTheme() {
+        val adaptive = "<!doctype html><html><head><meta name=\"hermes-color-scheme\" content=\"adaptive\"></head><body>x</body></html>"
+        val plain = "<!doctype html><html><head><title>Plain</title></head><body>x</body></html>"
+        assertTrue(ArtifactHtml.isAdaptiveColorScheme(adaptive))
+        assertFalse(ArtifactHtml.isAdaptiveColorScheme(plain))
+
+        val darkOut = ArtifactHtml.inject(adaptive, darkTheme = true)
+        assertTrue(darkOut.contains("setAttribute('data-hermes-color-scheme','dark')"))
+        assertEquals(darkOut, ArtifactHtml.inject(darkOut, darkTheme = true))
+
+        val lightOut = ArtifactHtml.inject(darkOut, darkTheme = false)
+        assertTrue(lightOut.contains("setAttribute('data-hermes-color-scheme','light')"))
+        assertFalse(lightOut.contains("'dark'"))
+
+        // Non-adaptive pages do not receive the scheme script.
+        val plainOut = ArtifactHtml.inject(plain, darkTheme = true)
+        assertFalse(plainOut.contains("data-hermes-color-scheme"))
+    }
+
     @Test fun rendererTiers() {
         assertEquals(TrustTier.T0, TrustTier.rendererTier("a2ui"))
         assertEquals(TrustTier.T1, TrustTier.rendererTier("vega_lite"))
