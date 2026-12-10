@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.boards
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -115,7 +116,7 @@ fun ProjectBoardScreen(projectId: String, projectName: String, onNavigate: (NavK
         collapsible = false,
         actions = { TooltipIconButton(Icons.Rounded.Refresh, "Refresh board", vm::refresh) },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(padding).belowHeader()) {
             val waiting = socketState != SocketState.Ready && (state.load == BoardLoad.Loading || state.load == BoardLoad.Failed)
             if (waiting) {
                 ReconnectingState(workspace.serverName, onTryNow = { workspace.reconnectNow("try now") }, body = "The board loads as soon as the connection is back.")

@@ -1,5 +1,12 @@
 package com.ryderdavid.hermes.ui.chat
 
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.runtime.CompositionLocalProvider
+import com.ryderdavid.hermes.ui.components.FloatingHeaderRow
+import com.ryderdavid.hermes.ui.components.HeaderScrim
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -178,44 +185,24 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
             }
         }
     }
-    val headerScroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val surface = MaterialTheme.colorScheme.surface
     val density = androidx.compose.ui.platform.LocalDensity.current
     var composerAreaPx by remember { mutableIntStateOf(0) }
     val composerArea = with(density) { composerAreaPx.toDp() }
     Scaffold(
         // Fold detection sits outside the header so it sees every drag before the header consumes it.
-        modifier = Modifier.nestedScroll(foldOnScrollUp).nestedScroll(headerScroll.nestedScrollConnection),
-        topBar = {
-            TopAppBar(
-                title = { Text(state.title?.takeIf { it.isNotBlank() } ?: if (state.sessionId == null) "New chat" else "Chat", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                subtitle = { ChatSubtitle(state.running, state.turnStartedAt, state.connecting, state.model?.label, state.contextUsed, state.contextMax) },
-                navigationIcon = { if (compact) TooltipIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) },
-                actions = {
-                    ChatMenu(
-                        canRename = state.sessionId != null,
-                        onRename = { renaming = true },
-                        onRefresh = vm::refresh,
-                        onShare = {
-                            val transcript = state.items.filterIsInstance<TranscriptItem.Message>().joinToString("\n\n") {
-                                (if (it.role == Role.User) "You: " else "Hermes: ") + it.text
-                            }
-                            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, transcript) }, null))
-                        },
-                        onInsertFile = { onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute(pickForChat = vm.controller.key, sessionId = state.sessionId)) },
-                    )
-                },
-                scrollBehavior = headerScroll,
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = surface, scrolledContainerColor = surface),
-            )
-        },
+        modifier = Modifier.nestedScroll(foldOnScrollUp),
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0),
         containerColor = MaterialTheme.colorScheme.surface,
     ) { padding ->
         // The transcript runs edge to edge under a floating composer; fades at the
         // top (under the header) and bottom (below the composer) soften the scroll-under.
-        Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding()) {
+        // The header floats over the transcript (no bar): back + title share one pill, the
+        // menu sits in its own, and the transcript scrolls underneath both.
+        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val headerInset = statusTop + 68.dp
+        Box(Modifier.fillMaxSize().imePadding()) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -229,14 +216,14 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     },
             ) {
                 when {
-                    state.loadingHistory && state.items.isEmpty() -> Box(Modifier.padding(bottom = composerArea)) { LoadingState() }
-                    state.items.isEmpty() && !state.running -> Box(Modifier.padding(bottom = composerArea)) {
+                    state.loadingHistory && state.items.isEmpty() -> Box(Modifier.padding(top = headerInset, bottom = composerArea)) { LoadingState() }
+                    state.items.isEmpty() && !state.running -> Box(Modifier.padding(top = headerInset, bottom = composerArea)) {
                         EmptyChat(state.connecting, state.sessionId == null && state.error != null, vm::retry)
                     }
                     else -> LazyColumn(
                         state = listState,
                         reverseLayout = true,
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = composerArea + 8.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headerInset + 8.dp, bottom = composerArea + 8.dp),
                         verticalArrangement = Arrangement.spacedBy(if (client.chatDensity == ChatDensity.Compact) 6.dp else 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxSize(),
@@ -269,13 +256,40 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     }
                 }
             }
-            // Top fade: content dissolves as it slides under the header.
-            Box(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(20.dp)
-                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(surface, surface.copy(alpha = 0f)))),
+            // Top fade: content dissolves as it slides under the floating header.
+            HeaderScrim(statusTop) { 1f }
+            FloatingHeaderRow(
+                navigationIcon = if (compact) { { TooltipIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) } } else null,
+                lead = {
+                    Column {
+                        Text(
+                            state.title?.takeIf { it.isNotBlank() } ?: if (state.sessionId == null) "New chat" else "Chat",
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+                            ProvideTextStyle(MaterialTheme.typography.bodySmall) {
+                                ChatSubtitle(state.running, state.turnStartedAt, state.connecting, state.model?.label, state.contextUsed, state.contextMax)
+                            }
+                        }
+                    }
+                },
+                actions = {
+                    ChatMenu(
+                        canRename = state.sessionId != null,
+                        onRename = { renaming = true },
+                        onRefresh = vm::refresh,
+                        onShare = {
+                            val transcript = state.items.filterIsInstance<TranscriptItem.Message>().joinToString("\n\n") {
+                                (if (it.role == Role.User) "You: " else "Hermes: ") + it.text
+                            }
+                            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, transcript) }, null))
+                        },
+                        onInsertFile = { onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute(pickForChat = vm.controller.key, sessionId = state.sessionId)) },
+                    )
+                },
+                modifier = Modifier.padding(top = statusTop),
             )
             // Bottom fade: from mid-composer down to the app's bottom edge.
             Box(

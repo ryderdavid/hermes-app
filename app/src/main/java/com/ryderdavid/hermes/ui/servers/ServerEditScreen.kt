@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.servers
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
@@ -101,6 +102,7 @@ fun ServerEditScreen(id: String?, onDone: () -> Unit, onBack: (() -> Unit)? = on
                 .padding(padding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
+                .belowHeader()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

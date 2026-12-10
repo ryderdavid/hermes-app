@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.gemini
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -196,7 +197,7 @@ fun GeminiSettingsScreen(onBack: () -> Unit) {
             )
             else -> LazyColumn(
                 Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
+                contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp).belowHeader(),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

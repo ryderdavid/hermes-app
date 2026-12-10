@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.cron
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
@@ -105,7 +106,7 @@ fun CronScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
             } else {
                 LazyColumn(
                     Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp),
+                    contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp).belowHeader(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -214,7 +215,7 @@ fun CronEditScreen(id: String?, onBack: () -> Unit) {
 
     HermesScaffold(title = if (id == null) "New job" else "Edit job", onBack = onBack, collapsible = false) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).belowHeader().padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.widthIn(max = ReadableWidth.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -283,7 +284,7 @@ fun CronRunsScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBac
     HermesScaffold(title = "Runs", subtitle = name, onBack = onBack) { padding ->
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { runs ->
             if (runs.isEmpty()) MessageState(Icons.Rounded.History, "No runs yet")
-            else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
+            else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp).belowHeader()) {
                 sessionGroups(runs, onOpen = { onNavigate(ChatRoute(sessionId = it.id)) })
             }
         }

@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.settings
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -115,7 +116,7 @@ fun SettingsScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
     HermesScaffold(title = "Settings", onBack = onBack) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp).belowHeader(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             item {
@@ -199,7 +200,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
     HermesScaffold(title = "Appearance", onBack = onBack) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp).belowHeader(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             item { PreviewCard() }
@@ -337,7 +338,7 @@ fun AboutScreen(onBack: () -> Unit) {
     HermesScaffold(title = "About", onBack = onBack) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp).belowHeader(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             item {

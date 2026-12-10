@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.settings
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -82,7 +83,7 @@ fun NotificationSettingsScreen(onBack: () -> Unit) {
     HermesScaffold(title = "Notifications", onBack = onBack, snackbarHostState = snackbar) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp).belowHeader(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             if (!granted) item {

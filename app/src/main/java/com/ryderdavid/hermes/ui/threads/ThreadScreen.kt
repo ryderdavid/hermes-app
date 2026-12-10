@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.threads
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -98,7 +99,7 @@ fun ThreadScreen(route: ThreadRoute, onBack: () -> Unit) {
         Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(16.dp).belowHeader(),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.chats
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -141,7 +142,7 @@ fun ArchivedScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
             if (sessions.isEmpty()) {
                 MessageState(Icons.Rounded.Inventory2, "Nothing archived", body = "Quick chats the server archives show up here.")
             } else {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp).belowHeader()) {
                     sessionGroups(sessions, onOpen = { onNavigate(ChatRoute(sessionId = it.id)) })
                 }
             }

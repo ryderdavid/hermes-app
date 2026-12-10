@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.projects
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.rounded.CloudOff
@@ -143,7 +144,7 @@ fun ProjectsScreen(onNavigate: (NavKey) -> Unit) {
                 list.isEmpty() -> MessageState(Icons.Rounded.CreateNewFolder, "No projects yet", body = "Projects keep related chats and a folder together.")
                 else -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 220.dp),
-                    contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp),
+                    contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp).belowHeader(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize(),
@@ -307,9 +308,9 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
             onRefresh = { vm.refresh(); boardVm.refresh() },
             state = pull,
             modifier = Modifier.fillMaxSize().padding(padding),
-            indicator = { PullToRefreshDefaults.LoadingIndicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter)) },
+            indicator = { PullToRefreshDefaults.LoadingIndicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter).belowHeader()) },
         ) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 104.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 104.dp).belowHeader()) {
                 chatsSection(
                     state,
                     showAllChats,

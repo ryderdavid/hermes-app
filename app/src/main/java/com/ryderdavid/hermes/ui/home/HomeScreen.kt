@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.home
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,7 +95,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { sessions ->
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp),
+                contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp).belowHeader(),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 if (socket == SocketState.Failed || socket == SocketState.Reconnecting) {

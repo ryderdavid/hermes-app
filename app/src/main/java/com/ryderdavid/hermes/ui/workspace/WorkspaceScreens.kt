@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.workspace
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -65,7 +66,7 @@ fun SkillsScreen(onBack: () -> Unit) {
     HermesScaffold(title = "Skills", onBack = onBack) { padding ->
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { skills ->
             val filtered = skills.filter { query.isBlank() || it.name.contains(query, true) || it.description.orEmpty().contains(query, true) }
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp).belowHeader()) {
                 item {
                     OutlinedTextField(
                         query, { query = it }, placeholder = { Text("Search ${skills.size} skills") },
@@ -98,7 +99,7 @@ fun MemoryScreen(onBack: () -> Unit) {
             if (entries.isEmpty()) {
                 MessageState(Icons.Rounded.Memory, "Nothing remembered yet", body = "Ask Hermes to remember something and it shows up here.")
             } else {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp).belowHeader()) {
                     itemsIndexed(entries) { i, e ->
                         Segment(i, entries.size) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -126,7 +127,7 @@ fun KeysScreen(onBack: () -> Unit) {
                 MessageState(Icons.Rounded.Key, "No keys reported", body = "This gateway doesn't list keys, or none are set up.")
             } else {
                 val ordered = list.sortedBy { if (it.status == "working") 1 else 0 }
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp).belowHeader()) {
                     itemsIndexed(ordered, key = { _, k -> k.id }) { i, k ->
                         val (icon, label) = when (k.status) {
                             "working" -> Icons.Rounded.CheckCircle to "Working"

@@ -1,48 +1,135 @@
 package com.ryderdavid.hermes.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
- * Screen frame: by default a Google Photos-style top app bar that scrolls out
- * of view as content scrolls down and returns as soon as it scrolls back up
- * ([enterAlways]), with optional subtitle, back arrow for pushed screens, and
- * a snackbar host. [enterAlways] = false gives the M3 Expressive large
- * flexible bar that collapses instead. Form screens pass [collapsible] = false
- * for a pinned bar: the keyboard scrolls a focused field into view, which
- * would leave a scrolling bar stuck half-hidden.
+ * How far the floating header reaches down the screen. Scrolling content adds it to
+ * its own top content padding ([belowHeader]) so it starts below the header and then
+ * scrolls underneath it. Zero outside a floating header.
+ */
+val LocalHeaderInset = compositionLocalOf { 0.dp }
+
+/** These content paddings with the floating header's height added to the top. */
+@Composable
+fun PaddingValues.belowHeader(): PaddingValues {
+    val dir = LocalLayoutDirection.current
+    return PaddingValues(
+        start = calculateStartPadding(dir),
+        top = calculateTopPadding() + LocalHeaderInset.current,
+        end = calculateEndPadding(dir),
+        bottom = calculateBottomPadding(),
+    )
+}
+
+/** Top padding equal to the floating header, for content that does not scroll under it. */
+@Suppress("ModifierFactoryExtensionFunction", "ComposableModifierFactory")
+@Composable
+fun Modifier.belowHeader(): Modifier = padding(top = LocalHeaderInset.current)
+
+/** Row of floating pills: top gap under the status bar and pill height. */
+private val HeaderTopGap = 8.dp
+private val PillHeight = 52.dp
+private val HeadlineGap = 12.dp
+/** Scroll distance over which the big title folds into the lead pill. */
+private val MorphRange = 84.dp
+
+/**
+ * Tracks how far the content under the header has scrolled, from the scroll it
+ * actually consumed, so the big title can fold into the lead pill. Overscroll at the
+ * top resyncs it to zero.
+ */
+@Stable
+class HeaderScrollState {
+    var offset by mutableFloatStateOf(0f)
+    val connection = object : NestedScrollConnection {
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            offset = if (available.y > 0f) 0f else (offset - consumed.y).coerceAtLeast(0f)
+            return Offset.Zero
+        }
+    }
+}
+
+/**
+ * Screen frame with a floating Material 3 Expressive header instead of a bar: the
+ * navigation button and title share one pill at the leading edge, actions sit in a
+ * second pill at the trailing edge, and content scrolls underneath both under a soft
+ * fade. At the top of the content the title is a large headline; scrolling folds it
+ * into the lead pill and scrolling back to the top unfolds it again. Content must add
+ * [LocalHeaderInset] to its top content padding ([belowHeader]); the [PaddingValues]
+ * passed to [content] carry no top padding. Form screens pass [collapsible] = false
+ * for a header that is always folded, since the keyboard scrolls a focused field
+ * into view. [enterAlways] is kept for call-site compatibility and has no effect: the
+ * header never leaves the screen.
  */
 @Composable
 fun HermesScaffold(
@@ -55,74 +142,220 @@ fun HermesScaffold(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     contentWindowInsets: WindowInsets = androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
     collapsible: Boolean = true,
-    enterAlways: Boolean = true,
+    @Suppress("UNUSED_PARAMETER") enterAlways: Boolean = true,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val scrollBehavior = when {
-        !collapsible -> TopAppBarDefaults.pinnedScrollBehavior()
-        enterAlways -> TopAppBarDefaults.enterAlwaysScrollBehavior()
-        else -> TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    }
+    val header = remember { HeaderScrollState() }
+    // A new title (another folder, another file) starts with its list at the top.
+    LaunchedEffect(title) { header.offset = 0f }
     Scaffold(
-        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            if (enterAlways || !collapsible) {
-                TopAppBar(
-                    title = {
-                        androidx.compose.foundation.layout.Column {
-                            Text(
-                                title,
-                                style = MaterialTheme.typography.titleLargeEmphasized,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (subtitle != null) {
-                                Text(
-                                    subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    },
-                    navigationIcon = {
-                        if (onBack != null) {
-                            TooltipIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
-                        }
-                    },
-                    actions = actions,
-                    scrollBehavior = scrollBehavior,
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    ),
-                )
-            } else {
-                LargeFlexibleTopAppBar(
-                    title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    subtitle = subtitle?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
-                    navigationIcon = {
-                        if (onBack != null) {
-                            TooltipIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
-                        }
-                    },
-                    actions = actions,
-                    scrollBehavior = scrollBehavior,
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    ),
-                )
-            }
-        },
+        modifier = modifier.nestedScroll(header.connection),
         floatingActionButton = floatingActionButton,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = contentWindowInsets,
-        content = content,
+    ) { padding ->
+        val density = LocalDensity.current
+        val dir = LocalLayoutDirection.current
+        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        var headlineHeight by remember { mutableStateOf(if (collapsible) 64.dp else 0.dp) }
+        val rowBottom = statusTop + HeaderTopGap + PillHeight
+        val inset = if (collapsible) rowBottom + HeadlineGap + headlineHeight else rowBottom + 8.dp
+        val contentPadding = PaddingValues(
+            start = padding.calculateStartPadding(dir),
+            end = padding.calculateEndPadding(dir),
+            bottom = padding.calculateBottomPadding(),
+        )
+        val rangePx = with(density) { MorphRange.toPx() }
+        val fraction = if (collapsible) (header.offset / rangePx).coerceIn(0f, 1f) else 1f
+        val eased = 1f - (1f - fraction).pow(3)
+        var origin by remember { mutableStateOf(Offset.Zero) }
+        var target by remember { mutableStateOf<Rect?>(null) }
+
+        Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
+            CompositionLocalProvider(LocalHeaderInset provides inset) { content(contentPadding) }
+            HeaderScrim(statusTop) {
+                val o = header.offset
+                if (collapsible) ((o - 20.dp.toPx()) / 50.dp.toPx()).coerceIn(0f, 1f) else (o / 24.dp.toPx()).coerceIn(0f, 1f)
+            }
+            FloatingHeaderRow(
+                navigationIcon = onBack?.let { back -> { TooltipIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", back) } },
+                reveal = eased,
+                textAlpha = if (collapsible) ((fraction - 0.78f) / 0.22f).coerceIn(0f, 1f) else 1f,
+                lead = {
+                    HeaderTitle(title, subtitle, onTitlePositioned = { c -> target = c.boundsInRoot().translate(-origin) })
+                },
+                actions = actions,
+                modifier = Modifier.padding(top = statusTop),
+            )
+            if (collapsible) {
+                val baseX = 20.dp
+                val baseY = rowBottom + HeadlineGap
+                val titleStyle = MaterialTheme.typography.headlineLarge
+                val pillStyle = MaterialTheme.typography.titleMedium
+                val scaleTo = pillStyle.fontSize.value / titleStyle.fontSize.value
+                var ghostHeight by remember { mutableFloatStateOf(0f) }
+                Column(
+                    Modifier
+                        .padding(start = baseX, end = 20.dp, top = baseY)
+                        .onSizeChanged { headlineHeight = with(density) { it.height.toDp() } }
+                        .padding(bottom = 4.dp),
+                ) {
+                    // The large title is drawn over the content and travels into the lead
+                    // pill, shrinking as it goes, then hands over to the pill's own text.
+                    Text(
+                        title,
+                        style = titleStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .onSizeChanged { ghostHeight = it.height.toFloat() }
+                            .graphicsLayer {
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                val t = target
+                                if (t != null) {
+                                    val s = 1f + (scaleTo - 1f) * eased
+                                    scaleX = s
+                                    scaleY = s
+                                    translationX = (t.left - baseX.toPx()) * eased
+                                    translationY = (t.top + (t.height - ghostHeight * scaleTo) / 2f - baseY.toPx()) * eased
+                                }
+                                alpha = 1f - ((fraction - 0.8f) / 0.2f).coerceIn(0f, 1f)
+                            },
+                    )
+                    if (subtitle != null) {
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp).graphicsLayer {
+                                translationY = -header.offset
+                                alpha = 1f - (header.offset / 36.dp.toPx()).coerceIn(0f, 1f)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Title (and optional subtitle) text as it sits inside the lead pill. */
+@Composable
+fun HeaderTitle(title: String, subtitle: String?, onTitlePositioned: (LayoutCoordinates) -> Unit = {}) {
+    Column {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.onGloballyPositioned(onTitlePositioned),
+        )
+        if (subtitle != null) {
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * The floating header's pills: navigation button and [lead] text joined in one pill at
+ * the leading edge, [actions] in a second pill at the trailing edge. [reveal] (0..1)
+ * opens the lead text out of the navigation button; with no navigation button the lead
+ * pill appears with the text.
+ */
+@Composable
+fun FloatingHeaderRow(
+    navigationIcon: (@Composable () -> Unit)?,
+    lead: @Composable () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    modifier: Modifier = Modifier,
+    reveal: Float = 1f,
+    textAlpha: Float = 1f,
+) {
+    val showLead = navigationIcon != null || reveal > 0.01f
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = HeaderTopGap)
+            .height(PillHeight),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (showLead) Arrangement.SpaceBetween else Arrangement.End,
+    ) {
+        if (showLead) {
+            HeaderPill(
+                Modifier
+                    .weight(1f, fill = false)
+                    .padding(end = 8.dp)
+                    .graphicsLayer { if (navigationIcon == null) alpha = (reveal * 3f).coerceAtMost(1f) },
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (navigationIcon != null) Box(Modifier.padding(start = 1.dp)) { navigationIcon() }
+                    RevealWidth(reveal, Modifier.graphicsLayer { alpha = textAlpha }) {
+                        Box(Modifier.padding(start = if (navigationIcon != null) 2.dp else 20.dp, end = 20.dp)) { lead() }
+                    }
+                }
+            }
+        }
+        ActionsPill(actions)
+    }
+}
+
+/** A top fade from the surface colour so content reads as passing under the header. */
+@Composable
+fun HeaderScrim(statusTop: Dp, opacity: androidx.compose.ui.unit.Density.() -> Float) {
+    val surface = MaterialTheme.colorScheme.surface
+    val height = statusTop + HeaderTopGap + PillHeight + 36.dp
+    val solid = statusTop / height
+    val soft = (statusTop + HeaderTopGap + PillHeight * 0.6f) / height
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(height)
+            .graphicsLayer { alpha = opacity() }
+            .background(Brush.verticalGradient(0f to surface, solid to surface, soft to surface.copy(alpha = 0.88f), 1f to surface.copy(alpha = 0f))),
     )
+}
+
+@Composable
+private fun HeaderPill(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 3.dp,
+        // Same hairline as the floating composer so the pills read in dark theme.
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        modifier = modifier.height(PillHeight),
+        content = { Box(contentAlignment = Alignment.CenterStart) { content() } },
+    )
+}
+
+/** The trailing actions in one pill; invisible when the screen has no actions. */
+@Composable
+private fun ActionsPill(actions: @Composable RowScope.() -> Unit) {
+    var hasActions by remember { mutableStateOf(false) }
+    HeaderPill(Modifier.graphicsLayer { alpha = if (hasActions) 1f else 0f }) {
+        Row(Modifier.padding(horizontal = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.onSizeChanged { hasActions = it.width > 0 }, verticalAlignment = Alignment.CenterVertically, content = actions)
+        }
+    }
+}
+
+/** Lays [content] out at full width but shows only [fraction] of it, clipped. */
+@Composable
+private fun RevealWidth(fraction: Float, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier.clipToBounds()) { measurables, constraints ->
+        val p = measurables.first().measure(constraints.copy(minWidth = 0))
+        val w = (p.width * fraction).roundToInt().coerceIn(0, constraints.maxWidth)
+        layout(w, p.height) { p.placeRelative(0, 0) }
+    }
 }
 
 /** An icon button with a plain tooltip carrying its label (M3 guidance for icon-only buttons). */

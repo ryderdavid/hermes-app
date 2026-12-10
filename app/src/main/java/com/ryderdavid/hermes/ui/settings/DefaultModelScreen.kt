@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.settings
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -109,7 +110,7 @@ fun DefaultModelScreen(onBack: () -> Unit) {
         },
     ) { padding ->
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { data ->
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp).belowHeader()) {
                 item(key = "current") {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(

@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.boards
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -117,7 +118,7 @@ private fun IssueBody(data: IssueData, projectId: String, onNavigate: (NavKey) -
     val open: (BeadLink) -> Unit = { onNavigate(ProjectIssueRoute(projectId, it.id, it.title)) }
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp).belowHeader(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

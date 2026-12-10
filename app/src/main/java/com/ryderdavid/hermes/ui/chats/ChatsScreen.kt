@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.chats
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -173,7 +174,7 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 96.dp),
+                contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 96.dp).belowHeader(),
             ) {
                 item(key = "filters") {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {

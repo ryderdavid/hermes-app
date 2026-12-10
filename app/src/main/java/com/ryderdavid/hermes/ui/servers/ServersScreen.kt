@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.servers
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,7 +45,7 @@ fun ServersScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp).belowHeader(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {

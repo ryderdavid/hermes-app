@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.more
 
+import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,7 +48,7 @@ fun MoreScreen(onNavigate: (NavKey) -> Unit) {
     HermesScaffold(title = "More", enterAlways = true, actions = { ServerMenuButton(onNavigate) }) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp),
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp).belowHeader(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             item {
