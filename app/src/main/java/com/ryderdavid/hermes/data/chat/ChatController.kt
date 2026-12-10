@@ -88,6 +88,11 @@ class ChatController(
     /** The project a draft chat was started in, if any. */
     val projectId: String? = null,
     private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * True for a message the gateway files as a self-build request instead of answering
+     * (docs/self-build-protocol.md §1): it starts no turn here and interrupts none.
+     */
+    private val isSelfBuildTag: (String) -> Boolean = { false },
     /** Auto-route, auto-branch and wiki capture; off unless the workspace says otherwise. */
     private val assistOptions: () -> AssistOptions = { AssistOptions() },
 ) {
@@ -258,6 +263,10 @@ class ChatController(
             timestamp = System.currentTimeMillis(),
             imageUris = attachments.mapNotNull { it.previewUri },
         )
+        if (isSelfBuildTag(trimmed)) {
+            sendTagged(userItem, history, attachments)
+            return
+        }
         currentMessageKey = null
         currentToolsKey = null
         val options = assistOptions()
@@ -306,6 +315,31 @@ class ChatController(
                     s.copy(items = s.items.map { if (it.key == userItem.key) userItem.copy(failed = true) else it }, triaging = false)
                 }
                 reduce(ChatEvent.TurnError(e.friendlyMessage()))
+            }
+        }
+    }
+
+    /**
+     * Sends a self-build request. The message joins the transcript, but the chat does not start
+     * waiting for a reply and a running turn is left alone: the run reports through
+     * `selfbuild.run`, not through this chat's turn events. Nothing is journaled for recovery.
+     */
+    private fun sendTagged(userItem: TranscriptItem.Message, history: List<Pair<String, String>>, attachments: List<Attachment>) {
+        _state.update { it.copy(items = it.items + userItem, error = null) }
+        scope.launch {
+            try {
+                if (_state.value.sessionId == null || _state.value.connecting) connect()
+                transport.send(userItem.text, history, attachments, _state.value.model?.id)
+            } catch (e: PromptOutcomeUnknown) {
+                // Written but unanswered: the run event, or the next list, says whether it was filed.
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _state.update { s ->
+                    s.copy(
+                        items = s.items.map { if (it.key == userItem.key) userItem.copy(failed = true) else it },
+                        error = e.friendlyMessage(),
+                    )
+                }
             }
         }
     }

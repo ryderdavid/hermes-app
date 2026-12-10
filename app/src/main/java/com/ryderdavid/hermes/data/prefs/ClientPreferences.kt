@@ -31,6 +31,8 @@ enum class NotificationKind(val wire: String) {
     BackgroundDone("backgroundDone"),
     Credits("credits"),
     Plugin("plugin"),
+    /** Hermes improving itself: a dev build is ready, an attempt failed, a question, a promotion. */
+    Improvement("improvement"),
 }
 
 /**
@@ -116,6 +118,9 @@ class ClientPreferences(private val context: Context) {
         val cachedRelease = stringPreferencesKey("app_update_cached_release_v1")
         /** Backed-up Flutter preferences this app has no use for, kept so a re-export carries them. */
         val passthrough = stringPreferencesKey("backup_passthrough_v1")
+        /** Self-build bookkeeping, per connection: run states already notified, and gateways that know the feature. */
+        val selfBuildSeen = stringPreferencesKey("selfbuild_seen_v1")
+        val selfBuildSupported = stringPreferencesKey("selfbuild_supported_v1")
     }
 
     private val store get() = context.clientStore
@@ -170,6 +175,8 @@ class ClientPreferences(private val context: Context) {
     internal suspend fun setPassthrough(json: String?) = edit {
         if (json == null) it.remove(Keys.passthrough) else it[Keys.passthrough] = json
     }
+
+    internal suspend fun raw(): Preferences = store.data.first()
 
     internal suspend fun edit(block: (MutablePreferences) -> Unit) {
         store.edit(block)

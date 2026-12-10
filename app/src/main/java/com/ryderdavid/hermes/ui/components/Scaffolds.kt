@@ -494,11 +494,13 @@ val ReadableWidth = 760
  * its text's semantics, so without this the button has no spoken name.
  */
 @Composable
-fun HermesExtendedFab(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun HermesExtendedFab(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, expanded: Boolean = true) {
     androidx.compose.material3.ExtendedFloatingActionButton(
         onClick = onClick,
         icon = { Icon(icon, null) },
         text = { Text(label) },
+        // Collapses to its icon while the list under it is scrolled.
+        expanded = expanded,
         modifier = modifier.semantics { contentDescription = label },
     )
 }

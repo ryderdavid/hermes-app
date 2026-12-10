@@ -23,6 +23,13 @@ class AppContainer(val context: Context) {
     val preferences = AppPreferences(context)
     val connections = ConnectionRepository(context)
     val notifier = TurnNotifier(context, this)
+    /** Downloads, checks and installs the builds the gateway publishes (self-build). */
+    val installer = com.ryderdavid.hermes.data.update.ApkInstaller(context, appScope)
+    init {
+        com.ryderdavid.hermes.data.selfbuild.SelfBuildStores.installed =
+            com.ryderdavid.hermes.data.selfbuild.DataStoreSelfBuildStore(com.ryderdavid.hermes.data.prefs.ClientPreferences(context))
+    }
+    val improvementNotifier = com.ryderdavid.hermes.service.ImprovementNotifier(context, this)
     init { com.ryderdavid.hermes.data.chat.TurnJournals.installed = com.ryderdavid.hermes.data.chat.DataStoreTurnJournal(context) }
     /** Chats branched on this phone: which chat each came from. */
     val branchLinks = com.ryderdavid.hermes.data.chat.BranchLinks(context)
@@ -62,6 +69,7 @@ class AppContainer(val context: Context) {
         // Attach before publishing: publishing recomposes the UI, which can
         // cancel the caller's coroutine before anything after it runs.
         notifier.attach(ws)
+        improvementNotifier.attach(ws)
         _workspace.value = ws
         withContext(NonCancellable) { connections.setLast(connectionId) }
         ws

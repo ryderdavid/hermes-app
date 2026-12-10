@@ -18,6 +18,7 @@ import com.ryderdavid.hermes.core.model.SearchHit
 import com.ryderdavid.hermes.core.model.Session
 import com.ryderdavid.hermes.core.model.Skill
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -225,6 +226,52 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
             throw HttpException(response.code, "HTTP ${response.code}")
         }
         response.use { it.body.bytes() to it.headers }
+    }
+
+    /**
+     * A binary GET streamed to [target] (large downloads: an APK), with the same auth and 401
+     * retry. [onProgress] gets bytes so far and the total when the server says it.
+     */
+    suspend fun download(
+        endpoint: String,
+        target: java.io.File,
+        scoped: Boolean = false,
+        retried: Boolean = false,
+        onProgress: (Long, Long?) -> Unit = { _, _ -> },
+    ): Unit = withContext(Dispatchers.IO) {
+        val url = "$base/api/${endpoint.trimStart('/')}".toHttpUrl().newBuilder().apply {
+            if (scoped) profile?.let { addQueryParameter("profile", it) }
+        }.build()
+        val builder = Request.Builder().url(url).get()
+        ensureAuth()?.let { (k, v) -> builder.header(k, v) }
+        val response = Http.streaming.newCall(builder.build()).await()
+        if (response.code == 401 && !retried) {
+            response.close()
+            authLock.withLock { authHeader = null }
+            return@withContext download(endpoint, target, scoped, retried = true, onProgress = onProgress)
+        }
+        if (!response.isSuccessful) {
+            response.jsonOrThrow()
+            throw HttpException(response.code, "HTTP ${response.code}")
+        }
+        response.use { r ->
+            val total = r.body.contentLength().takeIf { it > 0 }
+            target.parentFile?.mkdirs()
+            r.body.byteStream().use { input ->
+                target.outputStream().use { out ->
+                    val buffer = ByteArray(64 * 1024)
+                    var done = 0L
+                    while (true) {
+                        ensureActive()
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                        done += n
+                        onProgress(done, total)
+                    }
+                }
+            }
+        }
     }
 
     companion object {

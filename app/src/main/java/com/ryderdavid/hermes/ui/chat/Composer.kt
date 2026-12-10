@@ -36,6 +36,10 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.ui.text.input.VisualTransformation
+import com.ryderdavid.hermes.data.selfbuild.SelfBuildTag
+import com.ryderdavid.hermes.ui.util.LocalHaptics
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.DropdownMenuGroup
@@ -102,9 +106,36 @@ fun Composer(
     /** On Home the composer starts a new chat: no attachments yet; the model pill picks the new chat's model. */
     launcher: Boolean = false,
     placeholder: String = "Message Hermes",
+    /** True when this gateway takes "@Hermes" requests: the mention is suggested, tinted and explained. */
+    mentions: Boolean = false,
 ) {
     val isFolded = folded && !listening
+    // A tagged draft files an improvement: it starts no turn, so it sends even while one runs.
+    val tag = remember(mentions, text.text) { if (mentions) SelfBuildTag.parse(text.text) else null }
+    val tagged = tag != null
+    val suggesting = mentions && !tagged && SelfBuildTag.isPartialMention(text.text)
     val showStop = running && !canSend
+    val haptics = LocalHaptics.current
+    val mentionStyle = MentionTransformation(MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f))
+    val sendColors = when {
+        showStop -> IconButtonDefaults.filledIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        )
+        tagged -> IconButtonDefaults.filledIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.tertiary,
+            contentColor = MaterialTheme.colorScheme.onTertiary,
+        )
+        else -> IconButtonDefaults.filledIconButtonColors()
+    }
+    val sendState = if (showStop) 2 else if (tagged) 1 else 0
+    val sendIcon: @Composable (Int) -> Unit = { state ->
+        when (state) {
+            2 -> Icon(Icons.Rounded.Stop, "Stop")
+            1 -> Icon(Icons.Rounded.AutoFixHigh, "Send to Hermes as an improvement")
+            else -> Icon(Icons.Rounded.ArrowUpward, "Send")
+        }
+    }
     // One tap on the folded pill both unfolds it and puts the cursor in the field:
     // the tap arms this flag, and the expanded field claims focus once it is composed.
     val fieldFocus = remember { FocusRequester() }
@@ -163,15 +194,10 @@ fun Composer(
                     onClick = { if (showStop) onStop() else onSend() },
                     enabled = showStop || canSend,
                     shapes = IconButtonDefaults.shapes(),
-                    colors = if (showStop) IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.inverseSurface,
-                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                    ) else IconButtonDefaults.filledIconButtonColors(),
+                    colors = sendColors,
                     modifier = Modifier.size(44.dp),
                 ) {
-                    AnimatedContent(showStop, transitionSpec = { scaleIn() togetherWith scaleOut() }, label = "send-folded") { stop ->
-                        if (stop) Icon(Icons.Rounded.Stop, "Stop") else Icon(Icons.Rounded.ArrowUpward, "Send")
-                    }
+                    AnimatedContent(sendState, transitionSpec = { scaleIn() togetherWith scaleOut() }, label = "send-folded") { sendIcon(it) }
                 }
             }
             return@Surface
@@ -200,11 +226,19 @@ fun Composer(
                     if (attaching) item { LoadingIndicator(Modifier.size(32.dp)) }
                 }
             }
+            // "@" at the start of an empty message offers the one mention there is.
+            AnimatedVisibility(suggesting) {
+                MentionSuggestion(
+                    onPick = { haptics.tick(); onTextChange(pickMention()) },
+                    modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 2.dp),
+                )
+            }
             // The placeholder lives in the decoration box so it lines up with the
             // text, and the padding sits inside the field so the whole area takes taps.
             BasicTextField(
                 value = text,
-                onValueChange = onTextChange,
+                onValueChange = { typed -> onTextChange(if (mentions) completeMention(typed) else typed) },
+                visualTransformation = if (tagged) mentionStyle else VisualTransformation.None,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 maxLines = 8,
@@ -230,6 +264,13 @@ fun Composer(
                     }
                 },
             )
+            AnimatedVisibility(tagged) {
+                TaggedHint(
+                    target = tag?.target,
+                    onTarget = { haptics.tick(); onTextChange(retarget(text, it)) },
+                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 4.dp),
+                )
+            }
             Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!launcher) AttachMenu(onPickImages, onPickFiles)
                 if (onOpenStarters != null) {
@@ -256,20 +297,14 @@ fun Composer(
                 }
                 Spacer(Modifier.weight(1f))
                 voiceInput?.invoke()
-                val showStop = running && !canSend
                 FilledIconButton(
                     onClick = { if (showStop) onStop() else onSend() },
                     enabled = showStop || canSend,
                     shapes = IconButtonDefaults.shapes(),
-                    colors = if (showStop) IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.inverseSurface,
-                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                    ) else IconButtonDefaults.filledIconButtonColors(),
+                    colors = sendColors,
                     modifier = Modifier.size(48.dp),
                 ) {
-                    AnimatedContent(showStop, transitionSpec = { scaleIn() togetherWith scaleOut() }, label = "send") { stop ->
-                        if (stop) Icon(Icons.Rounded.Stop, "Stop") else Icon(Icons.Rounded.ArrowUpward, "Send")
-                    }
+                    AnimatedContent(sendState, transitionSpec = { scaleIn() togetherWith scaleOut() }, label = "send") { sendIcon(it) }
                 }
             }
         }

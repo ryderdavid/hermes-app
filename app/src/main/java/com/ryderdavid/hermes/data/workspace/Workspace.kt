@@ -103,6 +103,9 @@ class Workspace(
         }) { lists -> lists.flatMap { it } }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    /** Hermes improving itself (docs/self-build-protocol.md): runs, channels and the owner's actions. */
+    val selfBuild = com.ryderdavid.hermes.data.selfbuild.selfBuildRepository(scope, socket, dashboard, connection.id)
+
     /** The gateway's assist service: settings, wiki search, and whether it exists at all. */
     val assist = com.ryderdavid.hermes.data.assist.AssistService { method, params, timeoutMs -> socket?.call(method, params, timeoutMs = timeoutMs) }
 
@@ -145,6 +148,8 @@ class Workspace(
             journal = com.ryderdavid.hermes.data.chat.TurnJournals.installed,
             connectionId = connection.id,
             projectId = if (sessionId == null) projectId else null,
+            // A tagged message is filed, not answered: no turn starts in this chat.
+            isSelfBuildTag = { text -> selfBuild.canTag && com.ryderdavid.hermes.data.selfbuild.SelfBuildTag.isTag(text) },
             assistOptions = ::assistOptions,
         )
         chats[key] = controller

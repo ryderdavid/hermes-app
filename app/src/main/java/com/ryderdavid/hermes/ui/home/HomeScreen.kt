@@ -129,12 +129,19 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
         }
     }
     val socket by workspace.socketState.collectAsStateWithLifecycle()
+    // Self-build: runs that wait on the person, and the last day's failures, sit beside "Needs you".
+    val improvements by workspace.selfBuild.supported.collectAsStateWithLifecycle()
+    val improvementRuns by workspace.selfBuild.runs.collectAsStateWithLifecycle()
+    val improvementsOn by workspace.selfBuild.enabled.collectAsStateWithLifecycle()
+    val installer = com.ryderdavid.hermes.ui.util.LocalAppContainer.current.installer
+    val installedApps by installer.installed.collectAsStateWithLifecycle()
     val extensions = LocalExtensions.current
     val starters = remember(extensions) { extensions.starters.filterNot { it.starter.ongoing } }
     val haptics = LocalHaptics.current
     val openChat = com.ryderdavid.hermes.ui.util.LocalPanes.current.openChat
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    val improvementActions = com.ryderdavid.hermes.ui.improvements.rememberImprovementActions(snackbar)
     // Refresh when the last running turn finishes, so the digest shows its result.
     var hadRunning by remember { mutableStateOf(false) }
     LaunchedEffect(running.isEmpty()) {
@@ -173,6 +180,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
         topLevel = true,
         snackbarHostState = snackbar,
         actions = {
+            com.ryderdavid.hermes.ui.improvements.DevMarker(onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.AboutRoute) })
             TooltipIconButton(FluentIcons.Search, "Search chats", { onNavigate(SearchRoute) })
             ServerMenuButton(onNavigate)
         },
@@ -220,6 +228,22 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                                         onAnswer = { item, answer, label -> c.answer(item, answer, label) },
                                         onOpen = { onNavigate(ChatRoute(sessionId = s.sessionId, chatKey = c.key)) },
                                     )
+                                }
+                            }
+                        }
+                    }
+                    val shownRuns = if (improvements) com.ryderdavid.hermes.ui.improvements.homeRuns(improvementRuns, System.currentTimeMillis() / 1000.0) { run ->
+                        installedApps.isNotEmpty() && run.build?.let(installer::status) == com.ryderdavid.hermes.data.update.InstallStatus.Installed
+                    } else emptyList()
+                    if (shownRuns.isNotEmpty()) {
+                        item(key = "improvements") {
+                            Column(column, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.weight(1f)) { SectionTitle("Improvements", count = shownRuns.size) }
+                                    androidx.compose.material3.TextButton(onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.ImprovementsRoute()) }) { Text("See all") }
+                                }
+                                shownRuns.take(3).forEach { run ->
+                                    key(run.id) { com.ryderdavid.hermes.ui.improvements.ImprovementChip(run, improvementActions) }
                                 }
                             }
                         }
@@ -305,6 +329,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     attaching = false,
                     running = false,
                     canSend = text.text.isNotBlank(),
+                    mentions = improvements && improvementsOn && workspace.selfBuild.canAct,
                     sendOnEnter = false,
                     modelLabel = model?.label,
                     onSend = {
@@ -363,6 +388,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
             title = "Model for the new chat",
         )
     }
+    com.ryderdavid.hermes.ui.improvements.ImprovementOverlays(improvementActions, onNavigate)
     if (startersOpen) {
         StartersSheet(
             starters = starters,

@@ -56,6 +56,8 @@ class MainActivity : FragmentActivity() {
 
             override fun onStart(owner: LifecycleOwner) {
                 TurnKeepAliveService.stop(this@MainActivity)
+                // Back from "Install unknown apps": an install that waited for it goes on.
+                container.installer.onForeground()
             }
         })
 
@@ -93,6 +95,10 @@ class MainActivity : FragmentActivity() {
             TurnNotifier.ACTION_OPEN_CHAT -> LaunchRequest.OpenChat(
                 intent.getStringExtra(TurnNotifier.EXTRA_CHAT_KEY),
                 intent.getStringExtra(TurnNotifier.EXTRA_SESSION_ID),
+            )
+            com.ryderdavid.hermes.service.ImprovementNotifier.ACTION_OPEN_IMPROVEMENT -> LaunchRequest.OpenImprovement(
+                intent.getStringExtra(com.ryderdavid.hermes.service.ImprovementNotifier.EXTRA_RUN_ID),
+                intent.getStringExtra(com.ryderdavid.hermes.service.ImprovementNotifier.EXTRA_OP),
             )
             else -> launchRequests.value
         }

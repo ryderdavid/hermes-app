@@ -321,8 +321,13 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     val compact = !currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     val atBottom by remember { derivedStateOf { listState.firstVisibleItemIndex <= 1 } }
     val threads = com.ryderdavid.hermes.ui.threads.rememberChatThreads(vm.controller, state.title, onNavigate, snackbar, sendPrompt = vm::send)
-    val reversed = remember(state.items, threads?.state) {
-        com.ryderdavid.hermes.ui.threads.decorateTranscript(state.items, threads?.state).asReversed()
+    // Self-build (ChatImprovements.kt): chips under tagged messages, "Report to Hermes…".
+    val improvements = rememberChatImprovements(vm.controller, state.items, state.sessionId, snackbar) { draft, cursor ->
+        vm.updateDraft(draft, cursor, cursor)
+        composerFolded = false
+    }
+    val reversed = remember(state.items, threads?.state, improvements.decoration.hidden) {
+        improvements.visible(com.ryderdavid.hermes.ui.threads.decorateTranscript(state.items, threads?.state)).asReversed()
     }
 
     val foldOnScrollUp = remember(focusManager) {
@@ -366,6 +371,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     .fillMaxSize()
                     .pointerInput(Unit) {
                         detectTapGestures {
+                            improvements.dismissOffer()
                             if (!composerFolded) {
                                 composerFolded = true
                                 focusManager.clearFocus()
@@ -408,14 +414,15 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         items(reversed, key = { it.key }, contentType = { it::class }) { item ->
                             val m = Modifier.widthIn(max = 840.dp)
                             when (item) {
-                                is TranscriptItem.Message -> if (item.role == Role.User) UserMessage(item, m, client.chatDensity, client.showMessageMetadata)
-                                    else Column(m, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                is TranscriptItem.Message -> if (item.role == Role.User) improvements.UserRow(item, m) { UserMessage(item, Modifier, client.chatDensity, client.showMessageMetadata) }
+                                    else Column(m.then(improvements.longPress(item)), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         AssistantMessage(
                                             item, settings.showReasoning, Modifier, client.showMessageMetadata,
                                             branching = branchingKey == item.key,
                                             onBranch = if (vm.controller.canBranch && !state.running) { { branchFrom(item, null) } } else null,
                                             onReplyAction = if (!state.running) { { runReplyAction(item, it) } } else null,
                                         )
+                                        improvements.Offer(item)
                                         item.answeredBy?.takeIf { assistChoices.showRouteChip && it.route != null && !item.streaming }?.let { by ->
                                             RouteLine(
                                                 by, state.model?.label,
@@ -629,6 +636,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         onPickFiles = { pickFiles.launch(arrayOf("*/*")) },
                         onRemoveAttachment = vm::removeAttachment,
                         onOpenModels = { vm.loadModels(); showModels = true },
+                        mentions = improvements.enabled,
                         listening = listening,
                         folded = composerFolded,
                         onUnfold = { composerFolded = false },
@@ -664,6 +672,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
             initial = starterForm,
         )
     }
+    improvements.Overlays(onNavigate)
     if (showModels) {
         ModelSheet(
             models, state.model, onSelect = { vm.selectModel(it); showModels = false }, onDismiss = { showModels = false },
