@@ -75,9 +75,12 @@ fun HtmlArtifactCard(path: String, modifier: Modifier = Modifier) {
 
     LaunchedEffect(path, workspace.connection.id, reloadKey) {
         error = null
+        // Scrolling a preview out of the list and back must not download it again.
+        val cacheKey = workspace.connection.id + "\n" + path
+        if (reloadKey == 0) InlinePreviewCache.get(cacheKey)?.let { html = it; return@LaunchedEffect }
         try {
             val bytes = SurfaceDashboard(workspace).download(path, null, ArtifactHtml.MAX_BYTES)
-            html = bytes.toString(Charsets.UTF_8)
+            html = bytes.toString(Charsets.UTF_8).also { InlinePreviewCache.put(cacheKey, it) }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             error = e.friendlyMessage()
@@ -98,6 +101,13 @@ fun HtmlArtifactCard(path: String, modifier: Modifier = Modifier) {
                         darkTheme = darkTheme,
                         inline = true,
                         modifier = Modifier.fillMaxSize(),
+                    )
+                    // In the chat the page is something to look at, not to operate: a touch on it
+                    // would fight the list for the scroll. The whole preview opens the full view.
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .clickable(onClickLabel = "Open $name", role = androidx.compose.ui.semantics.Role.Button) { open = true },
                     )
                     FilledTonalIconButton(
                         onClick = { open = true },
@@ -209,4 +219,17 @@ private fun ArtifactPage(html: String, darkTheme: Boolean, inline: Boolean, modi
     DisposableEffect(page) { onDispose { page.destroy() } }
     LaunchedEffect(html, darkTheme) { page.load(html, darkTheme = darkTheme) }
     HostedView(page.view, modifier = modifier)
+}
+
+/** The last few pages previewed in chats, kept in memory so a preview that scrolls back into view shows at once. */
+private object InlinePreviewCache {
+    private const val MAX_ENTRIES = 8
+    private const val MAX_CHARS = 2_000_000
+    private val pages = object : LinkedHashMap<String, String>(MAX_ENTRIES, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > MAX_ENTRIES
+    }
+    @Synchronized fun get(key: String): String? = pages[key]
+    @Synchronized fun put(key: String, html: String) {
+        if (html.length <= MAX_CHARS) pages[key] = html
+    }
 }
