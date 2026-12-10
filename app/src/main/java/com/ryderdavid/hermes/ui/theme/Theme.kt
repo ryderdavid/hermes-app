@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
+import com.materialkolor.ktx.blendHue
 import com.ryderdavid.hermes.data.prefs.Appearance
 import com.ryderdavid.hermes.data.prefs.ColorSource
 import com.ryderdavid.hermes.data.prefs.ThemeMode
@@ -114,24 +115,27 @@ fun HermesTheme(
         }
         hermesColorScheme(seed, dark, appearance.pureBlack, dynamic)
     }
-    val extended = remember(dark) {
+    // Status hues lean a little toward the scheme's primary, so success and "needs you" sit
+    // in the palette instead of beside it (M3 colour harmonisation).
+    val extended = remember(dark, scheme.primary) {
+        fun Color.tuned() = blendHue(scheme.primary, 0.12f)
         if (dark) {
             HermesExtendedColors(
-                success = Color(0xFF4ADE80),
-                successContainer = Color(0xFF00531A),
-                onSuccessContainer = Color(0xFFB7F1B9),
-                warning = Color(0xFFFBBF24),
-                warningContainer = Color(0xFF5C3B00),
-                onWarningContainer = Color(0xFFFFDDB3),
+                success = Color(0xFF4ADE80).tuned(),
+                successContainer = Color(0xFF00531A).tuned(),
+                onSuccessContainer = Color(0xFFB7F1B9).tuned(),
+                warning = Color(0xFFFBBF24).tuned(),
+                warningContainer = Color(0xFF5C3B00).tuned(),
+                onWarningContainer = Color(0xFFFFDDB3).tuned(),
             )
         } else {
             HermesExtendedColors(
-                success = Color(0xFF15803D),
-                successContainer = Color(0xFFB7F1B9),
-                onSuccessContainer = Color(0xFF002106),
-                warning = Color(0xFF9A5B00),
-                warningContainer = Color(0xFFFFDDB3),
-                onWarningContainer = Color(0xFF2A1800),
+                success = Color(0xFF15803D).tuned(),
+                successContainer = Color(0xFFB7F1B9).tuned(),
+                onSuccessContainer = Color(0xFF002106).tuned(),
+                warning = Color(0xFF9A5B00).tuned(),
+                warningContainer = Color(0xFFFFDDB3).tuned(),
+                onWarningContainer = Color(0xFF2A1800).tuned(),
             )
         }
     }

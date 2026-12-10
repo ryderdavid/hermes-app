@@ -248,6 +248,8 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
         scope.cancel()
     }
 
+    override val supportsBranching: Boolean get() = true
+
     override suspend fun rpc(method: String, params: JsonObject): kotlinx.serialization.json.JsonElement? =
         withSession { sid -> socket.call(method, JsonObject(params + ("session_id" to kotlinx.serialization.json.JsonPrimitive(sid)))) }
 }

@@ -541,6 +541,21 @@ async def handler(ws):
             else:
                 asyncio.create_task(turn(params["session_id"], params.get("text", "")))
             result = {"ok": True}
+        elif method in ("session.branch", "session.branch_whole"):
+            # A new chat holding the parent's stored rows, up to through_message_id when given.
+            n = next(counter); parent = stored(params["session_id"]); rows = list(TRANSCRIPTS.get(parent, []))
+            through = params.get("through_message_id")
+            if through is not None:
+                ids = [r["id"] for r in rows]
+                if through not in ids: error = {"code": 4008, "message": "branch boundary not found"}
+                else: rows = rows[:ids.index(through) + 1]
+            if error is None:
+                if not rows: rows = [{"role": "user", "content": "Can you tidy the build script?", "timestamp": time.time() - 60},
+                                     {"role": "assistant", "content": "Here is the plan for the build (copied from the parent chat).", "timestamp": time.time() - 50}]
+                TRANSCRIPTS[f"ws-{n}"] = [dict(r, id=next(ROW_IDS)) for r in rows]; RT2WS[f"rt-{n}"] = f"ws-{n}"
+                title = params.get("name") or (rows[0]["content"][:32] + " (branch)")
+                BRANCH_TITLES[f"ws-{n}"] = title
+                result = {"session_id": f"rt-{n}", "stored_session_id": f"ws-{n}", "title": title, "parent": parent, "message_count": len(rows), "info": info, "messages_omitted": True}
         elif method == "projects.list": result = {"projects": PROJECTS}
         elif method == "projects.project_sessions": result = {"project": {"sessions": [{"id": "s1"}]}}
         elif method == "keys.list": result = {"slots": KEYS}
@@ -709,6 +724,7 @@ def gemini_put(body):
 TRANSCRIPTS = {}   # stored session id -> rows with integer ids
 RUNNING = set()    # stored session ids with a turn in flight
 RT2WS = {}
+BRANCH_TITLES = {}  # stored session id -> title of a chat made by session.branch
 ROW_IDS = itertools.count(1)
 
 def stored(sid): return RT2WS.get(sid, sid)
@@ -783,7 +799,7 @@ def extra_route(method, path, body):
         return {"ok": ok, "state": "ok" if ok else "unset", "message": "" if ok else "No key reference saved"}
     if p == "/api/sessions" and TRANSCRIPTS:
         # Chats made in the app, newest first, so Chats has rows for spaces and source filtering.
-        return {"sessions": [{"id": sid, "title": rows[0]["content"][:40], "source": "mobile", "message_count": len(rows),
+        return {"sessions": [{"id": sid, "title": BRANCH_TITLES.get(sid) or rows[0]["content"][:40], "source": "mobile", "message_count": len(rows),
                               "started_at": rows[0]["timestamp"], "last_active": rows[-1]["timestamp"]}
                              for sid, rows in sorted(TRANSCRIPTS.items(), key=lambda kv: -kv[1][-1]["timestamp"])],
                 "has_more": False}

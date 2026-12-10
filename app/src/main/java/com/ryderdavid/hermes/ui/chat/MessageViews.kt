@@ -1,5 +1,10 @@
 package com.ryderdavid.hermes.ui.chat
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -126,8 +131,15 @@ fun UserMessage(
 
 /** The agent's reply: full-width markdown, no bubble, with reasoning folded above and actions below. */
 @Composable
-fun AssistantMessage(item: TranscriptItem.Message, showReasoning: Boolean, modifier: Modifier = Modifier, showMetadata: Boolean = false) {
-    Column(modifier.fillMaxWidth().animateContentSize()) {
+fun AssistantMessage(
+    item: TranscriptItem.Message,
+    showReasoning: Boolean,
+    modifier: Modifier = Modifier,
+    showMetadata: Boolean = false,
+    branching: Boolean = false,
+    onBranch: (() -> Unit)? = null,
+) {
+    Column(modifier.fillMaxWidth()) {
         if (showReasoning && !item.reasoning.isNullOrBlank()) {
             Reasoning(item.reasoning, streaming = item.streaming && item.text.isBlank())
             Spacer(Modifier.size(8.dp))
@@ -139,7 +151,7 @@ fun AssistantMessage(item: TranscriptItem.Message, showReasoning: Boolean, modif
             if (!item.streaming) com.ryderdavid.hermes.ui.artifacts.HtmlArtifactCards(item.text)
         }
         if (!item.streaming && item.text.isNotBlank()) {
-            ReplyActions(item.text, item.key)
+            ReplyActions(item.text, item.key, branching, onBranch)
         }
         if (showMetadata) MessageMetadata(item, Modifier.padding(top = 4.dp))
     }
@@ -233,6 +245,8 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
         ),
         // Cells share the reply's width, so a table never scrolls sideways.
         dimens = markdownDimens(tableCellWidth = 0.dp),
+        // The code card's own header sits above the code, so the block needs no top padding.
+        padding = com.mikepenz.markdown.model.markdownPadding(codeBlock = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 14.dp)),
         annotator = annotator,
         components = components,
         modifier = modifier,
@@ -335,7 +349,7 @@ private fun HermesCodeBlockCard(
     ) {
         Column(Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 4.dp),
+                modifier = Modifier.fillMaxWidth().height(40.dp).padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -359,7 +373,7 @@ private fun HermesCodeBlockCard(
                     Text(if (copied) "Copied" else "Copy", style = MaterialTheme.typography.labelMedium)
                 }
             }
-            Box(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 6.dp)) {
+            Box(Modifier.fillMaxWidth()) {
                 content()
             }
         }
@@ -379,7 +393,7 @@ private fun Reasoning(text: String, streaming: Boolean) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).animateContentSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    Icons.Outlined.Lightbulb, null, tint = MaterialTheme.colorScheme.tertiary,
+                    Icons.Outlined.Lightbulb, null, tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp).then(if (streaming) Modifier.graphicsAlpha(alpha) else Modifier),
                 )
                 Spacer(Modifier.size(8.dp))
@@ -404,19 +418,41 @@ private fun Reasoning(text: String, streaming: Boolean) {
 
 private fun Modifier.graphicsAlpha(value: Float) = graphicsLayer { alpha = value }
 
+/**
+ * What a finished reply offers: copy it, branch the chat from it, hear it, share it. The
+ * icons sit at 40dp on a 48dp target and stay quiet (onSurfaceVariant) so they read as
+ * part of the reply's footer, not as a toolbar.
+ */
 @Composable
-private fun ReplyActions(text: String, key: String) {
+private fun ReplyActions(text: String, key: String, branching: Boolean, onBranch: (() -> Unit)?) {
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-        TooltipIconButton(Icons.Rounded.ContentCopy, "Copy", {
-            scope.launch { clipboard.setClipEntry(ClipData.newPlainText("Reply", text).toClipEntry()) }
-        })
-        TooltipIconButton(Icons.Rounded.Share, "Share", {
-            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }, null))
-        })
-        ReadAloudButton(key, text)
+    val haptics = com.ryderdavid.hermes.ui.util.LocalHaptics.current
+    var copied by remember { mutableStateOf(false) }
+    CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+        Row(Modifier.padding(top = 2.dp).offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
+            TooltipIconButton(if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy, if (copied) "Copied" else "Copy", {
+                haptics.tick()
+                scope.launch {
+                    clipboard.setClipEntry(ClipData.newPlainText("Reply", text).toClipEntry())
+                    copied = true
+                    kotlinx.coroutines.delay(1400)
+                    copied = false
+                }
+            })
+            if (onBranch != null) {
+                if (branching) {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { androidx.compose.material3.LoadingIndicator(Modifier.size(28.dp)) }
+                } else {
+                    TooltipIconButton(Icons.AutoMirrored.Rounded.CallSplit, "Branch in new chat", { haptics.confirm(); onBranch() })
+                }
+            }
+            ReadAloudButton(key, text)
+            TooltipIconButton(Icons.Rounded.Share, "Share", {
+                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }, null))
+            })
+        }
     }
 }
 

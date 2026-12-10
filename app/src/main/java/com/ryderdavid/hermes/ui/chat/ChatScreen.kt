@@ -28,6 +28,7 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -140,6 +141,42 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     var composerFolded by rememberSaveable { mutableStateOf(false) }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var showModels by remember { mutableStateOf(false) }
+    // Branching: the reply being branched (its row shows progress), and this chat's place in its family.
+    var branchingKey by remember { mutableStateOf<String?>(null) }
+    val haptics = com.ryderdavid.hermes.ui.util.LocalHaptics.current
+    val branchLinks by container.branchLinks.links.collectAsStateWithLifecycle(initialValue = emptyList())
+    val family = remember(branchLinks, state.sessionId, workspace.connection.id) {
+        com.ryderdavid.hermes.data.chat.branchFamily(branchLinks, workspace.connection.id, state.sessionId)
+    }
+    val branchFrom: (TranscriptItem.Message?) -> Unit = { item ->
+        if (branchingKey == null) {
+            branchingKey = item?.key ?: "whole"
+            scope.launch {
+                try {
+                    val made = vm.controller.branch(item)
+                    container.branchLinks.add(
+                        com.ryderdavid.hermes.data.chat.BranchLink(
+                            connectionId = workspace.connection.id,
+                            childId = made.sessionId,
+                            parentId = state.sessionId.orEmpty(),
+                            parentTitle = state.title?.takeIf { it.isNotBlank() }
+                                ?: state.items.firstNotNullOfOrNull { (it as? TranscriptItem.Message)?.takeIf { m -> m.role == Role.User }?.text }?.take(48),
+                            childTitle = made.title,
+                            excerpt = item?.text?.take(120),
+                            createdAt = System.currentTimeMillis(),
+                        ),
+                    )
+                    onNavigate(com.ryderdavid.hermes.ui.navigation.ChatRoute(sessionId = made.sessionId))
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    haptics.reject()
+                    snackbar.showSnackbar(e.message ?: "Could not branch this chat.")
+                } finally {
+                    branchingKey = null
+                }
+            }
+        }
+    }
     var renaming by remember { mutableStateOf(false) }
 
     val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(8)) { vm.attach(context, it) }
@@ -241,7 +278,14 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                             val m = Modifier.widthIn(max = 840.dp)
                             when (item) {
                                 is TranscriptItem.Message -> if (item.role == Role.User) UserMessage(item, m, client.chatDensity, client.showMessageMetadata)
-                                    else AssistantMessage(item, settings.showReasoning, m, client.showMessageMetadata)
+                                    else Column(m, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        AssistantMessage(
+                                            item, settings.showReasoning, Modifier, client.showMessageMetadata,
+                                            branching = branchingKey == item.key,
+                                            onBranch = if (vm.controller.canBranch && !state.running) { { branchFrom(item) } } else null,
+                                        )
+                                        BranchesFromHere(family.children, item, onNavigate)
+                                    }
                                 is TranscriptItem.Tools -> if (settings.showToolActivity) ToolGroup(item, m)
                                 is TranscriptItem.Notice -> NoticeRow(item, m)
                                 is TranscriptItem.Request -> RequestCard(item, state.canAnswerRequests, { a, label -> vm.answer(item, a, label) }, m)
@@ -249,22 +293,33 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                                 is TranscriptItem.Surface -> com.ryderdavid.hermes.ui.surfaces.ChatSurface(item, vm.controller, m)
                             }
                         }
+                        family.parent?.let { link ->
+                            item(key = "branch-origin") { BranchOrigin(link, onNavigate, Modifier.widthIn(max = 840.dp)) }
+                        }
                     }
                 }
                 androidx.compose.animation.AnimatedVisibility(
                     visible = !atBottom && state.items.isNotEmpty(),
                     enter = scaleIn() + fadeIn(),
                     exit = scaleOut() + fadeOut(),
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = composerArea + 8.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = composerArea + 4.dp),
                 ) {
-                    SmallFloatingActionButton(onClick = { scope.launch { listState.animateScrollToItem(0) } }) {
-                        Icon(Icons.Rounded.KeyboardArrowDown, "Scroll to latest")
+                    // Sits at the end side, clear of the reply actions, and wears the header pills' surface.
+                    Surface(
+                        onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shadowElevation = 3.dp,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.KeyboardArrowDown, "Scroll to latest", Modifier.size(24.dp)) }
                     }
                 }
             }
             // Top fade: content dissolves as it slides under the floating header.
             HeaderScrim(statusTop) { 1f }
-            val chatTitle = state.title?.takeIf { it.isNotBlank() } ?: if (state.sessionId == null) "New chat" else "Chat"
+            val chatTitle = state.title?.takeIf { it.isNotBlank() } ?: family.parent?.childTitle?.takeIf { it.isNotBlank() } ?: if (state.sessionId == null) "New chat" else "Chat"
             val connectionWord = when (socketState) {
                 SocketState.Reconnecting -> ConnectionWord.Reconnecting
                 SocketState.Failed -> ConnectionWord.Disconnected
@@ -349,10 +404,11 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         sendOnEnter = settings.sendOnEnter,
                         modelLabel = state.model?.label,
                         onSend = {
+                            haptics.confirm()
                             vm.send(text.text)
                             scope.launch { listState.animateScrollToItem(0) }
                         },
-                        onStop = vm::stop,
+                        onStop = { haptics.reject(); vm.stop() },
                         onPickImages = { pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                         onPickFiles = { pickFiles.launch(arrayOf("*/*")) },
                         onRemoveAttachment = vm::removeAttachment,

@@ -1,0 +1,95 @@
+package com.ryderdavid.hermes.data.chat
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.ryderdavid.hermes.core.model.Role
+import com.ryderdavid.hermes.core.model.TranscriptItem
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+
+/** The chat a branch made: its stored id (what the chat list and routes use) and title. */
+data class BranchResult(val sessionId: String, val title: String?)
+
+/**
+ * One branch made on this phone: [childId] holds [parentId]'s history up to the reply that
+ * began with [excerpt]. The gateway records a parent too, but it uses the same field for
+ * compressed continuations, so "branched from" is only what the person did here.
+ */
+@Serializable
+data class BranchLink(
+    val connectionId: String,
+    val childId: String,
+    val parentId: String,
+    val parentTitle: String? = null,
+    val childTitle: String? = null,
+    val excerpt: String? = null,
+    val createdAt: Long = 0,
+)
+
+/** Where [links] puts a chat: the chat it came from, and the chats branched off it (newest first). */
+data class BranchFamily(val parent: BranchLink?, val children: List<BranchLink>) {
+    val isEmpty get() = parent == null && children.isEmpty()
+}
+
+fun branchFamily(links: List<BranchLink>, connectionId: String, sessionId: String?): BranchFamily {
+    if (sessionId == null) return BranchFamily(null, emptyList())
+    val mine = links.filter { it.connectionId == connectionId }
+    return BranchFamily(
+        parent = mine.firstOrNull { it.childId == sessionId },
+        children = mine.filter { it.parentId == sessionId }.sortedByDescending { it.createdAt },
+    )
+}
+
+/** The newest [limit] links, so the list cannot grow without bound. */
+internal fun trimLinks(links: List<BranchLink>, limit: Int = BranchLinks.MAX): List<BranchLink> =
+    if (links.size <= limit) links else links.sortedByDescending { it.createdAt }.take(limit)
+
+/**
+ * The stored row id a branch should cut at, or null to copy the whole chat. Rows read from
+ * history are keyed by their integer row id; a reply that streamed in this session is not,
+ * and it can only be branched whole when it is the chat's last reply.
+ */
+internal fun branchCutoff(items: List<TranscriptItem>, item: TranscriptItem.Message?): BranchCutoff {
+    if (item == null) return BranchCutoff.Whole
+    val last = items.lastOrNull { it is TranscriptItem.Message && it.role == Role.Assistant && !it.streaming }
+    if (last?.key == item.key) return BranchCutoff.Whole
+    val row = item.key.toLongOrNull()?.takeIf { it > 0 }
+    return if (row != null) BranchCutoff.Through(row) else BranchCutoff.NeedsRefresh
+}
+
+internal sealed interface BranchCutoff {
+    data object Whole : BranchCutoff
+    data class Through(val rowId: Long) : BranchCutoff
+    /** The reply has no stored id yet; history must be read again first. */
+    data object NeedsRefresh : BranchCutoff
+}
+
+private val Context.branchStore: DataStore<Preferences> by preferencesDataStore("hermes_branches")
+
+class BranchLinks(private val context: Context) {
+    private val key = stringPreferencesKey("links")
+    private val json = Json { ignoreUnknownKeys = true }
+    private val serializer = ListSerializer(BranchLink.serializer())
+
+    val links: Flow<List<BranchLink>> = context.branchStore.data.map { p ->
+        p[key]?.let { raw -> runCatching { json.decodeFromString(serializer, raw) }.getOrNull() }.orEmpty()
+    }
+
+    suspend fun add(link: BranchLink) {
+        context.branchStore.edit { p ->
+            val current = p[key]?.let { raw -> runCatching { json.decodeFromString(serializer, raw) }.getOrNull() }.orEmpty()
+            p[key] = json.encodeToString(serializer, trimLinks(current.filterNot { it.connectionId == link.connectionId && it.childId == link.childId } + link))
+        }
+    }
+
+    companion object {
+        const val MAX = 400
+    }
+}

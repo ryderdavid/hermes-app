@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.boards
 
+import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -189,7 +190,7 @@ private fun BoardBanners(state: BoardState, now: Long, modifier: Modifier) {
     val stale = state.staleSince
     val readAt = state.readAt
     if (stale != null && readAt != null) {
-        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer, modifier = modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Surface(shape = MaterialTheme.shapes.large, color = LocalHermesColors.current.warningContainer, contentColor = LocalHermesColors.current.onWarningContainer, modifier = modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.SyncProblem, null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))

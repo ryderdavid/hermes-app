@@ -159,8 +159,8 @@ fun Composer(
                     enabled = showStop || canSend,
                     shapes = IconButtonDefaults.shapes(),
                     colors = if (showStop) IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.tertiary,
-                        contentColor = MaterialTheme.colorScheme.onTertiary,
+                        containerColor = MaterialTheme.colorScheme.inverseSurface,
+                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                     ) else IconButtonDefaults.filledIconButtonColors(),
                     modifier = Modifier.size(44.dp),
                 ) {
@@ -254,8 +254,8 @@ fun Composer(
                     enabled = showStop || canSend,
                     shapes = IconButtonDefaults.shapes(),
                     colors = if (showStop) IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.tertiary,
-                        contentColor = MaterialTheme.colorScheme.onTertiary,
+                        containerColor = MaterialTheme.colorScheme.inverseSurface,
+                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                     ) else IconButtonDefaults.filledIconButtonColors(),
                     modifier = Modifier.size(48.dp),
                 ) {

@@ -29,7 +29,8 @@ fun HermesApp(
 ) {
     val settings by container.preferences.settings.collectAsStateWithLifecycle(initialValue = null)
     HermesTheme(settings?.appearance ?: Appearance()) {
-        CompositionLocalProvider(LocalAppContainer provides container) {
+        val haptics = com.ryderdavid.hermes.ui.util.rememberHaptics(settings?.haptics ?: true)
+        CompositionLocalProvider(LocalAppContainer provides container, com.ryderdavid.hermes.ui.util.LocalHaptics provides haptics) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 val connections by container.connections.connections.collectAsStateWithLifecycle(initialValue = null)
                 val workspace by container.workspace.collectAsStateWithLifecycle()
