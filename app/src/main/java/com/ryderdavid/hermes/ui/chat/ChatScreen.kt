@@ -12,6 +12,10 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -159,7 +163,29 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
         com.ryderdavid.hermes.ui.threads.decorateTranscript(state.items, threads?.state).asReversed()
     }
 
+    val foldOnScrollUp = remember(focusManager) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                // In reverseLayout = true, dragging finger down (positive y) scrolls UP to older messages.
+                if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput && available.y > 4f && !composerFolded) {
+                    composerFolded = true
+                    focusManager.clearFocus()
+                }
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
+    val headerScroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val surface = MaterialTheme.colorScheme.surface
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var composerAreaPx by remember { mutableIntStateOf(0) }
+    val composerArea = with(density) { composerAreaPx.toDp() }
     Scaffold(
+        // Fold detection sits outside the header so it sees every drag before the header consumes it.
+        modifier = Modifier.nestedScroll(foldOnScrollUp).nestedScroll(headerScroll.nestedScrollConnection),
         topBar = {
             TopAppBar(
                 title = { Text(state.title?.takeIf { it.isNotBlank() } ?: if (state.sessionId == null) "New chat" else "Chat", maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -179,34 +205,20 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         onInsertFile = { onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute(pickForChat = vm.controller.key, sessionId = state.sessionId)) },
                     )
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+                scrollBehavior = headerScroll,
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = surface, scrolledContainerColor = surface),
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0),
         containerColor = MaterialTheme.colorScheme.surface,
     ) { padding ->
-        val foldOnScrollUp = remember(focusManager) {
-            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-                override fun onPreScroll(
-                    available: androidx.compose.ui.geometry.Offset,
-                    source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
-                ): androidx.compose.ui.geometry.Offset {
-                    // In reverseLayout = true, dragging finger down (positive y) scrolls UP to older messages.
-                    if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput && available.y > 4f && !composerFolded) {
-                        composerFolded = true
-                        focusManager.clearFocus()
-                    }
-                    return androidx.compose.ui.geometry.Offset.Zero
-                }
-            }
-        }
-        Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+        // The transcript runs edge to edge under a floating composer; fades at the
+        // top (under the header) and bottom (below the composer) soften the scroll-under.
+        Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding()) {
             Box(
                 Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .nestedScroll(foldOnScrollUp)
+                    .fillMaxSize()
                     .pointerInput(Unit) {
                         detectTapGestures {
                             if (!composerFolded) {
@@ -217,12 +229,14 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     },
             ) {
                 when {
-                    state.loadingHistory && state.items.isEmpty() -> LoadingState()
-                    state.items.isEmpty() && !state.running -> EmptyChat(state.connecting, state.sessionId == null && state.error != null, vm::retry)
+                    state.loadingHistory && state.items.isEmpty() -> Box(Modifier.padding(bottom = composerArea)) { LoadingState() }
+                    state.items.isEmpty() && !state.running -> Box(Modifier.padding(bottom = composerArea)) {
+                        EmptyChat(state.connecting, state.sessionId == null && state.error != null, vm::retry)
+                    }
                     else -> LazyColumn(
                         state = listState,
                         reverseLayout = true,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = composerArea + 8.dp),
                         verticalArrangement = Arrangement.spacedBy(if (client.chatDensity == ChatDensity.Compact) 6.dp else 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxSize(),
@@ -248,48 +262,78 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     visible = !atBottom && state.items.isNotEmpty(),
                     enter = scaleIn() + fadeIn(),
                     exit = scaleOut() + fadeOut(),
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = composerArea + 8.dp),
                 ) {
                     SmallFloatingActionButton(onClick = { scope.launch { listState.animateScrollToItem(0) } }) {
                         Icon(Icons.Rounded.KeyboardArrowDown, "Scroll to latest")
                     }
                 }
             }
-            if (threads != null) com.ryderdavid.hermes.ui.threads.ThreadsComposerPill(threads, Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 12.dp).padding(top = 4.dp))
-            Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                Composer(
-                    text = text,
-                    onTextChange = { vm.updateDraft(it.text, it.selection.start, it.selection.end) },
-                    attachments = composer.attachments,
-                    attaching = composer.attaching,
-                    running = state.running,
-                    canSend = text.text.isNotBlank() || composer.attachments.isNotEmpty(),
-                    sendOnEnter = settings.sendOnEnter,
-                    modelLabel = state.model?.label,
-                    onSend = {
-                        vm.send(text.text)
-                        scope.launch { listState.animateScrollToItem(0) }
-                    },
-                    onStop = vm::stop,
-                    onPickImages = { pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    onPickFiles = { pickFiles.launch(arrayOf("*/*")) },
-                    onRemoveAttachment = vm::removeAttachment,
-                    onOpenModels = { vm.loadModels(); showModels = true },
-                    listening = listening,
-                    folded = composerFolded,
-                    onUnfold = { composerFolded = false },
-                    voiceInput = {
-                        DictationButton(
-                            text = text,
-                            onTextChange = { vm.updateDraft(it.text, it.selection.start, it.selection.end) },
-                            onListeningChange = {
-                                listening = it
-                                if (it) composerFolded = false
-                            },
-                            onError = { scope.launch { snackbar.showSnackbar(it) } },
-                        )
-                    },
-                )
+            // Top fade: content dissolves as it slides under the header.
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(20.dp)
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(surface, surface.copy(alpha = 0f)))),
+            )
+            // Bottom fade: from mid-composer down to the app's bottom edge.
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(composerArea * 0.6f + 16.dp)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to surface.copy(alpha = 0f),
+                            0.55f to surface.copy(alpha = 0.85f),
+                            1f to surface,
+                        ),
+                    ),
+            )
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { composerAreaPx = it.height },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (threads != null) com.ryderdavid.hermes.ui.threads.ThreadsComposerPill(threads, Modifier.padding(horizontal = 12.dp).padding(top = 4.dp))
+                Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), contentAlignment = Alignment.Center) {
+                    Composer(
+                        text = text,
+                        onTextChange = { vm.updateDraft(it.text, it.selection.start, it.selection.end) },
+                        attachments = composer.attachments,
+                        attaching = composer.attaching,
+                        running = state.running,
+                        canSend = text.text.isNotBlank() || composer.attachments.isNotEmpty(),
+                        sendOnEnter = settings.sendOnEnter,
+                        modelLabel = state.model?.label,
+                        onSend = {
+                            vm.send(text.text)
+                            scope.launch { listState.animateScrollToItem(0) }
+                        },
+                        onStop = vm::stop,
+                        onPickImages = { pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        onPickFiles = { pickFiles.launch(arrayOf("*/*")) },
+                        onRemoveAttachment = vm::removeAttachment,
+                        onOpenModels = { vm.loadModels(); showModels = true },
+                        listening = listening,
+                        folded = composerFolded,
+                        onUnfold = { composerFolded = false },
+                        voiceInput = {
+                            DictationButton(
+                                text = text,
+                                onTextChange = { vm.updateDraft(it.text, it.selection.start, it.selection.end) },
+                                onListeningChange = {
+                                    listening = it
+                                    if (it) composerFolded = false
+                                },
+                                onError = { scope.launch { snackbar.showSnackbar(it) } },
+                            )
+                        },
+                    )
+                }
             }
         }
     }

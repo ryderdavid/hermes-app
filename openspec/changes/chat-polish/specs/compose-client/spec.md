@@ -34,3 +34,21 @@ Scrolling up in the transcript or tapping away from the composer SHALL fold the 
 #### Scenario: Viewing a fullscreen HTML preview with 3-button navigation
 - **WHEN** the user expands an HTML preview in `SurfaceWorkspaceDialog` on a device with 3-button or gesture navigation
 - **THEN** the WebView content ends cleanly above the system navigation bar
+
+### Requirement: Headers hide on scroll
+Every screen built on `HermesScaffold`, and the chat, SHALL use an `enterAlways` top app bar that scrolls out of view as content moves forward and returns as soon as it moves back. Form screens (`collapsible = false`) SHALL keep a pinned compact bar.
+
+#### Scenario: Scrolling a chat
+- **WHEN** the user scrolls toward newer messages in a chat
+- **THEN** the header slides away, and scrolling toward older messages brings it back and folds the composer
+
+#### Scenario: Editing a form
+- **WHEN** the user edits a server or cron job and the keyboard scrolls a field into view
+- **THEN** the compact header stays pinned
+
+### Requirement: The chat composer floats over the transcript
+In a chat, the composer SHALL float over the transcript as an elevated bubble (`6.dp` shadow, `3.dp` tonal elevation, hairline `outlineVariant` border). The transcript SHALL scroll under it, padded by its height, and fades SHALL soften content under the header and below the composer.
+
+#### Scenario: Messages passing under the composer
+- **WHEN** the user scrolls the transcript
+- **THEN** messages pass under the floating composer through a fade, and the latest message rests just above it

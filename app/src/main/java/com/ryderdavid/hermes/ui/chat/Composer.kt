@@ -99,9 +99,13 @@ fun Composer(
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = if (isFolded) CircleShape else MaterialTheme.shapes.extraLarge,
-        shadowElevation = 2.dp,
+        // Floats over the transcript: M3 Expressive level-3 elevation, with a hairline
+        // outline so the bubble reads in dark theme where shadows barely show.
+        shadowElevation = 6.dp,
+        tonalElevation = 3.dp,
         // Dictation outlines the composer in primary so the listening state reads at a glance.
-        border = if (listening) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        border = if (listening) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
         modifier = modifier.widthIn(max = 840.dp).fillMaxWidth(),
     ) {
         if (isFolded) {

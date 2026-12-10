@@ -1,4 +1,4 @@
-# Chat polish: rigid scroll, Flutter Google Sans spacing, rounded code blocks, auto-folding composer, draft retention, and workspace insets (hc-2va, hc-5o7, hc-1ga, hc-3db)
+# Chat polish: rigid scroll, Flutter Google Sans spacing, rounded code blocks, auto-folding composer, draft retention, and workspace insets (hc-2va, hc-5o7, hc-1ga, hc-3db, hc-0lq)
 
 ## Why
 
@@ -6,6 +6,7 @@
 2. **Lost drafts (`hc-5o7`)**: `ChatScreen` stores draft text in composable-local `rememberSaveable` (and keys `ChatViewModel` on `route.hashCode()` for unbound drafts), so rotating the device, folding/unfolding, or leaving and returning to a chat can wipe the draft.
 3. **Fullscreen preview overlap (`hc-1ga`)**: `SurfaceWorkspaceDialog` uses `decorFitsSystemWindows = false` without applying `.navigationBarsPadding()` to its content area, so fullscreen HTML previews draw behind the Android 3-button/gesture navigation bar.
 4. **Chat typography, code blocks, and auto-folding composer (`hc-3db`)**: Bring over the Flutter app's tightened Google Sans Flex spacing (`16/22/+0.25`, `14/18/+0.125`, `12/15/+0.20`), replace the harsh rectangular code block with a quiet `18.dp`-rounded syntax-highlighted card with language tag + Copy button + `6.dp` inline code pills, and fold the composer into a compact `52.dp` single-row pill (with draft preview + ellipsis) on scroll-up or tap-away (approved in `assets/hermes-chat-polish-v1.html`).
+5. **Hide-on-scroll headers, floating composer, scroll-under fades (`hc-0lq`)**: Ryder wants the Google Photos `enterAlways` header on every page, including inside a chat, and the composer to read as a floating bubble with content fading as it scrolls under the header and below the composer.
 
 ## What changes
 

@@ -14,7 +14,14 @@
 - [x] 3.2 Render fenced code blocks in `MessageViews.kt` as quiet `18.dp`-rounded syntax-highlighted cards with language label and Copy button, plus `6.dp` inline code pills
 - [x] 3.3 Add `folded` single-row pill mode to `Composer.kt` and fold on upward scroll or transcript tap in `ChatScreen.kt`
 
-## 4. Verify
+## 4. Hide-on-scroll headers and floating composer (hc-0lq)
 
-- [x] 4.1 Run `./gradlew :app:testDebugUnitTest :app:compileDebugKotlin` and `openspec validate chat-polish`
-- [ ] 4.2 On-device check on Fold8: rigid scroll, tightened typography, rounded code blocks, folded pill, draft survives rotation, fullscreen preview clears 3-button nav bar (needs-device-check)
+- [x] 4.1 `HermesScaffold` defaults to `enterAlways`; pinned form screens use the compact bar
+- [x] 4.2 Chat header uses `enterAlwaysScrollBehavior`, with fold detection ahead of it in the nested scroll chain
+- [x] 4.3 Composer floats over the transcript (elevation, hairline border), transcript and scroll-to-latest padded by the composer height, top and bottom fades
+
+## 5. Verify
+
+- [x] 5.1 Run `./gradlew :app:testDebugUnitTest :app:compileDebugKotlin` and `openspec validate chat-polish`
+- [ ] 5.2 On-device check on Fold8: rigid scroll, tightened typography, rounded code blocks, folded pill, draft survives rotation, fullscreen preview clears 3-button nav bar (needs-device-check)
+- [ ] 5.3 On-device check (hc-0lq): chat header hides toward newer messages and returns toward older; composer still folds on scroll up; with the keyboard open the composer sits above it and the fades clear its edge; other pages hide the header, form screens stay pinned (needs-device-check)

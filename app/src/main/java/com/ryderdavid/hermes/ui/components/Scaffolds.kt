@@ -36,11 +36,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 
 /**
- * Screen frame: an M3 Expressive large flexible top app bar that collapses
- * on scroll (exitUntilCollapsed), optional subtitle, back arrow for pushed
- * screens, and a snackbar host. Form screens pass [collapsible] = false:
- * the keyboard scrolls a focused field into view, which would leave the bar
- * stuck half-collapsed, since only a fling snaps it.
+ * Screen frame: by default a Google Photos-style top app bar that scrolls out
+ * of view as content scrolls down and returns as soon as it scrolls back up
+ * ([enterAlways]), with optional subtitle, back arrow for pushed screens, and
+ * a snackbar host. [enterAlways] = false gives the M3 Expressive large
+ * flexible bar that collapses instead. Form screens pass [collapsible] = false
+ * for a pinned bar: the keyboard scrolls a focused field into view, which
+ * would leave a scrolling bar stuck half-hidden.
  */
 @Composable
 fun HermesScaffold(
@@ -53,18 +55,18 @@ fun HermesScaffold(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     contentWindowInsets: WindowInsets = androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
     collapsible: Boolean = true,
-    enterAlways: Boolean = false,
+    enterAlways: Boolean = true,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val scrollBehavior = when {
+        !collapsible -> TopAppBarDefaults.pinnedScrollBehavior()
         enterAlways -> TopAppBarDefaults.enterAlwaysScrollBehavior()
-        collapsible -> TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-        else -> TopAppBarDefaults.pinnedScrollBehavior()
+        else -> TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     }
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            if (enterAlways) {
+            if (enterAlways || !collapsible) {
                 TopAppBar(
                     title = {
                         androidx.compose.foundation.layout.Column {
