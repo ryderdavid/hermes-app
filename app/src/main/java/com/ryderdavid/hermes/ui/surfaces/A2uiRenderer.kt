@@ -217,7 +217,7 @@ internal fun A2uiNode(ctx: A2uiCtx, id: String, scope: A2uiScope, depth: Int, pa
         "Sparkline" -> A2Sparkline(c, s, modifier)
         "Chart" -> A2Chart(ctx, c, s, modifier)
         "Diagram" -> A2Diagram(ctx, c, s, modifier)
-        "Sequence" -> A2Sequence(c, s, modifier)
+        "Sequence" -> A2Sequence(ctx, c, s, modifier)
         "OptionCompare" -> A2OptionCompare(ctx, c, s, modifier)
         "DecisionCard" -> A2DecisionCard(ctx, c, s, modifier)
         "CodeBlock" -> A2CodeBlock(c, s, modifier)

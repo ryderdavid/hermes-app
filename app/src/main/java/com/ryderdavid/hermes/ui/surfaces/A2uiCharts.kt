@@ -15,9 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,6 +30,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -38,7 +43,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -55,10 +62,12 @@ import com.ryderdavid.hermes.data.surfaces.a2ui.ChartPlan
 import com.ryderdavid.hermes.data.surfaces.a2ui.ChartPoint
 import com.ryderdavid.hermes.data.surfaces.a2ui.ChartSeries
 import com.ryderdavid.hermes.data.surfaces.a2ui.DiagramLayout
+import com.ryderdavid.hermes.data.surfaces.a2ui.Frame
 import com.ryderdavid.hermes.data.surfaces.a2ui.Honesty
 import com.ryderdavid.hermes.data.surfaces.a2ui.Provenance
 import com.ryderdavid.hermes.data.surfaces.a2ui.displayText
 import com.ryderdavid.hermes.data.surfaces.str
+import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -336,7 +345,47 @@ private fun DrawScope.drawPie(series: ChartSeries, colors: List<Color>, gap: Col
 // ---------------------------------------------------------------- Diagram
 
 private data class DNode(val id: String, val label: String, val tone: String?, val shape: String?)
-private data class DEdge(val from: String, val to: String, val label: String?, val directed: Boolean)
+private data class DEdge(val id: String?, val from: String, val to: String, val label: String?, val directed: Boolean)
+
+/** How much of a part's ink is left when the current frame looks elsewhere. */
+private const val DIMMED = 0.3f
+
+private fun Color.dimmed(by: Float) = if (by == 1f) this else copy(alpha = alpha * by)
+
+/**
+ * The stepper under a Diagram or a Sequence that has frames: back, "2 of
+ * 5", forward, and the step's note. It never plays by itself. Every note
+ * is laid out and only the current one shown, so stepping does not change
+ * the card's height.
+ */
+@Composable
+internal fun FrameStepper(frames: List<Frame>, step: Int, enabled: Boolean, onStep: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val note = frames[step].note
+    Column(modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TooltipIconButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous step", { onStep(step - 1) }, enabled = enabled && step > 0)
+            Text(
+                "${step + 1} of ${frames.size}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(min = 56.dp).clearAndSetSemantics { },
+            )
+            TooltipIconButton(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next step", { onStep(step + 1) }, enabled = enabled && step < frames.lastIndex)
+        }
+        // Said as one line, and said again when the step changes.
+        Box(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp).clearAndSetSemantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = "Step ${step + 1} of ${frames.size}" + if (note.isEmpty()) "" else ": $note"
+            },
+        ) {
+            frames.forEachIndexed { i, f ->
+                if (f.note.isNotEmpty()) Text(f.note, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.alpha(if (i == step) 1f else 0f))
+            }
+        }
+    }
+}
 
 @Composable
 internal fun A2Diagram(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
@@ -345,7 +394,7 @@ internal fun A2Diagram(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: M
         DNode(id, o["label"].str() ?: id, o["tone"].str(), o["shape"].str())
     }.orEmpty()
     val edges = (c.props["edges"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.mapNotNull { o ->
-        DEdge(o["from"].str() ?: return@mapNotNull null, o["to"].str() ?: return@mapNotNull null, o["label"].str(), (o["directed"] as? JsonPrimitive)?.content != "false")
+        DEdge(o["id"].str(), o["from"].str() ?: return@mapNotNull null, o["to"].str() ?: return@mapNotNull null, o["label"].str(), (o["directed"] as? JsonPrimitive)?.content != "false")
     }.orEmpty()
     val summary = A2uiEval.string(c.props["summary"], s)
     if (nodes.isEmpty()) return
@@ -387,6 +436,10 @@ internal fun A2Diagram(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: M
     }
     val (parts, total) = layout
     val (texts, sizes, centers) = parts
+    // A walk through the diagram: the current frame's parts stay, the rest step back.
+    val frames = remember(c.props["frames"]) { Frame.parse(c.props["frames"]) }
+    val step = Frame.step(ctx.viewOf(c, s, "frame"), frames.size)
+    val frame = frames.getOrNull(step)
     Column(modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
             Canvas(
@@ -398,18 +451,22 @@ internal fun A2Diagram(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: M
                     val b = centers[e.to] ?: return@forEach
                     val sa = sizes.getValue(e.from); val sb = sizes.getValue(e.to)
                     val start = boxEdge(a, b, sa); val end = boxEdge(b, a, sb)
-                    drawLine(scheme.outline, start, end, 1.5.dp.toPx())
-                    if (e.directed) arrowHead(end, start, scheme.outline)
+                    val ink = if (frame?.showsLink(e.id, e.from, e.to) == false) DIMMED else 1f
+                    drawLine(scheme.outline.dimmed(ink), start, end, 1.5.dp.toPx())
+                    if (e.directed) arrowHead(end, start, scheme.outline.dimmed(ink))
                     e.label?.takeIf { it.isNotBlank() }?.let {
                         val t = measurer.measure(it, edgeStyle, maxLines = 1)
                         val mid = Offset((start.x + end.x) / 2, (start.y + end.y) / 2)
                         drawRect(scheme.surfaceContainerLow, Offset(mid.x - t.size.width / 2 - 2, mid.y - t.size.height / 2), Size(t.size.width + 4f, t.size.height.toFloat()))
-                        drawText(t, topLeft = Offset(mid.x - t.size.width / 2, mid.y - t.size.height / 2))
+                        drawText(t, topLeft = Offset(mid.x - t.size.width / 2, mid.y - t.size.height / 2), alpha = ink)
                     }
                 }
                 nodes.forEach { n ->
                     val center = centers.getValue(n.id); val sz = sizes.getValue(n.id)
                     val tl = Offset(center.x - sz.width / 2, center.y - sz.height / 2)
+                    val ink = if (frame?.shows(n.id) == false) DIMMED else 1f
+                    // A node the frame points at gets a heavier outline; the others step back.
+                    val outline = Stroke((if (frame?.dims == true && ink == 1f) 2.5f else 1f).dp.toPx())
                     val (fill, line) = when (n.tone) {
                         "ok" -> h.successContainer to h.success
                         "warn" -> h.warningContainer to h.warning
@@ -423,19 +480,20 @@ internal fun A2Diagram(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: M
                                 moveTo(center.x, tl.y - 6.dp.toPx()); lineTo(tl.x + sz.width + 8.dp.toPx(), center.y)
                                 lineTo(center.x, tl.y + sz.height + 6.dp.toPx()); lineTo(tl.x - 8.dp.toPx(), center.y); close()
                             }
-                            drawPath(p, fill); drawPath(p, line, style = Stroke(1.dp.toPx()))
+                            drawPath(p, fill.dimmed(ink)); drawPath(p, line.dimmed(ink), style = outline)
                         }
                         else -> {
                             val r = if (n.shape == "pill") CornerRadius(sz.height / 2) else CornerRadius(8.dp.toPx())
-                            drawRoundRect(fill, tl, sz, r)
-                            drawRoundRect(line, tl, sz, r, style = Stroke(1.dp.toPx()))
+                            drawRoundRect(fill.dimmed(ink), tl, sz, r)
+                            drawRoundRect(line.dimmed(ink), tl, sz, r, style = outline)
                         }
                     }
                     val t = texts.getValue(n.id)
-                    drawText(t, topLeft = Offset(center.x - t.size.width / 2, center.y - t.size.height / 2))
+                    drawText(t, topLeft = Offset(center.x - t.size.width / 2, center.y - t.size.height / 2), alpha = ink)
                 }
             }
         }
+        if (frames.isNotEmpty()) FrameStepper(frames, step, enabled = true, onStep = { ctx.setViewOf(c, s, "frame", it.toString()) })
         // Offered only once the drawing has grown away from what a fresh layout would be.
         if (placement != tidy) {
             TextButton(onClick = { ctx.setPlacementOf(c, s, tidy) }, modifier = Modifier.align(Alignment.End)) { Text("Tidy up") }
@@ -467,17 +525,19 @@ private fun DrawScope.arrowHead(tip: Offset, from: Offset, color: Color, open: B
 
 // ---------------------------------------------------------------- Sequence
 
+private data class SMessage(val id: String?, val from: String?, val to: String?, val kind: String?, val label: String?)
+
 @Composable
-internal fun A2Sequence(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
+internal fun A2Sequence(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
     val actors = (c.props["actors"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.mapNotNull { o ->
         val id = o["id"].str() ?: return@mapNotNull null
         id to (o["label"].str() ?: id)
     }?.take(8).orEmpty()
-    val messages = (c.props["messages"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.take(40).orEmpty()
+    val messages = (c.props["messages"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.take(40)
+        ?.map { m -> SMessage(m["id"].str(), m["from"].str(), m["to"].str(), m["kind"].str(), m["label"].str()) }.orEmpty()
     val summary = A2uiEval.string(c.props["summary"], s)
     if (actors.size < 2) return
     val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
     val scheme = MaterialTheme.colorScheme
     val headStyle = MaterialTheme.typography.labelLarge.copy(color = scheme.onSecondaryContainer, textAlign = TextAlign.Center)
     val msgStyle = MaterialTheme.typography.labelSmall.copy(color = scheme.onSurface, textAlign = TextAlign.Center)
@@ -485,41 +545,52 @@ internal fun A2Sequence(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
     val width = colW * actors.size
     val height = headH + rowH * messages.size + 16.dp
     val index = actors.mapIndexed { i, a -> a.first to i }.toMap()
-    Box(modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-        Canvas(Modifier.size(width, height).semantics { contentDescription = summary.ifEmpty { "Sequence diagram" } }) {
-            val cw = colW.toPx(); val rh = rowH.toPx(); val hh = headH.toPx()
-            actors.forEachIndexed { i, (_, label) ->
-                val cx = cw * (i + 0.5f)
-                drawLine(scheme.outlineVariant, Offset(cx, hh), Offset(cx, size.height), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
-                drawRoundRect(scheme.secondaryContainer, Offset(cx - cw * 0.42f, 2f), Size(cw * 0.84f, hh - 8.dp.toPx()), CornerRadius(8.dp.toPx()))
-                val t = measurer.measure(label, headStyle, maxLines = 1, constraints = Constraints(maxWidth = (cw * 0.8f).toInt()))
-                drawText(t, topLeft = Offset(cx - t.size.width / 2, (hh - 8.dp.toPx()) / 2 + 2f - t.size.height / 2))
-            }
-            messages.forEachIndexed { r, m ->
-                val from = index[m["from"].str()] ?: return@forEachIndexed
-                val to = index[m["to"].str()] ?: from
-                val kind = m["kind"].str()
-                val y = hh + rh * (r + 0.75f)
-                val x1 = cw * (from + 0.5f); val x2 = cw * (to + 0.5f)
-                val effect = if (kind == "reply") PathEffect.dashPathEffect(floatArrayOf(8f, 6f)) else null
-                if (from == to || kind == "self") {
-                    val loop = 24.dp.toPx()
-                    drawLine(scheme.onSurfaceVariant, Offset(x1, y - 10f), Offset(x1 + loop, y - 10f), 1.5.dp.toPx())
-                    drawLine(scheme.onSurfaceVariant, Offset(x1 + loop, y - 10f), Offset(x1 + loop, y + 6f), 1.5.dp.toPx())
-                    drawLine(scheme.onSurfaceVariant, Offset(x1 + loop, y + 6f), Offset(x1, y + 6f), 1.5.dp.toPx())
-                    arrowHead(Offset(x1, y + 6f), Offset(x1 + loop, y + 6f), scheme.onSurfaceVariant)
-                } else {
-                    drawLine(scheme.onSurfaceVariant, Offset(x1, y), Offset(x2, y), 1.5.dp.toPx(), pathEffect = effect)
-                    arrowHead(Offset(x2, y), Offset(x1, y), scheme.onSurfaceVariant, open = kind == "async" || kind == "reply")
+    // A walk through the exchange: the current frame's messages and their actors stay, the rest step back.
+    val frames = remember(c.props["frames"]) { Frame.parse(c.props["frames"]) }
+    val step = Frame.step(ctx.viewOf(c, s, "frame"), frames.size)
+    val frame = frames.getOrNull(step)
+    fun shown(m: SMessage) = frame?.showsLink(m.id, m.from, m.to) != false
+    Column(modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            Canvas(Modifier.size(width, height).semantics { contentDescription = summary.ifEmpty { "Sequence diagram" } }) {
+                val cw = colW.toPx(); val rh = rowH.toPx(); val hh = headH.toPx()
+                actors.forEachIndexed { i, (id, label) ->
+                    val cx = cw * (i + 0.5f)
+                    // An actor is in view when the frame names it, or names a message it sends or receives.
+                    val ink = if (frame?.dims == true && !frame.shows(id) && messages.none { m -> shown(m) && (m.from == id || m.to == id) }) DIMMED else 1f
+                    drawLine(scheme.outlineVariant, Offset(cx, hh), Offset(cx, size.height), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+                    drawRoundRect(scheme.secondaryContainer.dimmed(ink), Offset(cx - cw * 0.42f, 2f), Size(cw * 0.84f, hh - 8.dp.toPx()), CornerRadius(8.dp.toPx()))
+                    val t = measurer.measure(label, headStyle, maxLines = 1, constraints = Constraints(maxWidth = (cw * 0.8f).toInt()))
+                    drawText(t, topLeft = Offset(cx - t.size.width / 2, (hh - 8.dp.toPx()) / 2 + 2f - t.size.height / 2), alpha = ink)
                 }
-                m["label"].str()?.let { label ->
-                    val span = (if (from == to) cw else abs(x2 - x1)).coerceAtLeast(cw * 0.8f)
-                    val t = measurer.measure(label, msgStyle, maxLines = 1, constraints = Constraints(maxWidth = span.toInt()))
-                    val mid = if (from == to) x1 + cw / 2 else (x1 + x2) / 2
-                    drawText(t, topLeft = Offset(mid - t.size.width / 2, y - t.size.height - 3.dp.toPx()))
+                messages.forEachIndexed { r, m ->
+                    val from = index[m.from] ?: return@forEachIndexed
+                    val to = index[m.to] ?: from
+                    val kind = m.kind
+                    val y = hh + rh * (r + 0.75f)
+                    val x1 = cw * (from + 0.5f); val x2 = cw * (to + 0.5f)
+                    val effect = if (kind == "reply") PathEffect.dashPathEffect(floatArrayOf(8f, 6f)) else null
+                    val ink = if (shown(m)) 1f else DIMMED
+                    val line = scheme.onSurfaceVariant.dimmed(ink)
+                    if (from == to || kind == "self") {
+                        val loop = 24.dp.toPx()
+                        drawLine(line, Offset(x1, y - 10f), Offset(x1 + loop, y - 10f), 1.5.dp.toPx())
+                        drawLine(line, Offset(x1 + loop, y - 10f), Offset(x1 + loop, y + 6f), 1.5.dp.toPx())
+                        drawLine(line, Offset(x1 + loop, y + 6f), Offset(x1, y + 6f), 1.5.dp.toPx())
+                        arrowHead(Offset(x1, y + 6f), Offset(x1 + loop, y + 6f), line)
+                    } else {
+                        drawLine(line, Offset(x1, y), Offset(x2, y), 1.5.dp.toPx(), pathEffect = effect)
+                        arrowHead(Offset(x2, y), Offset(x1, y), line, open = kind == "async" || kind == "reply")
+                    }
+                    m.label?.let { label ->
+                        val span = (if (from == to) cw else abs(x2 - x1)).coerceAtLeast(cw * 0.8f)
+                        val t = measurer.measure(label, msgStyle, maxLines = 1, constraints = Constraints(maxWidth = span.toInt()))
+                        val mid = if (from == to) x1 + cw / 2 else (x1 + x2) / 2
+                        drawText(t, topLeft = Offset(mid - t.size.width / 2, y - t.size.height - 3.dp.toPx()), alpha = ink)
+                    }
                 }
             }
         }
+        if (frames.isNotEmpty()) FrameStepper(frames, step, enabled = true, onStep = { ctx.setViewOf(c, s, "frame", it.toString()) })
     }
 }
-
