@@ -32,6 +32,8 @@ data class ChatState(
     val canAnswerRequests: Boolean = true,
     /** A turn sent from here is being settled after a dropped socket, an unanswered send or a restart. */
     val recovering: Boolean = false,
+    /** The judge is deciding where the message just sent should run. */
+    val triaging: Boolean = false,
 ) {
     /** The chat's title, or its first message until the gateway has named it. */
     val displayTitle: String?
@@ -45,6 +47,18 @@ data class ChatState(
 
 /** What a finished turn reports, for notifications. */
 data class TurnOutcome(val chatKey: String, val sessionId: String?, val title: String?, val preview: String?, val error: String?)
+
+/** What assist does around a send, read fresh for every message. */
+data class AssistOptions(
+    /** The gateway has the assist service; nothing else here matters without it. */
+    val available: Boolean = false,
+    val autoRoute: Boolean = false,
+    val autoBranch: com.ryderdavid.hermes.data.assist.AutoBranchMode = com.ryderdavid.hermes.data.assist.AutoBranchMode.Off,
+    val capture: com.ryderdavid.hermes.data.assist.CaptureMode = com.ryderdavid.hermes.data.assist.CaptureMode.Off,
+)
+
+/** The app moved a message into a chat of its own because the topic changed. */
+data class TopicMoved(val childId: String, val title: String?, val summary: String?, val text: String, val excerpt: String?, val auto: Boolean)
 
 /** Unsent composer draft held in [ChatController] so rotation and navigation never lose it. */
 data class DraftState(
@@ -74,7 +88,18 @@ class ChatController(
     /** The project a draft chat was started in, if any. */
     val projectId: String? = null,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Auto-route, auto-branch and wiki capture; off unless the workspace says otherwise. */
+    private val assistOptions: () -> AssistOptions = { AssistOptions() },
 ) {
+    /** The assist calls that need this chat's session. */
+    val assist = com.ryderdavid.hermes.data.assist.ChatAssist { method, params, timeoutMs -> transport.rpc(method, params, timeoutMs) }
+    private var driftMemory = com.ryderdavid.hermes.data.assist.DriftMemory()
+    private var driftSeeded = false
+
+    private val _topicMoves = kotlinx.coroutines.flow.MutableSharedFlow<TopicMoved>(extraBufferCapacity = 4)
+    /** A message that left for a chat of its own: the screen records the link and opens that chat. */
+    val topicMoves: kotlinx.coroutines.flow.SharedFlow<TopicMoved> = _topicMoves
+
     private val _state = MutableStateFlow(ChatState(sessionId = initialSessionId, canAnswerRequests = supportsRequests))
     val state: StateFlow<ChatState> = _state.asStateFlow()
 
@@ -145,13 +170,19 @@ class ChatController(
      * Sends [text] as soon as the chat has opened: for a prompt handed to a chat that is
      * still loading (a follow-up asked in a new branch), which a plain [send] would lose.
      */
-    fun sendWhenOpen(text: String, model: ModelOption? = null) {
+    fun sendWhenOpen(text: String, model: ModelOption? = null, judge: Boolean = true) {
         scope.launch {
             kotlinx.coroutines.withTimeoutOrNull(20_000) { opened.await() }
             // The model is set before the first message, so the first reply already uses it.
             if (model != null) applyModel(model)
-            if (!_state.value.running) send(text)
+            if (!_state.value.running) send(text, judge = judge)
         }
+    }
+
+    /** What this chat (a branch) concluded, worded for its parent [parentSessionId]; null when there is nothing to bring back. */
+    suspend fun conclusionsFor(parentSessionId: String): String? {
+        kotlinx.coroutines.withTimeoutOrNull(20_000) { opened.await() }
+        return assist.mergeBack(parentSessionId)
     }
 
     /** Sets [model] once the chat has connected, for a chat opened with a draft to edit. */
@@ -207,10 +238,16 @@ class ChatController(
         scope.launch { loadHistory(sid) }
     }
 
-    fun send(text: String, attachments: List<Attachment> = emptyList()) {
+    /**
+     * Sends [text]. With assist on, the message is judged first: a clearly new topic may leave
+     * for a chat of its own, and an easy ask may run on the quick model. [judge] false sends it
+     * here on the chat's own model, whatever the settings (redo, undo, steering).
+     */
+    fun send(text: String, attachments: List<Attachment> = emptyList(), judge: Boolean = true) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() && attachments.isEmpty()) return
         _draft.value = DraftState()
+        val steering = _state.value.running
         val history = _state.value.items.filterIsInstance<TranscriptItem.Message>()
             .filter { it.text.isNotBlank() && !it.failed }
             .map { (if (it.role == Role.User) "user" else "assistant") to it.text }
@@ -223,25 +260,168 @@ class ChatController(
         )
         currentMessageKey = null
         currentToolsKey = null
+        val options = assistOptions()
+        val judged = judge && !steering && options.available && trimmed.isNotEmpty() && transport.supportsBranching &&
+            (options.autoRoute || options.autoBranch != com.ryderdavid.hermes.data.assist.AutoBranchMode.Off)
+        seedDriftMemory(history)
         _state.update {
-            it.copy(items = it.items + userItem, running = true, turnStartedAt = System.currentTimeMillis(), status = null, error = null)
+            it.copy(
+                items = it.items + userItem, running = true, turnStartedAt = System.currentTimeMillis(),
+                status = null, error = null, triaging = judged,
+            )
         }
         sendJob = scope.launch {
             try {
                 if (_state.value.sessionId == null || _state.value.connecting) connect()
+                var route: String? = null
+                if (judged) {
+                    val triage = assist.triage(
+                        trimmed, route = options.autoRoute,
+                        drift = options.autoBranch != com.ryderdavid.hermes.data.assist.AutoBranchMode.Off,
+                        attachments = attachments.size, codeSession = projectId != null || hasProjectScope,
+                    )
+                    val (decision, memory) = com.ryderdavid.hermes.data.assist.DriftPolicy.decide(options.autoBranch, triage.drift, driftMemory)
+                    driftMemory = memory
+                    when (decision) {
+                        is com.ryderdavid.hermes.data.assist.DriftDecision.Branch ->
+                            if (attachments.isEmpty() && moveToBranch(userItem, decision.title, auto = true)) return@launch
+                        is com.ryderdavid.hermes.data.assist.DriftDecision.Offer -> _state.update { s ->
+                            s.copy(items = s.items.insertAfter(userItem.key, TranscriptItem.BranchOffer("offer-${userItem.key}", userItem.key, trimmed, decision.title)))
+                        }
+                        com.ryderdavid.hermes.data.assist.DriftDecision.Stay -> Unit
+                    }
+                    if (options.autoRoute) route = triage.route.route.wire
+                    _state.update { it.copy(triaging = false) }
+                } else if (!steering) {
+                    driftMemory = driftMemory.copy(userTurns = driftMemory.userTurns + 1)
+                }
                 journalTurn()
-                transport.send(trimmed, history, attachments, _state.value.model?.id)
+                transport.send(trimmed, history, attachments, _state.value.model?.id, route)
             } catch (e: PromptOutcomeUnknown) {
                 holdUnconfirmedSend()
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 dropJournaledTurn()
                 _state.update { s ->
-                    s.copy(items = s.items.map { if (it.key == userItem.key) userItem.copy(failed = true) else it })
+                    s.copy(items = s.items.map { if (it.key == userItem.key) userItem.copy(failed = true) else it }, triaging = false)
                 }
                 reduce(ChatEvent.TurnError(e.friendlyMessage()))
             }
         }
+    }
+
+    /** True once the gateway has told this chat it works inside a project folder (a code chat). */
+    private val hasProjectScope: Boolean
+        get() = (_gatewayBinding.value?.info as? kotlinx.serialization.json.JsonObject)?.let { info ->
+            (info["project"] as? kotlinx.serialization.json.JsonObject) != null ||
+                (info["project_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.isNotBlank() == true
+        } == true
+
+    /** A chat opened from history starts its drift rules from the messages it already holds. */
+    private fun seedDriftMemory(history: List<Pair<String, String>>) {
+        if (driftSeeded) return
+        driftSeeded = true
+        driftMemory = driftMemory.copy(userTurns = history.count { it.first == "user" })
+    }
+
+    /**
+     * Moves [userItem] into a new chat that starts from a summary of this one. True when the
+     * move happened; false leaves the message here to be sent as usual.
+     */
+    private suspend fun moveToBranch(userItem: TranscriptItem.Message, title: String?, auto: Boolean): Boolean {
+        val made = try {
+            assist.branch(userItem.text, title, UUID.randomUUID().toString())
+        } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            return false
+        }
+        val excerpt = _state.value.items.lastOrNull { it is TranscriptItem.Message && it.role == Role.Assistant && !it.streaming }
+            ?.let { (it as TranscriptItem.Message).text.take(120) }
+        _state.update { s ->
+            s.copy(
+                items = s.items.filterNot { it.key == userItem.key || (it is TranscriptItem.BranchOffer && it.messageKey == userItem.key) },
+                running = false, turnStartedAt = null, status = null, triaging = false,
+            )
+        }
+        _topicMoves.emit(TopicMoved(made.sessionId, made.title ?: title, made.summary, userItem.text, excerpt, auto))
+        return true
+    }
+
+    /** The person took the "new topic" offer: ask [offer]'s message again in a branch. The reply here, if still running, is stopped. */
+    fun acceptBranchOffer(offer: TranscriptItem.BranchOffer) {
+        if (offer.busy) return
+        _state.update { s -> s.copy(items = s.items.map { if (it.key == offer.key) offer.copy(busy = true) else it }) }
+        scope.launch {
+            val made = try {
+                assist.branch(offer.text, offer.title, UUID.randomUUID().toString())
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _state.update { s -> s.copy(items = s.items.map { if (it.key == offer.key) offer.copy(busy = false) else it }, error = e.friendlyMessage()) }
+                return@launch
+            }
+            if (_state.value.running) runCatching { transport.interrupt() }
+            driftMemory = com.ryderdavid.hermes.data.assist.DriftPolicy.accepted(driftMemory)
+            val excerpt = _state.value.items.takeWhile { it.key != offer.messageKey }
+                .lastOrNull { it is TranscriptItem.Message && it.role == Role.Assistant }?.let { (it as TranscriptItem.Message).text.take(120) }
+            _state.update { s -> s.copy(items = s.items.filterNot { it.key == offer.key }) }
+            _topicMoves.emit(TopicMoved(made.sessionId, made.title ?: offer.title, made.summary, offer.text, excerpt, auto = false))
+        }
+    }
+
+    /** The person declined an offer, or undid a branch made for them: offers go quiet for a while. */
+    fun dismissBranchOffer(offer: TranscriptItem.BranchOffer? = null) {
+        driftMemory = com.ryderdavid.hermes.data.assist.DriftPolicy.dismissed(driftMemory)
+        if (offer != null) _state.update { s -> s.copy(items = s.items.filterNot { it.key == offer.key }) }
+    }
+
+    // ---- Wiki capture ----
+
+    /** After a round worth it, asks the gateway what it taught; saves at once in automatic mode. */
+    private fun captureRound(options: AssistOptions) {
+        if (!options.available || options.capture == com.ryderdavid.hermes.data.assist.CaptureMode.Off) return
+        if (!roundWorthCapturing(_state.value.items)) return
+        scope.launch {
+            val result = runCatching { assist.capture() }.getOrNull() ?: return@launch
+            if (result.items.isEmpty() || _state.value.running) return@launch
+            val item = TranscriptItem.Capture("capture-${UUID.randomUUID()}", result.items)
+            _state.update { it.copy(items = it.items + item) }
+            if (options.capture == com.ryderdavid.hermes.data.assist.CaptureMode.Auto) saveCapture(item)
+        }
+    }
+
+    /** Writes [item]'s notes (those still listed) to the wiki. */
+    fun saveCapture(item: TranscriptItem.Capture) {
+        val current = _state.value.items.firstOrNull { it.key == item.key } as? TranscriptItem.Capture ?: return
+        if (current.saving || current.saved != null || current.notes.isEmpty()) return
+        updateCapture(item.key) { it.copy(saving = true, error = null) }
+        scope.launch {
+            try {
+                val saved = assist.saveCapture(current.notes)
+                // The gateway refuses a note that holds a secret or has no body; none saved is a failure to show.
+                if (saved.isEmpty()) updateCapture(item.key) { it.copy(saving = false, error = "The wiki refused these notes (a secret, or nothing to keep).") }
+                else updateCapture(item.key) { it.copy(saving = false, saved = saved.map { n -> n.path }) }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                updateCapture(item.key) { it.copy(saving = false, error = e.friendlyMessage()) }
+            }
+        }
+    }
+
+    /** Drops one note from an unsaved capture; the row goes when its last note does. */
+    fun dropCaptureNote(item: TranscriptItem.Capture, noteId: String) {
+        _state.update { s ->
+            s.copy(items = s.items.mapNotNull {
+                if (it.key == item.key && it is TranscriptItem.Capture && it.saved == null) {
+                    it.copy(notes = it.notes.filterNot { n -> n.id == noteId }).takeIf { c -> c.notes.isNotEmpty() }
+                } else it
+            })
+        }
+    }
+
+    fun dismissCapture(item: TranscriptItem.Capture) = _state.update { s -> s.copy(items = s.items.filterNot { it.key == item.key }) }
+
+    private fun updateCapture(key: String, block: (TranscriptItem.Capture) -> TranscriptItem.Capture) {
+        _state.update { s -> s.copy(items = s.items.map { if (it.key == key && it is TranscriptItem.Capture) block(it) else it }) }
     }
 
     fun stop() {
@@ -327,6 +507,7 @@ class ChatController(
             }
             is ChatEvent.MessageComplete -> {
                 if (!event.text.isNullOrBlank()) replaceCurrentText(event.text)
+                event.answeredBy?.let { by -> if (currentMessageKey != null) updateCurrent { it.copy(answeredBy = by) } else markLastReply(by) }
                 sealMessage()
             }
             ChatEvent.TurnEnd -> finishTurnAfterRecovery(null)
@@ -429,6 +610,14 @@ class ChatController(
         }
     }
 
+    /** The reply was already sealed (an interim came first): the route goes on the turn's last reply. */
+    private fun markLastReply(by: com.ryderdavid.hermes.core.model.AnsweredBy) {
+        _state.update { s ->
+            val last = s.items.lastOrNull { it is TranscriptItem.Message && it.role == Role.Assistant } ?: return@update s
+            s.copy(items = s.items.map { if (it.key == last.key) (it as TranscriptItem.Message).copy(answeredBy = by) else it })
+        }
+    }
+
     private fun sealMessage() {
         val key = currentMessageKey ?: return
         currentMessageKey = null
@@ -473,8 +662,9 @@ class ChatController(
             val withError = if (error != null) {
                 items + TranscriptItem.Notice("notice-${UUID.randomUUID()}", if (error == "Stopped") "Stopped" else error, isError = error != "Stopped")
             } else items
-            s.copy(items = withError, running = false, status = null, turnStartedAt = null, recovering = false)
+            s.copy(items = withError, running = false, status = null, turnStartedAt = null, recovering = false, triaging = false)
         }
+        if (wasRunning && error == null) captureRound(assistOptions())
         if (wasRunning) {
             val s = _state.value
             val preview = s.items.lastOrNull { it is TranscriptItem.Message && it.role == Role.Assistant }
@@ -646,3 +836,22 @@ class ChatController(
     }
 }
 
+
+/** [item] placed straight after the row keyed [key], or at the end when that row is gone. */
+internal fun List<TranscriptItem>.insertAfter(key: String, item: TranscriptItem): List<TranscriptItem> {
+    val at = indexOfFirst { it.key == key }
+    return if (at < 0) this + item else subList(0, at + 1) + item + subList(at + 1, size)
+}
+
+/**
+ * Whether the round that just ended could have taught something: its reply is more than a
+ * few lines, or it used tools. Short answers and acknowledgements are not worth a model call.
+ */
+internal fun roundWorthCapturing(items: List<TranscriptItem>): Boolean {
+    val start = items.indexOfLast { it is TranscriptItem.Message && it.role == Role.User }
+    if (start < 0) return false
+    val round = items.subList(start + 1, items.size)
+    val replied = round.filterIsInstance<TranscriptItem.Message>().sumOf { it.text.length }
+    val usedTools = round.any { it is TranscriptItem.Tools && it.tools.isNotEmpty() }
+    return replied >= 600 || (usedTools && replied >= 200)
+}

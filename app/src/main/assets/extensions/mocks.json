@@ -1,0 +1,38 @@
+{
+  "id": "hermes.mocks",
+  "name": "Screen mocks",
+  "version": "1",
+  "author": "Hermes",
+  "icon": "spec",
+  "description": "Mock a screen of an app, then push on its hard states.",
+  "starters": [
+    {
+      "id": "mock",
+      "label": "Mock a screen",
+      "icon": "spec",
+      "description": "A screen with real copy and all four states",
+      "fields": [
+        {
+          "id": "screen",
+          "label": "Which screen, of what app?",
+          "multiline": true
+        },
+        {
+          "id": "platform",
+          "label": "Platform",
+          "placeholder": "android-m3e, ios-26, macos-26 or web-saas",
+          "required": false
+        }
+      ],
+      "prompt": "Mock this screen: {{screen}}\nPlatform: {{platform}}\n\nUse real domain copy, and declare the populated, loading, empty and error states. Say in two sentences what choices you made, then ask what to change."
+    }
+  ],
+  "reply_actions": [
+    {
+      "id": "states",
+      "label": "Check the hard states",
+      "icon": "search",
+      "prompt": "Revise the mock in place, not as a new render: make the empty and error states say what happened and what to do next, and check that the longest string and a missing optional field still lay out well. List what you changed."
+    }
+  ]
+}

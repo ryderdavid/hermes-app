@@ -55,14 +55,31 @@ fun BranchesFromHere(children: List<BranchLink>, item: TranscriptItem.Message, o
 
 /** The first row of a branched chat: where it came from, one tap from going back there. */
 @Composable
-fun BranchOrigin(link: BranchLink, onNavigate: (NavKey) -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+fun BranchOrigin(link: BranchLink, onNavigate: (NavKey) -> Unit, modifier: Modifier = Modifier, onUndo: (() -> Unit)? = null) {
+    androidx.compose.foundation.layout.Column(
+        modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         BranchChip(
             label = "Branched from ${link.parentTitle?.takeIf { it.isNotBlank() } ?: "another chat"}",
             description = "Open the chat this was branched from",
             onClick = { onNavigate(ChatRoute(sessionId = link.parentId)) },
             trailingArrow = true,
         )
+        if (link.auto) {
+            // An automatic branch says so, and is one tap from being undone.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Started for you: this looked like a new topic.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (onUndo != null) {
+                    androidx.compose.material3.TextButton(onClick = onUndo) { Text("Undo", style = MaterialTheme.typography.labelLarge) }
+                }
+            }
+        }
     }
 }
 

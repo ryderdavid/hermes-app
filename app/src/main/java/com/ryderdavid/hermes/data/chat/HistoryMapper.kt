@@ -57,7 +57,7 @@ object HistoryMapper {
                         if (kind == "review_summary") {
                             items += TranscriptItem.Notice("n-$key", text)
                         } else {
-                            items += TranscriptItem.Message("m-$key", Role.Assistant, text, reasoning = reasoning, timestamp = ts)
+                            items += TranscriptItem.Message("m-$key", Role.Assistant, text, reasoning = reasoning, timestamp = ts, answeredBy = com.ryderdavid.hermes.data.assist.parseAnsweredBy(row.objAt("answered_by") ?: metadata(row)?.objAt("answered_by")))
                         }
                     }
                     calls.forEach { c ->

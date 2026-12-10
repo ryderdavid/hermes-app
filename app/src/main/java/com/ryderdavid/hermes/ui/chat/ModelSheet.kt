@@ -36,11 +36,12 @@ import androidx.compose.material.icons.rounded.CloudOff
 
 /** Per-chat model picker: search, providers as sticky headers, unavailable providers explained. */
 @Composable
-fun ModelSheet(state: ModelsState, selected: ModelOption?, onSelect: (ModelOption) -> Unit, onDismiss: () -> Unit, title: String = "Model for this chat") {
+fun ModelSheet(state: ModelsState, selected: ModelOption?, onSelect: (ModelOption) -> Unit, onDismiss: () -> Unit, title: String = "Model for this chat", header: (@Composable () -> Unit)? = null) {
     var query by remember { mutableStateOf("") }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxHeight(0.85f)) {
             Text(title, style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.padding(horizontal = 24.dp))
+            if (header != null) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { header() }
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },

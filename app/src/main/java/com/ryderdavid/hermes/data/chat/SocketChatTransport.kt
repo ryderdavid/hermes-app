@@ -158,7 +158,10 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
         }
     }
 
-    override suspend fun send(text: String, history: List<Pair<String, String>>, attachments: List<Attachment>, model: String?) {
+    override suspend fun send(text: String, history: List<Pair<String, String>>, attachments: List<Attachment>, model: String?) =
+        send(text, history, attachments, model, null)
+
+    override suspend fun send(text: String, history: List<Pair<String, String>>, attachments: List<Attachment>, model: String?, route: String?) {
         binding.markUsed()
         withSession { sid ->
             val refs = attachments.mapNotNull { a ->
@@ -170,7 +173,7 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
             }
             val full = if (refs.isEmpty()) text else text + "\n\n" + refs.joinToString("\n")
             try {
-                socket.call("prompt.submit", buildJsonObject { put("session_id", sid); put("text", full) }, timeoutMs = 120_000)
+                socket.call("prompt.submit", buildJsonObject { put("session_id", sid); put("text", full); route?.let { put("route", it) } }, timeoutMs = 120_000)
             } catch (e: RpcException) {
                 // Written, then the socket closed before the answer: outcome unknown, never resend.
                 if (e.reason == "connection_closed") throw PromptOutcomeUnknown(e) else throw e
@@ -250,6 +253,8 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
 
     override val supportsBranching: Boolean get() = true
 
-    override suspend fun rpc(method: String, params: JsonObject): kotlinx.serialization.json.JsonElement? =
-        withSession { sid -> socket.call(method, JsonObject(params + ("session_id" to kotlinx.serialization.json.JsonPrimitive(sid)))) }
+    override suspend fun rpc(method: String, params: JsonObject): kotlinx.serialization.json.JsonElement? = rpc(method, params, 30_000)
+
+    override suspend fun rpc(method: String, params: JsonObject, timeoutMs: Long): kotlinx.serialization.json.JsonElement? =
+        withSession { sid -> socket.call(method, JsonObject(params + ("session_id" to kotlinx.serialization.json.JsonPrimitive(sid))), timeoutMs = timeoutMs) }
 }

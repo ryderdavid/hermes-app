@@ -11,6 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
@@ -27,12 +28,28 @@ class AppContainer(val context: Context) {
     val branchLinks = com.ryderdavid.hermes.data.chat.BranchLinks(context)
     /** Packs of starters, reply actions and link rules, and which of them are on. */
     val extensions = com.ryderdavid.hermes.data.extensions.ExtensionStore(context, appScope)
+    /** This phone's assist choices; the latest value is what a send reads. */
+    val assistPrefs = com.ryderdavid.hermes.data.assist.AssistPrefs(context)
+    val assistChoices: StateFlow<com.ryderdavid.hermes.data.assist.AssistChoices> =
+        assistPrefs.choices.stateIn(appScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, com.ryderdavid.hermes.data.assist.AssistChoices())
     val surfaceSettings = com.ryderdavid.hermes.data.surfaces.SurfaceSettings(context).install()
-
     private val _workspace = MutableStateFlow<Workspace?>(null)
     /** The server the app is bound to, or null before one is chosen. */
     val workspace: StateFlow<Workspace?> = _workspace.asStateFlow()
     private val switchLock = Mutex()
+
+    private val mindMapRpc: com.ryderdavid.hermes.data.mindmap.MindMapRpc = { method, params, timeoutMs ->
+        _workspace.value?.assist?.call(method, params, timeoutMs)
+    }
+    private val wikiKeepsMaps = { _workspace.value?.assist?.let { it.available.value == true && it.settings.value.mindmapAvailable } == true }
+    /** Where mind maps are kept: the wiki when the gateway keeps them there, this phone otherwise. */
+    val mindMaps: com.ryderdavid.hermes.data.mindmap.MindMapStore = com.ryderdavid.hermes.data.mindmap.RoutedMindMapStore(
+        com.ryderdavid.hermes.data.mindmap.LocalMindMapStore(java.io.File(context.filesDir, "mindmaps")),
+        com.ryderdavid.hermes.data.mindmap.GatewayMindMapStore(mindMapRpc), wikiKeepsMaps,
+    )
+    /** The assistant's part in mind maps; the screens hide their AI controls while the gateway has none. */
+    val mindMapAssist: com.ryderdavid.hermes.data.mindmap.MindMapAssist =
+        com.ryderdavid.hermes.data.mindmap.GatewayMindMapAssist(mindMapRpc) { _workspace.value?.assist?.available?.value == true }
 
     /** Foreground and network-change hooks that reconnect the current socket at once. */
     val reconnectTriggers = ReconnectTriggers(context) { _workspace.value }
@@ -41,7 +58,7 @@ class AppContainer(val context: Context) {
         _workspace.value?.let { if (it.connection.id == connectionId) return it }
         val resolved = connections.resolve(connectionId) ?: return null
         _workspace.value?.close()
-        val ws = Workspace(resolved)
+        val ws = Workspace(resolved) { assistChoices.value }
         // Attach before publishing: publishing recomposes the UI, which can
         // cancel the caller's coroutine before anything after it runs.
         notifier.attach(ws)

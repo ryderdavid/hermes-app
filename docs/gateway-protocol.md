@@ -73,3 +73,13 @@ if dashboard fields set, `GET {dash}/api/model/info`.
 ## WS-only families
 Projects: `projects.list` → `{projects:[{id,name,description,archived,primary_path}], active_id}` (-32601 = unsupported), `projects.create|update|archive|delete`,
 `projects.project_sessions {project_id}`. Keys: `keys.list` → `{slots:[{id,display_name,owner,kind,status,source,last4}]}`, `keys.test {id}`.
+
+## Assist (WS, optional)
+Full contract: `docs/assist-protocol.md`. `-32601` on `assist.settings.get` means the gateway has no assist service; the app then hides every assist control.
+- `assist.settings.get|set` → `{route{quick_model,judge_model,candidates[]}, enrich{eagerness 0-4}, capture{mode,wiki_path,available}, drift{available}, mindmap{folder,available}}`.
+- `assist.triage {session_id,text,want[route|drift],attachments,code_session}` → `{route?{decision main|quick|delegate,...}, drift?{verdict,confidence,title}}`; keys not asked for are omitted. `prompt.submit` then takes `route: quick|delegate`; the turn's reply and stored row carry `answered_by {model,provider,route}` (absent when the turn fell back to the main model).
+- `assist.branch {session_id,text,title?,idempotency_key?}` → `{stored_session_id,title,summary}`. `assist.merge_back {session_id}` → `{text}`.
+- `assist.capture {session_id,since_row_id?}` → `{items[{id,title,kind,body_md,tags,confidence}],summary}`; `assist.capture.save {session_id,items}` → `{saved[{path,title}], refused[{title,reason}]}` (paths relative to the wiki root). `assist.wiki.search {query,limit}` → `{hits[{path,title,snippet}]}`.
+- `assist.notes.list|get|put|delete {kind:"mindmap",name,content?,base_hash?}`: list → `{notes[{name,title,modified_at(s),hash,nodes}]}`; get → `{name,content,hash}`; put → `{name,hash}`. Put without `base_hash` only creates. 4090 = changed since read, 4004 = no wiki or no such note.
+- `assist.mindmap.expand {root,path[],siblings[],children[],session_id?}` → `{children[{text,note?}]}` (may be empty); `assist.mindmap.from_chat {session_id}` → `{title,markdown}`.
+- Google AI Ultra: `gemini.routes.get` gains `google_ai_ultra {installed,signed_in,email,expires_at,models[],paused_until,pause_reason,pilot_ends,unavailable_reason off|not_installed|null}`; `gemini.ultra.signin.start` → `{auth_url,port,state}`, `gemini.ultra.signin.complete {callback_url}`, `gemini.ultra.signout {revoke}`. REST mirror under `POST /api/gemini/ultra/...`. Errors: 4002 bad callback or state, 5410 otherwise, `data.reason` names the cause.

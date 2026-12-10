@@ -148,6 +148,7 @@ fun SettingsScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
                         )
                     }
                     item { GroupRow("Interactive cards", supporting = "Cards, charts, canvases and MCP apps Hermes shows in chats", icon = Icons.Rounded.Widgets, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.SurfacesSettingsRoute) }) }
+                    item { GroupRow("Intelligence", supporting = "Auto-route, topic branches, wiki capture and how rich answers get", icon = Icons.Rounded.AutoAwesome, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.IntelligenceRoute) }) }
                 }
             }
             item {

@@ -16,6 +16,8 @@ import com.ryderdavid.hermes.core.network.GatewayApi
 import com.ryderdavid.hermes.core.network.GatewaySocket
 import com.ryderdavid.hermes.core.network.RpcException
 import com.ryderdavid.hermes.core.network.SocketState
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import com.ryderdavid.hermes.data.chat.ChatController
 import com.ryderdavid.hermes.data.chat.SocketChatTransport
 import com.ryderdavid.hermes.data.chat.SseChatTransport
@@ -48,7 +50,11 @@ data class AttentionItem(val chatKey: String, val sessionId: String?, val title:
  * the chats open on it. Chats outlive their screens; the workspace is
  * closed when the person switches server.
  */
-class Workspace(val resolved: ResolvedConnection) {
+class Workspace(
+    val resolved: ResolvedConnection,
+    /** This phone's assist choices (auto-route, auto-branch), read at every send. */
+    private val assistChoices: () -> com.ryderdavid.hermes.data.assist.AssistChoices = { com.ryderdavid.hermes.data.assist.AssistChoices() },
+) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val connection get() = resolved.connection
     val api = GatewayApi(resolved)
@@ -97,8 +103,26 @@ class Workspace(val resolved: ResolvedConnection) {
         }) { lists -> lists.flatMap { it } }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    /** The gateway's assist service: settings, wiki search, and whether it exists at all. */
+    val assist = com.ryderdavid.hermes.data.assist.AssistService { method, params, timeoutMs -> socket?.call(method, params, timeoutMs = timeoutMs) }
+
+    private fun assistOptions(): com.ryderdavid.hermes.data.chat.AssistOptions {
+        val choices = assistChoices()
+        return com.ryderdavid.hermes.data.chat.AssistOptions(
+            available = assist.available.value == true,
+            autoRoute = choices.autoRoute,
+            autoBranch = if (assist.settings.value.driftAvailable) choices.autoBranch else com.ryderdavid.hermes.data.assist.AutoBranchMode.Off,
+            capture = if (assist.settings.value.captureAvailable) assist.settings.value.captureMode else com.ryderdavid.hermes.data.assist.CaptureMode.Off,
+        )
+    }
+
     init {
         socket?.start()
+        // Learn once per connection whether the gateway has the assist service.
+        if (socket != null) scope.launch {
+            socket.state.first { it == SocketState.Ready }
+            runCatching { assist.refresh() }
+        }
         // Turn recovery: reopen chats whose turn was in flight when the app last died.
         com.ryderdavid.hermes.data.chat.recoverJournaledTurns(this)
     }
@@ -121,6 +145,7 @@ class Workspace(val resolved: ResolvedConnection) {
             journal = com.ryderdavid.hermes.data.chat.TurnJournals.installed,
             connectionId = connection.id,
             projectId = if (sessionId == null) projectId else null,
+            assistOptions = ::assistOptions,
         )
         chats[key] = controller
         _chatList.update { it + controller }
