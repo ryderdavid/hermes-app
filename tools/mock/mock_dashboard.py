@@ -1,5 +1,5 @@
 """Fake Hermes dashboard + desktop WebSocket gateway (proxied mode, no auth). Test data only."""
-import asyncio, json, sys, time, itertools, http
+import asyncio, hashlib, json, sys, time, itertools, http
 from urllib.parse import urlparse, parse_qs
 import base64, hashlib, struct
 
@@ -532,6 +532,16 @@ async def handler(ws):
         await event(sid, "message.complete", {"text": reply, "usage": {"context_used": 4200, "context_max": 200000}})
         record(sid, "assistant", reply); RUNNING.discard(stored(sid))
 
+    async def routed_turn(sid, text, how):
+        await asyncio.sleep(0.3)
+        await event(sid, "message.start", {})
+        reply = "Short answer from the quick model: " + (text[:80] or "done") + "."
+        for i in range(0, len(reply), 8):
+            await event(sid, "message.delta", {"text": reply[i:i+8]}); await asyncio.sleep(0.02)
+        by = dict(ASSIST["route"]["candidates"][0], route=how)
+        await event(sid, "message.complete", {"text": reply, "answered_by": by, "usage": {"context_used": 4200, "context_max": 200000}})
+        record(sid, "assistant", reply); RUNNING.discard(stored(sid))
+
     async def quiet(sid, typ, payload):
         try: await event(sid, typ, payload)
         except Exception: pass   # the app reconnected; the roster repairs what it missed
@@ -694,6 +704,11 @@ async def handler(ws):
         elif method == "prompt.submit" and wants_threads(params.get("text")):
             asyncio.create_task(thread_turn(params["session_id"], params.get("text", "")))
             result = {"ok": True}
+        elif method == "prompt.submit" and params.get("route") in ("quick", "delegate"):
+            # Auto-route: this turn alone runs on the quick model, and the reply says so.
+            record(params["session_id"], "user", params.get("text", "")); RUNNING.add(stored(params["session_id"]))
+            asyncio.create_task(routed_turn(params["session_id"], params.get("text", ""), params["route"]))
+            result = {"ok": True}
         elif method == "prompt.submit":
             record(params["session_id"], "user", params.get("text", "")); RUNNING.add(stored(params["session_id"]))
             if "drop" in params.get("text", "").lower():
@@ -718,6 +733,8 @@ async def handler(ws):
                 title = params.get("name") or (rows[0]["content"][:32] + " (branch)")
                 BRANCH_TITLES[f"ws-{n}"] = title
                 result = {"session_id": f"rt-{n}", "stored_session_id": f"ws-{n}", "title": title, "parent": parent, "message_count": len(rows), "info": info, "messages_omitted": True}
+        elif method and method.startswith("assist."):
+            result, error = assist_rpc(method, params, stored(params.get("session_id") or ""), next(counter) if method == "assist.branch" else 0)
         elif method == "projects.list": result = {"projects": PROJECTS}
         elif method == "projects.project_sessions": result = {"project": {"sessions": [{"id": "s1"}]}}
         elif method == "keys.list": result = {"slots": KEYS}
@@ -820,6 +837,74 @@ async def handler(ws):
         if error is not None:
             await send({"jsonrpc": "2.0", "id": mid, "error": error}); continue
         await send({"jsonrpc": "2.0", "id": mid, "result": result})
+
+
+# ---- Assist: triage (route + topic), topic branches, wiki capture, notes ----
+# Words in the message steer the mock judge: "quick"/"what is" -> quick model, "delegate" in a
+# routed chat -> helper, "new topic" -> a sure new topic, "by the way" -> a tangent.
+ASSIST = {
+    "route": {"quick_model": None, "judge_model": {"provider": "google-ai-ultra", "id": "gemini-3.5-flash-lite", "label": "Gemini Flash-Lite"},
+              "candidates": [
+                  {"provider": "google-ai-ultra", "id": "gemini-3.5-flash-lite", "label": "Gemini Flash-Lite", "subscription": True, "speed": "fast", "available": True},
+                  {"provider": "anthropic", "id": "claude-haiku-5-5", "label": "Claude Haiku 5.5", "subscription": True, "speed": "fast", "available": True},
+                  {"provider": "openrouter", "id": "small-paid", "label": "Small (pay per use)", "subscription": False, "speed": "fast", "available": True}]},
+    "enrich": {"eagerness": 2},
+    "capture": {"mode": "suggest", "wiki_path": "Resources/Wiki", "available": True},
+    "drift": {"available": True},
+    "mindmap": {"folder": "Resources/Mind maps", "available": True},
+}
+NOTES = {"Resources/Mind maps/Launch plan.md": "# Launch plan\n\n- Audience\n  - Early adopters\n  - Teams\n- Channels\n  - Blog\n  - Newsletter\n- Risks\n  - Timing\n"}
+
+def _note_hash(text): return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+def assist_rpc(method, params, sid, n):
+    text = (params.get("text") or "").lower()
+    if method == "assist.settings.get": return ASSIST, None
+    if method == "assist.settings.set":
+        for k, v in params.items():
+            if isinstance(v, dict) and k in ASSIST: ASSIST[k].update(v)
+        return ASSIST, None
+    if method == "assist.triage":
+        quick = any(w in text for w in ("quick", "what is", "convert", "rename"))
+        route = {"route": "delegate" if "chore" in text else "quick" if quick else "main", "tier": "simple" if quick else "complex",
+                 "confidence": 0.9, "reason": "mock rules", "source": "rules", "quick_model": ASSIST["route"]["candidates"][0]}
+        label, conf = ("new_topic", 0.97) if "new topic" in text else ("new_topic", 0.88) if "unrelated" in text else ("tangent", 0.8) if "by the way" in text else ("continuation", 0.9)
+        drift = {"label": label, "confidence": conf, "title": (params.get("text") or "")[:40].strip().capitalize() if label != "continuation" else None, "short": False, "source": "judge"}
+        return {"route": route, "drift": drift, "elapsed_ms": 40}, None
+    if method == "assist.branch":
+        title = params.get("title") or (params.get("text") or "New topic")[:40]
+        TRANSCRIPTS[f"ws-{n}"] = []; RT2WS[f"rt-{n}"] = f"ws-{n}"; BRANCH_TITLES[f"ws-{n}"] = title
+        return {"stored_session_id": f"ws-{n}", "title": title, "summary": "Starts from a short summary of the earlier chat."}, None
+    if method == "assist.merge_back":
+        return {"text": "From the branch: we settled on the simpler plan, with two open questions."}, None
+    if method == "assist.capture":
+        return {"items": [
+            {"id": "c1", "title": "Build folder is safe to delete", "kind": "fact", "body_md": "`build/` holds only generated output. Deleting it forces a clean rebuild.", "tags": ["build"], "confidence": 0.9},
+            {"id": "c2", "title": "Prefer the wrapper script", "kind": "decision", "body_md": "Use `./gradlew` rather than a system Gradle so versions match.", "tags": ["build", "tooling"], "confidence": 0.8}],
+            "round_summary": "Cleaned the build folder and agreed how to build."}, None
+    if method == "assist.capture.save":
+        return {"saved": [{"path": "Resources/Wiki/" + i.get("title", "Note") + ".md", "title": i.get("title", "Note")} for i in params.get("items", [])]}, None
+    if method == "assist.wiki.search":
+        return {"hits": [{"path": "Resources/Wiki/Build.md", "title": "Build", "snippet": "How this project builds and what is safe to delete."}]}, None
+    if method == "assist.notes.list":
+        return {"notes": [{"path": p, "title": p.rsplit("/", 1)[-1][:-3], "modified_at": time.time() - 3600, "hash": _note_hash(t), "size": len(t)} for p, t in NOTES.items()]}, None
+    if method == "assist.notes.get":
+        t = NOTES.get(params.get("path"))
+        return ({"path": params["path"], "text": t, "hash": _note_hash(t)}, None) if t is not None else ({}, {"code": 4040, "message": "note not found"})
+    if method == "assist.notes.put":
+        old = NOTES.get(params.get("path"))
+        if old is not None and params.get("base_hash") and params["base_hash"] != _note_hash(old):
+            return {}, {"code": 4090, "message": "note changed elsewhere"}
+        NOTES[params["path"]] = params.get("text", "")
+        return {"path": params["path"], "hash": _note_hash(NOTES[params["path"]])}, None
+    if method == "assist.notes.delete":
+        NOTES.pop(params.get("path"), None); return {"ok": True}, None
+    if method == "assist.mindmap.expand":
+        topic = params.get("node") or "Idea"
+        return {"children": [topic + ": who it is for", topic + ": first step", topic + ": what could go wrong"]}, None
+    if method == "assist.mindmap.from_chat":
+        return {"title": "Map of this chat", "text": "# Map of this chat\n\n- Build\n  - Clean the build folder\n  - Use the wrapper\n- Open questions\n  - Release signing\n"}, None
+    return {}, {"code": -32601, "message": "Method not found"}
 
 
 # ---- Extensions: remote files, Gemini routes, stored transcripts, a dropped socket ----
