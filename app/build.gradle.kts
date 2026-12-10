@@ -19,6 +19,17 @@ if (keystorePath.exists()) {
     keystoreProperties.load(FileInputStream(keystorePath))
 }
 
+// Dev-channel builds (self-build, docs/self-build-protocol.md): `-PhermesDevBuild=<n>` names the
+// debug build `<base>-dev.<n>` and gives it one fixed versionCode, so any dev build installs over
+// any other (Android refuses only a lower versionCode) and a rollback is a plain reinstall.
+// `-PhermesDevBead=<id>` records the issue the build answers. Without the property nothing changes.
+val baseVersionCode = 16
+val baseVersionName = "3.0.0-compose.$baseVersionCode"
+val devChannelVersionCode = 30_000_000 // DEV_CHANNEL_VERSION_CODE
+val hermesDevBuild: Int? = (findProperty("hermesDevBuild") as String?)?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+val hermesDevBead: String = (findProperty("hermesDevBead") as String?)?.trim().orEmpty()
+    .filter { it.isLetterOrDigit() || it in "-_." }
+
 android {
     namespace = "com.ryderdavid.hermes"
     compileSdk {
@@ -30,8 +41,13 @@ android {
         applicationId = "com.ryderdavid.hermes_you.compose"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "3.0.0-compose.16"
+        versionCode = baseVersionCode
+        versionName = baseVersionName
+        // Which channel this build is on, and for a dev-channel build its number and issue.
+        buildConfigField("String", "CHANNEL", "\"main\"")
+        buildConfigField("int", "DEV_BUILD", "0")
+        buildConfigField("String", "DEV_BEAD", "\"\"")
+        buildConfigField("int", "DEV_CHANNEL_VERSION_CODE", "$devChannelVersionCode")
         manifestPlaceholders["appLabel"] = "Hermes"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -60,8 +76,11 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".dev"
-            versionNameSuffix = "-dev"
+            versionNameSuffix = if (hermesDevBuild != null) "-dev.$hermesDevBuild" else "-dev"
             manifestPlaceholders["appLabel"] = "Hermes Dev"
+            buildConfigField("String", "CHANNEL", "\"dev\"")
+            buildConfigField("int", "DEV_BUILD", "${hermesDevBuild ?: 0}")
+            buildConfigField("String", "DEV_BEAD", "\"$hermesDevBead\"")
         }
         // The side app for trying UI work: a debug build under its own id, so it installs
         // beside both the dev build and the release and keeps its own data.
@@ -69,6 +88,9 @@ android {
             initWith(getByName("debug"))
             applicationIdSuffix = ".lab"
             versionNameSuffix = "-lab"
+            // The lab app is never a dev-channel build, whatever the property says.
+            buildConfigField("int", "DEV_BUILD", "0")
+            buildConfigField("String", "DEV_BEAD", "\"\"")
             manifestPlaceholders["appLabel"] = "Hermes Lab"
             matchingFallbacks += "debug"
         }
@@ -103,6 +125,13 @@ android {
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
+    }
+}
+
+// A dev-channel debug build carries the channel's one versionCode.
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        if (hermesDevBuild != null) variant.outputs.forEach { it.versionCode.set(devChannelVersionCode) }
     }
 }
 
@@ -145,6 +174,7 @@ dependencies {
     implementation(libs.navigation3.runtime)
     implementation(libs.navigation3.ui)
     implementation(libs.datastore.preferences)
+    implementation(libs.work.runtime)
     implementation(libs.biometric)
     implementation(libs.core.splashscreen)
 

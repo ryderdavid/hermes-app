@@ -120,6 +120,12 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 - The APK is also copied to `~/Code/hermes-material-releases/hermes-compose-<version>.apk`.
 - Release notes: changes since the last build, source commit, APK SHA-256 and
   signer SHA-256.
+- Dev-channel builds (self-build, `docs/self-build-protocol.md`): a debug build made with
+  `./gradlew :app:assembleDebug -PhermesDevBuild=<n> -PhermesDevBead=<bead>` has
+  `versionName` `<base>-dev.<n>` and the constant `versionCode` 30000000, so any dev
+  build installs over any other. `BuildConfig.CHANNEL` is `dev` for debug and lab,
+  `main` for release. They are published by the gateway to the dev channel only,
+  never as a release here.
 
 ## Architecture Overview
 
