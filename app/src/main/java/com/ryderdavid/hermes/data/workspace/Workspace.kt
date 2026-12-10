@@ -1,6 +1,7 @@
 package com.ryderdavid.hermes.data.workspace
 
 import com.ryderdavid.hermes.core.json.arrAt
+import com.ryderdavid.hermes.core.json.asString
 import com.ryderdavid.hermes.core.json.bool
 import com.ryderdavid.hermes.core.json.obj
 import com.ryderdavid.hermes.core.json.str
@@ -266,9 +267,10 @@ class Workspace(
     companion object {
         /**
          * Extracts hydrated [Session] rows from a `projects.project_sessions` result.
-         * Handles the gateway's `project.repos[*].lanes[*].sessions` tree as well as
-         * direct `project.sessions`, `unassigned_sessions`, `preview_sessions`, and
-         * top-level `sessions` arrays, deduped by session ID.
+         * Handles the gateway's `project.repos[*].groups[*].sessions` tree (`lanes` on older
+         * gateways) as well as direct `project.sessions`, `unassigned_sessions`,
+         * `preview_sessions`/`previewSessions`, bare `sessionIds`, and top-level `sessions`
+         * arrays, deduped by session ID with the hydrated row preferred.
          */
         internal fun parseProjectSessions(result: kotlinx.serialization.json.JsonObject?): List<Session> {
             if (result == null) return emptyList()
@@ -276,7 +278,8 @@ class Workspace(
             val rawObjects = buildList<kotlinx.serialization.json.JsonObject> {
                 project.arrAt("repos")?.forEach { repoEl ->
                     val repo = repoEl.obj ?: return@forEach
-                    repo.arrAt("lanes")?.forEach { laneEl ->
+                    // Older gateways nest chats in `lanes`; current ones call them `groups`.
+                    (repo.arrAt("lanes").orEmpty() + repo.arrAt("groups").orEmpty()).forEach { laneEl ->
                         laneEl.obj?.arrAt("sessions")?.mapNotNull { it.obj }?.let(::addAll)
                     }
                     repo.arrAt("sessions")?.mapNotNull { it.obj }?.let(::addAll)
@@ -284,6 +287,11 @@ class Workspace(
                 project.arrAt("sessions")?.mapNotNull { it.obj }?.let(::addAll)
                 project.arrAt("unassigned_sessions")?.mapNotNull { it.obj }?.let(::addAll)
                 project.arrAt("preview_sessions")?.mapNotNull { it.obj }?.let(::addAll)
+                project.arrAt("previewSessions")?.mapNotNull { it.obj }?.let(::addAll)
+                // Ids only, when no rows came: stubs that projectSessions() fills in with api.session.
+                if (isEmpty()) {
+                    project.arrAt("sessionIds")?.mapNotNull { it.asString() }?.take(50)?.forEach { add(buildJsonObject { put("id", it) }) }
+                }
                 if (project !== result) {
                     result.arrAt("sessions")?.mapNotNull { it.obj }?.let(::addAll)
                 }

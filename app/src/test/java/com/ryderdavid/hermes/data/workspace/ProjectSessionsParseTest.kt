@@ -72,6 +72,52 @@ class ProjectSessionsParseTest {
         assertEquals("Hydrated title", sessions.first().title)
     }
 
+    /** The live gateway's shape since 2026-12: `repos[*].groups[*].sessions`, camelCase siblings. */
+    @Test fun parsesSessionsFromReposAndGroupsTree() {
+        val payload = obj(
+            """
+            {
+              "project": {
+                "id": "p_a92a3b21",
+                "label": "hermes-compose",
+                "sessionCount": 3,
+                "previewSessions": [],
+                "sessionIds": ["s1", "s2", "s3"],
+                "repos": [
+                  {
+                    "id": "/Users/ryder/Code/hermes-compose",
+                    "groups": [
+                      {
+                        "id": "/Users/ryder/Code/hermes-compose::branch::main",
+                        "sessions": [
+                          {"id": "s1", "title": "Test chat persistence", "started_at": 1796881000, "last_active": 1796882000},
+                          {"id": "s2", "title": "Mock up headers", "last_active": 1796881500}
+                        ]
+                      },
+                      {
+                        "id": "/Users/ryder/Code/hermes-compose::branch::feat/x",
+                        "sessions": [{"id": "s3", "title": "Branch chat", "last_active": 1796880000}]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+            """.trimIndent(),
+        )
+
+        val sessions = Workspace.parseProjectSessions(payload)
+        assertEquals(listOf("s1", "s2", "s3"), sessions.map { it.id })
+        assertEquals("Test chat persistence", sessions.first().title)
+    }
+
+    @Test fun fallsBackToSessionIdStubsWhenNoRows() {
+        val payload = obj("""{"project":{"repos":[],"previewSessions":[],"sessionIds":["a","b"]}}""")
+        val sessions = Workspace.parseProjectSessions(payload)
+        assertEquals(listOf("a", "b"), sessions.map { it.id })
+        assertTrue(sessions.all { it.title == null })
+    }
+
     @Test fun emptyOrNullReturnsEmptyList() {
         assertTrue(Workspace.parseProjectSessions(null).isEmpty())
         assertTrue(Workspace.parseProjectSessions(obj("""{"project":{"repos":[]}}""")).isEmpty())
