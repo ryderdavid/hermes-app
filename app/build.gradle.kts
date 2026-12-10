@@ -30,8 +30,8 @@ android {
         applicationId = "com.ryderdavid.hermes_you.compose"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "3.0.0-compose.11"
+        versionCode = 12
+        versionName = "3.0.0-compose.12"
         manifestPlaceholders["appLabel"] = "Hermes"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
