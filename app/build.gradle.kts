@@ -23,8 +23,6 @@ if (keystorePath.exists()) {
 // debug build `<base>-dev.<n>` and gives it one fixed versionCode, so any dev build installs over
 // any other (Android refuses only a lower versionCode) and a rollback is a plain reinstall.
 // `-PhermesDevBead=<id>` records the issue the build answers. Without the property nothing changes.
-val baseVersionCode = 16
-val baseVersionName = "3.0.0-compose.$baseVersionCode"
 val devChannelVersionCode = 30_000_000 // DEV_CHANNEL_VERSION_CODE
 val hermesDevBuild: Int? = (findProperty("hermesDevBuild") as String?)?.trim()?.toIntOrNull()?.takeIf { it > 0 }
 val hermesDevBead: String = (findProperty("hermesDevBead") as String?)?.trim().orEmpty()
@@ -41,8 +39,9 @@ android {
         applicationId = "com.ryderdavid.hermes_you.compose"
         minSdk = 26
         targetSdk = 36
-        versionCode = baseVersionCode
-        versionName = baseVersionName
+        // The release steps bump these two lines; a dev build's name is derived from versionName.
+        versionCode = 17
+        versionName = "3.0.0-compose.17"
         // Which channel this build is on, and for a dev-channel build its number and issue.
         buildConfigField("String", "CHANNEL", "\"main\"")
         buildConfigField("int", "DEV_BUILD", "0")
