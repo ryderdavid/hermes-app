@@ -196,7 +196,11 @@ data class MockPayload(val pack: String, val tree: JsonArray, val rules: JsonArr
             return MockPayload(pack, tree, rules, targets)
         }
 
-        fun renderMessage(surfaceId: String, revision: Int, payload: MockPayload, pack: String, state: String, widthClass: String, dark: Boolean, accent: JsonObject?) = buildJsonObject {
+        /** The page's `render` message. [reducedMotion] is the system setting unless the caller says otherwise. */
+        fun renderMessage(
+            surfaceId: String, revision: Int, payload: MockPayload, pack: String, state: String, widthClass: String, dark: Boolean, accent: JsonObject?,
+            reducedMotion: Boolean = ReducedMotion.enabled,
+        ) = buildJsonObject {
             put("type", "render")
             put("surface_id", surfaceId)
             put("revision", revision)
@@ -204,7 +208,7 @@ data class MockPayload(val pack: String, val tree: JsonArray, val rules: JsonArr
             put("rules", payload.rules)
             put("view", buildJsonObject { put("pack", pack); put("state", state); put("width_class", widthClass); put("theme", if (dark) "dark" else "light") })
             accent?.let { put("accent", it) }
-            put("reduced_motion", false)
+            put("reduced_motion", reducedMotion)
         }
     }
 }

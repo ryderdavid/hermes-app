@@ -144,6 +144,11 @@ LAST_BODY = [b""]
 # ---- Agent-made UI (surfaces). A prompt containing one of these words makes the mock turn
 # emit that kind: "surface" (A2UI form, streamed first), "chart" (Vega-Lite), "canvas",
 # "mock" or "studio" (MockStudio), "mcp" (MCP App) and "html" (a MEDIA: HTML artifact).
+# Native A2UI cards for one part of the catalog each (checked before the words above):
+# "honest" (Chart, Metric and Sparkline with provenance and intervals; streamed first),
+# "bigdiagram" (55 nodes), "diagram" (8 nodes, 4 frames), "grow" (a new revision of the last
+# diagram with 2 more nodes), "sequence" (a Sequence with frames) and "table" (a sortable
+# Table, and a Chart of a kind the app does not draw).
 import os
 SURFACES = {}
 MCP_SERVERS = [{"name": "github"}, {"name": "weather"}]
@@ -170,7 +175,8 @@ def _mock_tree():
 
 def surface_kind(text):
     t = text.lower()
-    for word, kind in (("surface", "a2ui"), ("chart", "vega_lite"), ("canvas", "canvas"), ("studio", "mock"), ("mock", "mock"), ("mcp", "mcp_app"), ("html", "html")):
+    for word, kind in (("honest", "a2ui_honest"), ("bigdiagram", "a2ui_bigdiagram"), ("grow", "a2ui_grow"), ("diagram", "a2ui_diagram"),
+                       ("sequence", "a2ui_sequence"), ("table", "a2ui_table"), ("surface", "a2ui"), ("chart", "vega_lite"), ("canvas", "canvas"), ("studio", "mock"), ("mock", "mock"), ("mcp", "mcp_app"), ("html", "html")):
         if word in t: return kind
     return None
 
@@ -221,6 +227,128 @@ def a2ui_messages(sid):
     ]
     return [{"version": "1.0", "createSurface": {"surfaceId": sid, "catalogId": CATALOG, "components": comps,
              "dataModel": {"name": "", "env": ["staging"], "replicas": 3, "notify": True}}}]
+
+def _create(sid, comps, data=None):
+    return [{"version": "1.0", "createSurface": {"surfaceId": sid, "catalogId": CATALOG, "components": comps, "dataModel": data or {}}}]
+
+def honest_messages(sid):
+    """Figures that say what they are: measured, estimated with bounds, and one that does not say."""
+    days = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+    comps = [
+        {"id": "root", "component": "Column", "children": ["metrics", "t1", "measured", "t2", "estimated", "t3", "unstated", "spark"]},
+        {"id": "metrics", "component": "Row", "justify": "spaceBetween", "align": "start", "children": ["m1", "m2"]},
+        {"id": "m1", "component": "Metric", "label": "p95 latency", "value": "212", "unit": "ms", "delta": "-18 ms", "trend": "down",
+         "provenance": "measured", "as_of": "10:42", "interval": {"low": 198, "high": 226}},
+        {"id": "m2", "component": "Metric", "label": "Cost next month", "value": "1,840", "unit": "USD", "delta": "+6%", "trend": "up",
+         "provenance": "estimated", "as_of": "today", "interval": [1650, 2100]},
+        {"id": "t1", "component": "Text", "variant": "caption", "text": "Measured: solid lines."},
+        {"id": "measured", "component": "Chart", "kind": "line", "summary": "Latency fell from 260 to 212 ms over five days",
+         "provenance": "measured", "unit": "ms", "as_of": "today", "xLabel": "Day",
+         "series": [{"name": "p95", "points": [{"x": d, "y": y} for d, y in zip(days, [260, 251, 240, 228, 212])]},
+                    {"name": "p50", "points": [{"x": d, "y": y} for d, y in zip(days, [120, 118, 110, 104, 99])]}]},
+        {"id": "t2", "component": "Text", "variant": "caption", "text": "Estimated: a dashed line inside its interval band. The measured part stays solid."},
+        {"id": "estimated", "component": "Chart", "kind": "line", "summary": "Latency is forecast to settle near 190 ms next week",
+         "provenance": "estimated", "unit": "ms", "as_of": "today", "xLabel": "Day",
+         "series": [{"name": "p95 so far", "provenance": "measured", "points": [{"x": i + 1, "y": y} for i, y in enumerate([260, 251, 240, 228, 212])]},
+                    {"name": "p95 forecast", "interval": {"low": [212, 196, 184, 174, 166], "high": [212, 214, 214, 216, 220]},
+                     "points": [{"x": i + 5, "y": y} for i, y in enumerate([212, 205, 199, 194, 190])]}]},
+        {"id": "t3", "component": "Text", "variant": "caption", "text": "No provenance given: the card says so."},
+        {"id": "unstated", "component": "Chart", "kind": "bar", "summary": "Builds per day, Monday to Friday", "unit": "builds",
+         "series": [{"name": "Passed", "points": [{"x": d, "y": y} for d, y in zip(days, [12, 18, 9, 22, 15])]},
+                    {"name": "Failed", "points": [{"x": d, "y": y, "low": max(y - 1, 0), "high": y + 2} for d, y in zip(days, [2, 1, 4, 0, 3])]}]},
+        {"id": "spark", "component": "Sparkline", "label": "Queue depth, next hour", "latest": "about 40", "values": [62, 58, 55, 51, 49, 46, 43, 40],
+         "provenance": "illustrative", "unit": "jobs", "as_of": "10:42",
+         "interval": [[60, 64], [54, 62], [49, 61], [43, 59], [39, 58], [35, 57], [30, 55], [26, 54]]},
+    ]
+    return _create(sid, comps)
+
+DIAGRAM_NODES = [{"id": "commit", "label": "Commit"}, {"id": "build", "label": "Build", "tone": "ok"}, {"id": "lint", "label": "Lint", "tone": "ok"},
+                 {"id": "test", "label": "Test", "tone": "ok"}, {"id": "package", "label": "Package"}, {"id": "canary", "label": "Canary", "tone": "warn", "shape": "pill"},
+                 {"id": "prod", "label": "Production", "shape": "diamond"}, {"id": "rollback", "label": "Roll back", "tone": "bad"}]
+DIAGRAM_EDGES = [{"from": "commit", "to": "build"}, {"from": "commit", "to": "lint"}, {"from": "build", "to": "test"}, {"from": "lint", "to": "test"},
+                 {"from": "test", "to": "package"}, {"from": "package", "to": "canary"}, {"from": "canary", "to": "prod", "label": "healthy"},
+                 {"from": "canary", "to": "rollback", "label": "unhealthy"}]
+DIAGRAM_FRAMES = [{"highlight": ["commit", "build", "lint"], "note": "A commit starts the build and the linter side by side."},
+                  {"highlight": ["build", "lint", "test"], "note": "Tests wait for both to pass."},
+                  {"highlight": ["test", "package", "canary"], "note": "A green test run is packaged and goes to the canary, which takes a twentieth of the traffic for ten minutes."},
+                  {"highlight": ["canary", "prod", "rollback"], "note": "A healthy canary is promoted. An unhealthy one rolls back."}]
+
+def diagram_component(grown=False):
+    nodes, edges, frames = list(DIAGRAM_NODES), list(DIAGRAM_EDGES), list(DIAGRAM_FRAMES)
+    if grown:
+        # A new revision: two more nodes. The eight already drawn must not move.
+        nodes += [{"id": "scan", "label": "Security scan", "tone": "info"}, {"id": "notify", "label": "Notify team", "shape": "pill"}]
+        edges += [{"from": "build", "to": "scan"}, {"from": "scan", "to": "package"}, {"from": "prod", "to": "notify"}]
+        frames += [{"highlight": ["scan", "notify"], "note": "New in this revision: a security scan before packaging, and a note to the team after promotion."}]
+    return {"id": "diagram", "component": "Diagram", "direction": "down", "nodes": nodes, "edges": edges, "frames": frames,
+            "summary": "Commit flows through build, lint and test to a canary, then to production or back" + (", with a security scan and a team note" if grown else "")}
+
+def diagram_messages(sid):
+    return _create(sid, [{"id": "root", "component": "Column", "children": ["intro", "diagram"]},
+                         {"id": "intro", "component": "Text", "text": "The release pipeline, step by step."}, diagram_component()])
+
+def sequence_messages(sid):
+    comps = [
+        {"id": "root", "component": "Card", "child": "col"},
+        {"id": "col", "component": "Column", "children": ["intro", "seq"]},
+        {"id": "intro", "component": "Text", "text": "How a card answer reaches the agent."},
+        {"id": "seq", "component": "Sequence", "summary": "The app sends an action, the gateway wakes the agent, the agent calls a tool and replies",
+         "actors": [{"id": "app", "label": "App"}, {"id": "gw", "label": "Gateway"}, {"id": "agent", "label": "Agent"}, {"id": "tool", "label": "Tool"}],
+         "messages": [{"id": "m1", "from": "app", "to": "gw", "label": "ui.surface.action"}, {"id": "m2", "from": "gw", "to": "app", "label": "answered", "kind": "reply"},
+                      {"id": "m3", "from": "gw", "to": "agent", "label": "hidden turn", "kind": "async"}, {"id": "m4", "from": "agent", "to": "tool", "label": "deploy()"},
+                      {"id": "m5", "from": "tool", "to": "agent", "label": "ok", "kind": "reply"}, {"id": "m6", "from": "agent", "to": "agent", "label": "summarise", "kind": "self"},
+                      {"id": "m7", "from": "agent", "to": "app", "label": "message.delta", "kind": "async"}],
+         "frames": [{"highlight": ["m1", "m2"], "note": "The tap is sent once; the gateway closes the card and says so."},
+                    {"highlight": ["m3"], "note": "The answer becomes a hidden turn for the agent."},
+                    {"highlight": ["m4", "m5", "m6"], "note": "The agent does the work with its tools."},
+                    {"highlight": ["agent", "app"], "note": "Its reply streams back into the chat."},
+                    {"note": "The whole exchange."}]},
+    ]
+    return _create(sid, comps)
+
+def bigdiagram_messages(sid):
+    """55 nodes: past what the card draws, so the app lists them."""
+    teams = ["Edge", "Auth", "Billing", "Search", "Media"]
+    nodes = [{"id": f"n{i}", "label": f"{teams[i % 5]} service {i // 5 + 1}"} for i in range(55)]
+    edges = [{"from": f"n{i}", "to": f"n{i + 1}"} for i in range(54)] + [{"from": f"n{i}", "to": f"n{i + 5}"} for i in range(0, 50, 7)]
+    return _create(sid, [{"id": "root", "component": "Column", "children": ["big"]},
+                         {"id": "big", "component": "Diagram", "summary": "Every service and what it calls", "nodes": nodes, "edges": edges}])
+
+def table_messages(sid):
+    comps = [
+        {"id": "root", "component": "Column", "children": ["intro", "table", "t2", "radar"]},
+        {"id": "intro", "component": "Text", "text": "Tap a column heading to sort: up, down, then back to this order."},
+        {"id": "table", "component": "Table", "caption": "Services, as of 10:42",
+         "columns": [{"key": "service", "label": "Service"}, {"key": "owner", "label": "Owner"}, {"key": "p95", "label": "p95", "format": "duration", "align": "end"},
+                     {"key": "errors", "label": "Errors", "format": "percent", "align": "end"}, {"key": "build", "label": "Last build"},
+                     {"key": "size", "label": "Image", "format": "bytes", "align": "end"}],
+         "rows": {"@path": "/services"}},
+        {"id": "t2", "component": "Text", "variant": "caption", "text": "A chart of a kind this app does not draw is shown as a table of the same data."},
+        {"id": "radar", "component": "Chart", "kind": "radar", "summary": "Team scores by area", "provenance": "illustrative", "unit": "points", "as_of": "Q4",
+         "series": [{"name": "Platform", "points": [{"x": "Speed", "y": 8}, {"x": "Safety", "y": 6}, {"x": "Cost", "y": 4}]},
+                    {"name": "Apps", "points": [{"x": "Speed", "y": 5}, {"x": "Safety", "y": 9}, {"x": "Cost", "y": 7}]}]},
+    ]
+    services = [
+        {"service": "gateway", "owner": "Ada", "p95": 212, "errors": 0.4, "build": "run 10", "size": 184549376},
+        {"service": "Auth", "owner": "grace", "p95": 1200, "errors": 2, "build": "run 9", "size": 73400320},
+        {"service": "billing", "owner": "Bob", "p95": 88, "errors": 0, "build": "run 100", "size": 536870912},
+        {"service": "cache", "owner": "", "p95": None, "errors": 0.1, "build": "Run 2", "size": 9437184},
+        {"service": "docs", "owner": "Ada", "p95": "n/a", "errors": 12.5, "build": "run 9", "size": 2048},
+        {"service": "search", "owner": "Chidi", "p95": 640, "errors": 1.5, "build": "run 31", "size": 1288490188},
+    ]
+    return _create(sid, comps, {"services": services})
+
+# kind -> (messages, title, fallback text, size hint blocks); LAST_DIAGRAM: session -> the diagram "grow" updates.
+A2UI_DEMOS = {
+    "a2ui_honest": (honest_messages, "Latency, honestly", "Two figures and three charts of latency and builds, each marked measured, estimated or unstated.",
+                    [{"kind": "rows", "count": 2}, {"kind": "chart", "aspect": 1.7}, {"kind": "chart", "aspect": 1.7}, {"kind": "chart", "aspect": 1.7}, {"kind": "rows", "count": 1}]),
+    "a2ui_diagram": (diagram_messages, "Release pipeline", "Commit, build, lint, test, package, canary, then production or roll back.",
+                     [{"kind": "text", "lines": 1}, {"kind": "diagram", "aspect": 0.8}]),
+    "a2ui_sequence": (sequence_messages, "From tap to reply", "App to gateway to agent to tool and back.", [{"kind": "text", "lines": 1}, {"kind": "diagram", "aspect": 1.3}]),
+    "a2ui_bigdiagram": (bigdiagram_messages, "Service map", "55 services and the 62 calls between them.", [{"kind": "rows", "count": 8}]),
+    "a2ui_table": (table_messages, "Services", "Six services with owner, p95, error rate, last build and image size.", [{"kind": "text", "lines": 1}, {"kind": "table", "count": 6}, {"kind": "table", "count": 3}]),
+}
+LAST_DIAGRAM = {}
 
 def canvas_payload():
     return {"document": {"schema": 1, "elements": [
@@ -503,8 +631,30 @@ async def handler(ws):
         await asyncio.sleep(0.4)
         if kind == "html":
             await say(sid, "I wrote the report as a page you can open offline.\n\nMEDIA:/tmp/hermes-demo/build-report.html"); return
+        if kind == "a2ui_grow":
+            # The same surface, one revision on: a patch that replaces the Diagram component.
+            e = SURFACES.get(LAST_DIAGRAM.get(sid))
+            if e is None:
+                await say(sid, "There is no diagram to grow yet. Ask for a diagram first."); return
+            await say(sid, "I added a security scan and a team note to the pipeline above.")
+            msg = {"version": "1.0", "updateComponents": {"surfaceId": e["surface_id"], "components": [diagram_component(grown=True)]}}
+            base = e["revision"]; e["revision"] += 1; e["payload"]["messages"].append(msg)
+            e["fallback_text"] = "Commit, build, lint, test, security scan, package, canary, then production (and a team note) or roll back."
+            await event(sid, "ui.surface.patch", {"surface_id": e["surface_id"], "base_revision": base, "revision": e["revision"], "messages": [msg],
+                                                  "fallback_text": e["fallback_text"]})
+            return
         await say(sid, "Here it is:")
-        if kind == "a2ui":
+        if kind in A2UI_DEMOS:
+            build, title, fallback, blocks = A2UI_DEMOS[kind]
+            hint = {"v": 1, "blocks": blocks}; msgs = build(surf)
+            if kind == "a2ui_honest":
+                # Written in two parts, so the card is seen holding its height while it streams.
+                part = [{"version": "1.0", "createSurface": {**msgs[0]["createSurface"], "components": msgs[0]["createSurface"]["components"][:4]}}]
+                await event(sid, "ui.surface.stream", {"surface_id": surf, "revision": 1, "seq": 0, "messages": part, "size_hint": hint})
+                await asyncio.sleep(1.5)
+            if kind == "a2ui_diagram": LAST_DIAGRAM[sid] = surf
+            e = envelope(surf, "a2ui", title, fallback, {"messages": msgs}, size_hint=hint)
+        elif kind == "a2ui":
             hint = {"v": 1, "blocks": [{"kind": "text", "lines": 1}, {"kind": "control", "count": 3}, {"kind": "rows", "count": 4}]}
             msgs = a2ui_messages(surf)
             # A provisional part first, so the card shows while it is written.

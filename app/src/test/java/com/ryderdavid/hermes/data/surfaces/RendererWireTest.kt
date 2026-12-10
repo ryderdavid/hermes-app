@@ -73,6 +73,22 @@ class RendererWireTest {
         assertNull(MockPayload.parse(obj("""{"pack":"ios-26","tree":{}}""")))
     }
 
+    @Test fun mockRenderMessageCarriesReducedMotion() {
+        val p = MockPayload.parse(obj("""{"pack":"ios-26","tree":[]}"""))!!
+        fun flag(o: kotlinx.serialization.json.JsonObject) = o["reduced_motion"].toString()
+        assertEquals("true", flag(MockPayload.renderMessage("s1", 1, p, "ios-26", "populated", "compact", false, null, reducedMotion = true)))
+        // Left out, it is the system setting as last read.
+        val before = ReducedMotion.enabled
+        try {
+            ReducedMotion.enabled = true
+            assertEquals("true", flag(MockPayload.renderMessage("s1", 1, p, "ios-26", "populated", "compact", false, null)))
+            ReducedMotion.enabled = false
+            assertEquals("false", flag(MockPayload.renderMessage("s1", 1, p, "ios-26", "populated", "compact", false, null)))
+        } finally {
+            ReducedMotion.enabled = before
+        }
+    }
+
     @Test fun htmlArtifactPaths() {
         val text = "Done.\n\nMEDIA:/tmp/out/report.html and MEDIA:`/home/a b/x.htm`, MEDIA:/tmp/pic.png MEDIA:notapath.html MEDIA:/tmp/out/report.html"
         assertEquals(listOf("/tmp/out/report.html", "/home/a b/x.htm"), HtmlArtifacts.paths(text))
