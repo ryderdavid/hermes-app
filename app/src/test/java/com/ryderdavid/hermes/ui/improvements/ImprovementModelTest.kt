@@ -1,0 +1,200 @@
+package com.ryderdavid.hermes.ui.improvements
+
+import com.ryderdavid.hermes.data.selfbuild.ApkInfo
+import com.ryderdavid.hermes.data.selfbuild.Build
+import com.ryderdavid.hermes.data.selfbuild.Channel
+import com.ryderdavid.hermes.data.selfbuild.ChannelPair
+import com.ryderdavid.hermes.data.selfbuild.Channels
+import com.ryderdavid.hermes.data.selfbuild.GatewayInfo
+import com.ryderdavid.hermes.data.selfbuild.QuestionOption
+import com.ryderdavid.hermes.data.selfbuild.Run
+import com.ryderdavid.hermes.data.selfbuild.RunError
+import com.ryderdavid.hermes.data.selfbuild.RunQuestion
+import com.ryderdavid.hermes.data.selfbuild.RunState
+import com.ryderdavid.hermes.data.update.InstallState
+import com.ryderdavid.hermes.data.update.InstallStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ImprovementModelTest {
+    private val dev = "com.ryderdavid.hermes_you.compose.dev"
+    private val main = "com.ryderdavid.hermes_you.compose"
+
+    private fun run(state: String, build: Build? = null, actions: List<String> = emptyList(), attempt: Int = 1, phase: String? = null, error: RunError? = null, question: RunQuestion? = null, target: String? = "app", updated: Double = 0.0) =
+        Run(id = "sb_1", stateWire = state, targetWire = target, title = "Model picker flickers", request = "@Hermes the model picker flickers", beadId = "hc-a1b",
+            phaseText = phase, attempt = attempt, build = build, error = error, question = question, actions = actions, updatedAt = updated)
+
+    private fun app(version: String = "3.0.0-compose.16-dev.7", pkg: String = dev) =
+        Build(id = "app-dev-0007", targetWire = "app", channel = "dev", version = version, notes = "- The list keeps its rows while it reloads.\n- Tested.", apk = ApkInfo("ab", 12_345_678, pkg))
+
+    private fun chip(run: Run, status: InstallStatus? = null, install: InstallState = InstallState.Idle, self: String = main) = chipModel(run, status, install, self)
+
+    @Test fun workInProgressShowsTheLivePhaseAndNoButtons() {
+        for (state in listOf("working", "checking", "building")) {
+            val m = chip(run(state, phase = "Running unit tests"))
+            assertEquals(ChipGlyph.Loading, m.glyph)
+            assertEquals(ChipTone.Progress, m.tone)
+            assertEquals("Running unit tests", m.detail)
+            assertNull(m.primary)
+            assertNull(m.secondary)
+        }
+        assertEquals("Working on it", chip(run("working")).headline)
+        assertEquals("Running checks", chip(run("checking")).headline)
+        assertEquals("Writing up the issue", chip(run("filing")).detail)
+    }
+
+    @Test fun metaNamesTheBeadTheTargetAndLaterAttempts() {
+        assertEquals("hc-a1b · App", chip(run("working")).meta)
+        assertEquals("hc-a1b · Gateway · Attempt 2", chip(run("working", target = "gateway", attempt = 2)).meta)
+        assertEquals("hc-a1b", chip(run("filing", target = null)).meta)
+    }
+
+    @Test fun aQuestionAsksInlineAndStandsApart() {
+        val q = RunQuestion("Is this about the app or the gateway?", listOf(QuestionOption("app", "The app")))
+        val m = chip(run("needs_input", question = q, actions = listOf("answer", "abandon")))
+        assertEquals(ChipTone.Attention, m.tone)
+        assertEquals(ChipGlyph.Question, m.glyph)
+        assertEquals("Is this about the app or the gateway?", m.detail)
+        assertTrue(m.asks)
+        assertNull(m.primary)
+        // The gateway is not taking answers (read-only fallback): the question shows, the buttons do not.
+        assertFalse(chip(run("needs_input", question = q)).asks)
+    }
+
+    @Test fun aReadyAppBuildOffersInstallThenShowsItsProgressInPlace() {
+        val ready = run("ready", app(), listOf("promote", "rollback"))
+        val idle = chip(ready, InstallStatus.Update)
+        assertEquals("Dev build ready", idle.headline)
+        assertEquals(ChipButton(ChipAction.Install, "Install"), idle.primary)
+        assertEquals(ChipAction.Review, idle.secondary?.action)
+        assertEquals("The list keeps its rows while it reloads.", idle.detail)
+        assertNull(idle.installNote)
+        assertEquals(ChipAction.Install, chip(ready, InstallStatus.NotInstalled).primary?.action)
+
+        val half = chip(ready, InstallStatus.Update, InstallState.Downloading(0.5f))
+        assertEquals(0.5f, half.progress)
+        assertEquals("Downloading 50%", half.detail)
+        assertEquals("Downloading 50%", half.installNote)
+        assertNull(half.primary)
+        assertTrue(chip(ready, InstallStatus.Update, InstallState.Downloading(null)).installBusy)
+        assertTrue(chip(ready, InstallStatus.Update, InstallState.Verifying).installBusy)
+        assertEquals("Confirm the install in Android's dialog", chip(ready, InstallStatus.Update, InstallState.AwaitingConfirmation).detail)
+    }
+
+    @Test fun onceInstalledItOffersToOpenTheOtherAppButNotItself() {
+        val ready = run("ready", app())
+        val fromMain = chip(ready, InstallStatus.Installed, InstallState.Installed, self = main)
+        assertEquals(ChipButton(ChipAction.Open, "Open Hermes Dev"), fromMain.primary)
+        assertEquals(ChipAction.Review, fromMain.secondary?.action)
+        val fromDev = chip(ready, InstallStatus.Installed, self = dev)
+        assertEquals(ChipAction.Review, fromDev.primary?.action)
+        assertEquals("You are on this build.", fromDev.detail)
+    }
+
+    @Test fun installTroubleIsSaidOnTheChipWithAWayForward() {
+        val ready = run("ready", app())
+        val permission = chip(ready, InstallStatus.Update, InstallState.NeedsPermission)
+        assertEquals(ChipButton(ChipAction.AllowInstalls, "Allow"), permission.primary)
+        val failed = chip(ready, InstallStatus.Update, InstallState.Failed("The download does not match the build's checksum. Nothing was installed."))
+        assertEquals(ChipTone.Error, failed.tone)
+        assertEquals(ChipButton(ChipAction.Install, "Try again"), failed.primary)
+        assertTrue(failed.detail!!.contains("checksum"))
+    }
+
+    @Test fun aGatewayBuildHasNothingToInstall() {
+        val build = Build(id = "gateway-dev-3", targetWire = "gateway", channel = "dev", version = "0.14.3-dev.3", gateway = GatewayInfo("https://host:9121", 8652, true))
+        val m = chip(run("ready", build, target = "gateway"), status = null)
+        assertEquals(ChipAction.Review, m.primary?.action)
+        assertNull(m.secondary)
+        assertEquals("Running at https://host:9121", m.detail)
+    }
+
+    @Test fun aFailureSaysWhyAndOffersRetryAndDetails() {
+        val m = chip(run("failed", error = RunError("checking", "2 unit tests failed"), actions = listOf("retry")))
+        assertEquals(ChipTone.Error, m.tone)
+        assertEquals(ChipGlyph.Failed, m.glyph)
+        assertEquals("2 unit tests failed", m.detail)
+        assertEquals(ChipButton(ChipAction.Retry, "Retry"), m.primary)
+        assertEquals(ChipButton(ChipAction.Details, "Details"), m.secondary)
+        // Read-only: no Retry to offer, Details still is.
+        assertEquals(ChipAction.Details, chip(run("failed", error = RunError(summary = "x"))).primary?.action)
+    }
+
+    @Test fun promotedStoppedAndRolledBackAreSettled() {
+        val promoted = chip(run("promoted", app("3.0.0-compose.17", main)), InstallStatus.Installed, self = main)
+        assertEquals("On main", promoted.headline)
+        assertEquals(ChipTone.Success, promoted.tone)
+        assertEquals(ChipGlyph.OnMain, promoted.glyph)
+        assertEquals(ChipTone.Quiet, chip(run("abandoned")).tone)
+        assertEquals("Stopped", chip(run("abandoned")).headline)
+        assertEquals("3.0.0-compose.16-dev.7 was rolled back.", chip(run("rolled_back", app())).detail)
+        assertEquals("Promoting to main", chip(run("promoting", app())).headline)
+    }
+
+    @Test fun aStateThisAppDoesNotKnowStillShowsAsWork() {
+        val m = chip(run("teleporting", phase = "Doing something new"))
+        assertEquals(ChipGlyph.Loading, m.glyph)
+        assertEquals("In progress", m.headline)
+        assertEquals("Doing something new", m.detail)
+    }
+
+    @Test fun theTimelineMarksHowFarARunGot() {
+        fun marks(run: Run) = timeline(run).map { it.mark }
+        assertEquals(listOf(StepMark.Done, StepMark.Done, StepMark.Current, StepMark.Todo, StepMark.Todo, StepMark.Todo), marks(run("checking", phase = "Running lint")))
+        assertEquals("Running lint", timeline(run("checking", phase = "Running lint"))[2].note)
+        assertEquals(listOf(StepMark.Done, StepMark.Done, StepMark.Done, StepMark.Done, StepMark.Done, StepMark.Todo), marks(run("ready", app())))
+        assertTrue(marks(run("promoted", app())).all { it == StepMark.Done })
+        val failed = timeline(run("failed", error = RunError("checking", "2 unit tests failed")))
+        assertEquals(StepMark.Failed, failed[2].mark)
+        assertEquals("Checks failed", failed[2].label)
+        assertEquals("2 unit tests failed", failed[2].note)
+        assertEquals(StepMark.Todo, failed[3].mark)
+        assertEquals("Waiting for your answer", timeline(run("needs_input")).first().note)
+        assertEquals("Rolled back", timeline(run("rolled_back", app())).last().label)
+        assertEquals("Stopped by you", timeline(run("abandoned")).last().label)
+    }
+
+    @Test fun runsAreGroupedForThePageAndCountedForTheBadge() {
+        val runs = RunState.entries.filter { it != RunState.Unknown }.map { run(it.wire).copy(id = it.wire) }
+        val groups = groupRuns(runs)
+        assertEquals(listOf("needs_input", "ready"), groups.needsYou.map { it.id })
+        assertEquals(listOf("filing", "working", "checking", "building", "promoting"), groups.inProgress.map { it.id })
+        assertEquals(listOf("promoted", "failed", "abandoned", "rolled_back"), groups.history.map { it.id })
+        assertEquals(runs.size, groups.needsYou.size + groups.inProgress.size + groups.history.size)
+        assertEquals(2, needsYouCount(runs))
+    }
+
+    @Test fun homeShowsWhatWaitsAndOnlyRecentFailures() {
+        val now = 1_000_000.0
+        val runs = listOf(
+            run("ready").copy(id = "r"), run("needs_input").copy(id = "q"), run("working").copy(id = "w"),
+            run("failed", updated = now - 3600).copy(id = "recent"), run("failed", updated = now - 25 * 3600).copy(id = "old"), run("promoted", updated = now).copy(id = "p"),
+        )
+        assertEquals(listOf("r", "q", "recent"), homeRuns(runs, now).map { it.id })
+    }
+
+    @Test fun smallHelpersReadWell() {
+        assertEquals("Main", channelLabel("main", 0, ""))
+        assertEquals("Dev", channelLabel("dev", 0, ""))
+        assertEquals("Dev build 7", channelLabel("dev", 7, ""))
+        assertEquals("Dev build 7 · hc-a1b", channelLabel("dev", 7, "hc-a1b"))
+        assertEquals("11.8 MB", sizeLabel(12_345_678))
+        assertEquals("512 KB", sizeLabel(512 * 1024))
+        assertEquals("", sizeLabel(0))
+        assertEquals("The list keeps its rows.", firstNote("\n- The list keeps its rows.\n- More"))
+        assertNull(firstNote("  \n"))
+        assertEquals("compose.16-dev.6", shortVersion(app("3.0.0-compose.16-dev.6")))
+    }
+
+    @Test fun anUpdateIsOfferedOnlyForThisAppsOwnPackage() {
+        val channels = Channels(app = ChannelPair(dev = Channel(current = app("3.0.0-compose.16-dev.7")), stable = Channel(current = app("3.0.0-compose.17", main).copy(id = "app-main-17"))))
+        assertEquals("app-dev-0007", ownUpdate(channels, dev, "3.0.0-compose.16-dev.2")?.id)
+        assertNull(ownUpdate(channels, dev, "3.0.0-compose.16-dev.7"))
+        assertEquals("app-main-17", ownUpdate(channels, main, "3.0.0-compose.16")?.id)
+        assertNull(ownUpdate(channels, "com.ryderdavid.hermes_you.compose.lab", "3.0.0-compose.16-lab"))
+        assertNull(ownUpdate(Channels(), dev, "x"))
+    }
+}

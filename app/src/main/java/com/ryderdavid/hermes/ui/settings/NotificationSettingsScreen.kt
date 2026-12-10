@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.QuestionAnswer
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.SnackbarHostState
@@ -55,6 +56,7 @@ private val shownKinds = listOf(
     Triple(NotificationKind.Input, "Input needed", "Hermes asked a question or needs a password or secret."),
     Triple(NotificationKind.TurnDone, "Response complete", "A turn completed while the app was in the background."),
     Triple(NotificationKind.TurnError, "Turn failed", "A background turn ended with an error."),
+    Triple(NotificationKind.Improvement, "Improvements", "A dev build is ready, an improvement failed, Hermes has a question, or a build reached main."),
 )
 
 /** Settings → Notifications (Flutter `_NotificationSettings`). */
@@ -125,6 +127,7 @@ fun NotificationSettingsScreen(onBack: () -> Unit) {
                                     NotificationKind.Approval -> Icons.Rounded.Shield
                                     NotificationKind.Input -> Icons.Rounded.QuestionAnswer
                                     NotificationKind.TurnError -> Icons.Rounded.ErrorOutline
+                                    NotificationKind.Improvement -> Icons.Rounded.SystemUpdate
                                     else -> Icons.Rounded.CheckCircle
                                 },
                                 enabled = n.enabled,
