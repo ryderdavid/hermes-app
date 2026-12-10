@@ -1,12 +1,24 @@
 package com.ryderdavid.hermes.ui.util
 
 import android.text.format.DateUtils
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.ryderdavid.hermes.AppContainer
 import com.ryderdavid.hermes.data.workspace.Workspace
 
 val LocalAppContainer = staticCompositionLocalOf<AppContainer> { error("No AppContainer") }
 val LocalWorkspace = staticCompositionLocalOf<Workspace> { error("No workspace") }
+
+/** How the list and a chat share a wide window. */
+class PaneState {
+    /** The stored id of the chat shown beside the list, so the list can mark its row; null on a narrow window. */
+    var openChat by androidx.compose.runtime.mutableStateOf<String?>(null)
+    /** True while the chat has the whole window to itself (the person chose to hide the list). */
+    var focused by androidx.compose.runtime.mutableStateOf(false)
+}
+
+val LocalPanes = staticCompositionLocalOf { PaneState() }
 
 /** "5 min ago", "Yesterday", "3 Dec" for epoch seconds. */
 fun relativeTime(epochSeconds: Double?): String {

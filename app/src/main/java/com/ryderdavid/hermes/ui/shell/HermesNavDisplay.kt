@@ -21,6 +21,18 @@ import com.ryderdavid.hermes.ui.cron.CronRunsScreen
 import com.ryderdavid.hermes.ui.cron.CronScreen
 import com.ryderdavid.hermes.ui.home.HomeScreen
 import com.ryderdavid.hermes.ui.more.MoreScreen
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
+import androidx.window.core.layout.WindowSizeClass
+import com.ryderdavid.hermes.ui.util.LocalPanes
+import com.ryderdavid.hermes.ui.util.PaneState
 import com.ryderdavid.hermes.ui.navigation.AboutRoute
 import com.ryderdavid.hermes.ui.navigation.AppearanceRoute
 import com.ryderdavid.hermes.ui.navigation.ArchivedRoute
@@ -60,6 +72,12 @@ import com.ryderdavid.hermes.ui.voice.VoicePickerScreen
 @Composable
 fun HermesNavDisplay(backStack: NavBackStack<NavKey>) {
     val listDetail = rememberListDetailSceneStrategy<NavKey>()
+    val panes = remember { PaneState() }
+    val wide = currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+    // The list marks the chat open beside it. Focus only has meaning while a chat is open on a wide window.
+    val top = backStack.lastOrNull() as? ChatRoute
+    panes.openChat = if (wide && !panes.focused) top?.sessionId else null
+    if (!wide || top == null) panes.focused = false
     val back: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
     val push: (NavKey) -> Unit = { key ->
         // A chat opened from a list replaces the chat already in the detail pane.
@@ -68,18 +86,22 @@ fun HermesNavDisplay(backStack: NavBackStack<NavKey>) {
     }
     val placeholder = ListDetailSceneStrategy.listPane(
         detailPlaceholder = {
-            MessageState(
-                icon = com.ryderdavid.hermes.ui.components.FluentIcons.ChatRegular,
-                title = "Pick a chat",
-                body = "Choose a chat from the list, or start a new one.",
-            )
+            DetailPane {
+                MessageState(
+                    icon = com.ryderdavid.hermes.ui.components.FluentIcons.ChatRegular,
+                    title = "Pick a chat",
+                    body = "Choose a chat from the list, or start a new one.",
+                )
+            }
         },
     )
 
+    CompositionLocalProvider(LocalPanes provides panes) {
     NavDisplay(
         backStack = backStack,
         onBack = back,
-        sceneStrategies = listOf(listDetail),
+        // Focused, the chat takes the whole window: no list-detail scene, so it shows alone.
+        sceneStrategies = if (panes.focused) emptyList() else listOf(listDetail),
         entryDecorators = listOf(
             rememberSaveableStateHolderNavEntryDecorator(),
             rememberViewModelStoreNavEntryDecorator(),
@@ -93,7 +115,7 @@ fun HermesNavDisplay(backStack: NavBackStack<NavKey>) {
             entry<SearchRoute>(metadata = placeholder) { SearchScreen(onNavigate = push, onBack = back) }
             entry<ArchivedRoute>(metadata = placeholder) { ArchivedScreen(onNavigate = push, onBack = back) }
             entry<ChatRoute>(metadata = ListDetailSceneStrategy.detailPane()) { r ->
-                ChatScreen(route = r, onBack = back, onNavigate = push)
+                DetailPane(divided = wide && !panes.focused) { ChatScreen(route = r, onBack = back, onNavigate = push) }
             }
             entry<CronRoute> { CronScreen(onNavigate = push, onBack = back) }
             entry<CronEditRoute> { r -> CronEditScreen(r.id, onBack = back) }
@@ -124,4 +146,21 @@ fun HermesNavDisplay(backStack: NavBackStack<NavKey>) {
             entry<com.ryderdavid.hermes.ui.navigation.McpAppsRoute> { com.ryderdavid.hermes.ui.mcp.McpAppsSettingsScreen(onBack = back) }
         },
     )
+    }
+}
+
+/**
+ * The pane beside the list. A hairline on its leading edge separates the two, so the
+ * chat's floating header and the list's do not read as one row.
+ */
+@Composable
+private fun DetailPane(divided: Boolean = true, content: @Composable () -> Unit) {
+    val line = MaterialTheme.colorScheme.outlineVariant
+    Box(
+        if (divided) Modifier.drawWithContent {
+            drawContent()
+            val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) 0.5.dp.toPx() else size.width - 0.5.dp.toPx()
+            drawLine(line, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+        } else Modifier,
+    ) { content() }
 }

@@ -244,14 +244,14 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
             codeBlock = {
                 val raw = it.content.substring(it.node.startOffset, it.node.endOffset)
                 HermesCodeBlockCard(language = null, rawCode = raw) {
-                    MarkdownHighlightedCodeBlock(it.content, it.node, it.typography.code, highlights)
+                    MarkdownHighlightedCodeBlock(it.content, it.node, it.typography.code, highlights, showHeader = false)
                 }
             },
             codeFence = {
                 val raw = it.content.substring(it.node.startOffset, it.node.endOffset)
                 val (lang, code) = parseFenceMeta(raw)
                 HermesCodeBlockCard(language = lang, rawCode = code) {
-                    MarkdownHighlightedCodeFence(it.content, it.node, it.typography.code, highlights)
+                    com.mikepenz.markdown.compose.elements.MarkdownHighlightedCode(code.trim('\n'), lang, it.typography.code, highlights, showHeader = false)
                 }
             },
             table = { MarkdownTableBlock(it) },

@@ -33,6 +33,12 @@ data class ChatState(
     /** A turn sent from here is being settled after a dropped socket, an unanswered send or a restart. */
     val recovering: Boolean = false,
 ) {
+    /** The chat's title, or its first message until the gateway has named it. */
+    val displayTitle: String?
+        get() = title?.takeIf { it.isNotBlank() }
+            ?: items.firstNotNullOfOrNull { (it as? TranscriptItem.Message)?.takeIf { m -> m.role == Role.User }?.text }
+                ?.lineSequence()?.firstOrNull()?.trim()?.take(60)?.takeIf { it.isNotBlank() }
+
     val pendingRequests: List<TranscriptItem.Request>
         get() = items.filterIsInstance<TranscriptItem.Request>().filter { it.answered == null }
 }

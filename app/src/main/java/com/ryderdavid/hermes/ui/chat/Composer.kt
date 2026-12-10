@@ -99,6 +99,9 @@ fun Composer(
     onUnfold: () -> Unit = {},
     voiceInput: (@Composable () -> Unit)? = null,
     onOpenStarters: (() -> Unit)? = null,
+    /** On Home the composer starts a new chat: no attachments or model yet, those belong to the chat. */
+    launcher: Boolean = false,
+    placeholder: String = "Message Hermes",
 ) {
     val isFolded = folded && !listening
     val showStop = running && !canSend
@@ -134,7 +137,7 @@ fun Composer(
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AttachMenu(onPickImages, onPickFiles)
+                if (launcher) Spacer(Modifier.size(10.dp)) else AttachMenu(onPickImages, onPickFiles)
                 val preview = text.text.replace('\n', ' ').trim()
                 Box(
                     modifier = Modifier
@@ -148,7 +151,7 @@ fun Composer(
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     Text(
-                        text = preview.ifEmpty { if (running) "Steer the agent…" else "Message Hermes" },
+                        text = preview.ifEmpty { if (running) "Steer the agent…" else placeholder },
                         style = MaterialTheme.typography.bodyLarge,
                         color = if (preview.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -218,7 +221,7 @@ fun Composer(
                     ) {
                         if (text.text.isEmpty()) {
                             Text(
-                                if (listening) "Listening…" else if (running) "Steer the agent…" else "Message Hermes",
+                                if (listening) "Listening…" else if (running) "Steer the agent…" else placeholder,
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -228,11 +231,11 @@ fun Composer(
                 },
             )
             Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                AttachMenu(onPickImages, onPickFiles)
+                if (!launcher) AttachMenu(onPickImages, onPickFiles)
                 if (onOpenStarters != null) {
                     IconButton(onClick = onOpenStarters, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Bolt, "Starters") }
                 }
-                Surface(
+                if (!launcher) Surface(
                     onClick = onOpenModels,
                     shape = MaterialTheme.shapes.extraLarge,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,

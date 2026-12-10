@@ -57,9 +57,11 @@ fun ListGroup(
             val count = scope.items.size
             scope.items.forEachIndexed { index, item ->
                 val shape = segmentShape(index, count)
+                val selected = index in scope.selected
                 Surface(
                     shape = shape,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.fillMaxWidth().clip(shape),
                 ) { item() }
             }
@@ -75,7 +77,10 @@ fun segmentShape(index: Int, count: Int, outer: Int = 24, inner: Int = 4): Round
 
 class ListGroupScope {
     internal val items = mutableListOf<@Composable () -> Unit>()
-    fun item(content: @Composable () -> Unit) {
+    internal val selected = mutableSetOf<Int>()
+    /** [selected] marks the row whose content is open beside the list. */
+    fun item(selected: Boolean = false, content: @Composable () -> Unit) {
+        if (selected) this.selected += items.size
         items += content
     }
 }

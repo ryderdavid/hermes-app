@@ -48,6 +48,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
@@ -149,6 +151,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
         com.ryderdavid.hermes.data.chat.branchFamily(branchLinks, workspace.connection.id, state.sessionId)
     }
     val listState = rememberLazyListState()
+    val panes = com.ryderdavid.hermes.ui.util.LocalPanes.current
     val extensions = com.ryderdavid.hermes.ui.extensions.LocalExtensions.current
     // Starters: the sheet, optionally opened straight at one starter's form.
     var startersOpen by remember { mutableStateOf(false) }
@@ -378,7 +381,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
             }
             // Top fade: content dissolves as it slides under the floating header.
             HeaderScrim(statusTop) { 1f }
-            val chatTitle = state.title?.takeIf { it.isNotBlank() } ?: family.parent?.childTitle?.takeIf { it.isNotBlank() } ?: if (state.sessionId == null) "New chat" else "Chat"
+            val chatTitle = state.title?.takeIf { it.isNotBlank() } ?: family.parent?.childTitle?.takeIf { it.isNotBlank() } ?: state.displayTitle ?: "New chat"
             val connectionWord = when (socketState) {
                 SocketState.Reconnecting -> ConnectionWord.Reconnecting
                 SocketState.Failed -> ConnectionWord.Disconnected
@@ -406,7 +409,13 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                 onInsertFile = { onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute(pickForChat = vm.controller.key, sessionId = state.sessionId)) },
             )
             FloatingHeaderRow(
-                navigationIcon = if (compact) { { TooltipIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) } } else null,
+                // Narrow: Back. Wide: the chat can take the whole window, and give the list back.
+                navigationIcon = if (compact) { { TooltipIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) } } else {
+                    {
+                        if (panes.focused) TooltipIconButton(Icons.Rounded.CloseFullscreen, "Show the list", { panes.focused = false })
+                        else TooltipIconButton(Icons.Rounded.OpenInFull, "Focus on this chat", { panes.focused = true })
+                    }
+                },
                 lead = { ChatHeaderTitle(chatTitle, meta, onOpenMenu = { chatMenuOpen = true }) },
                 actions = {},
                 trailing = {

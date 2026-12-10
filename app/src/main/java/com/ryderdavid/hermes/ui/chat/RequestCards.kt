@@ -102,7 +102,8 @@ fun RequestCard(
                     is PendingRequest.Scope -> (r.targetPath ?: r.destinationRoot)?.let { CommandBlock(it) }
                 }
             }
-            AnimatedContent(answered, label = "answered") { a ->
+            // Composed only when it has something to say: an empty slot would still take the column's spacing.
+            if (answered != null || !enabled) AnimatedContent(answered, label = "answered") { a ->
                 if (a != null) {
                     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
                         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

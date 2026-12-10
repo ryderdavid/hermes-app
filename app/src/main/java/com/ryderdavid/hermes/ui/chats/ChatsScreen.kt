@@ -246,9 +246,12 @@ fun SessionRow(
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    // The chat open beside the list wears the selection tone.
+    val open = com.ryderdavid.hermes.ui.util.LocalPanes.current.openChat == s.id
     Box(modifier) {
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            color = if (open) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = if (open) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
             shape = shape,
             modifier = Modifier.fillMaxWidth().clip(shape).combinedClickable(
                 onClick = { onOpen(s) },
