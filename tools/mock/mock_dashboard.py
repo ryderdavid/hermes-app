@@ -30,6 +30,16 @@ SESSION_ROWS = {}   # stored session id -> history rows served by /api/sessions/
 KANBAN = {}         # runtime session id -> [kanban card]
 DELEGATION = {"paused": False}
 
+# A reply with issue ids and wikilinks, for trying the extension packs' link rules
+# ("brainstorm", "wiki" or "issue" in the prompt). Ids inside code stay plain text.
+IDEAS_REPLY = """Three directions worth pushing on:
+
+1. **Branch first, decide later.** Fork the chat at each idea and let every branch run to a verdict. Tracked as hc-ptd; the gateway side is bd-a1b.2.
+2. **Write it down as you go.** Each conclusion becomes a note: see [[Hermes UI decisions]] and [[Agent workflows|how I run agents]].
+3. **Fan out.** One card per idea on the board, one worker per card.
+
+Run `bd show hc-ptd` for the epic. Which one should I take further?"""
+
 def wants_threads(text): return any(w in (text or "").lower() for w in ("thread", "delegate"))
 def stored_of(sid): return "ws-" + sid.split("-", 1)[1] if sid and sid.startswith("rt-") else sid
 def hms(t): return time.strftime("%H:%M:%S", time.localtime(t))
@@ -373,6 +383,8 @@ async def handler(ws):
         await asyncio.sleep(0.4)
         if "clarify" in text.lower(): return await clarify_turn(sid, text)
         if "secret" in text.lower(): return await secret_turn(sid, text)
+        if "brainstorm" in text.lower() or "wiki" in text.lower() or "issue" in text.lower(): 
+            await say(sid, IDEAS_REPLY); record(sid, "assistant", IDEAS_REPLY); RUNNING.discard(stored(sid)); return
         await event(sid, "message.start", {})
         await asyncio.sleep(3)
         await event(sid, "tool.start", {"tool_id": "t1", "name": "terminal", "purpose": "Running a command", "args": {"command": "rm -rf build/"}})

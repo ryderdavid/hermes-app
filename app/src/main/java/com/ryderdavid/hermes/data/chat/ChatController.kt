@@ -128,6 +128,21 @@ class ChatController(
             if (sid != null) loadHistory(sid)
             if (sid != null) restoreJournaledTurn(sid)
             connect()
+            opened.complete(Unit)
+        }
+    }
+
+    /** Completes once the chat has read its history and made its first attempt to connect. */
+    private val opened = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+    /**
+     * Sends [text] as soon as the chat has opened: for a prompt handed to a chat that is
+     * still loading (a follow-up asked in a new branch), which a plain [send] would lose.
+     */
+    fun sendWhenOpen(text: String) {
+        scope.launch {
+            kotlinx.coroutines.withTimeoutOrNull(20_000) { opened.await() }
+            if (!_state.value.running) send(text)
         }
     }
 

@@ -31,6 +31,15 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.MenuDefaults
+import com.ryderdavid.hermes.data.extensions.ReplyActionEntry
+import com.ryderdavid.hermes.data.extensions.linkify
+import com.ryderdavid.hermes.ui.extensions.LocalExtensions
+import com.ryderdavid.hermes.ui.extensions.extensionIcon
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -114,11 +123,30 @@ fun UserMessage(
                 shape = RoundedCornerShape(24.dp, 24.dp, 6.dp, 24.dp),
                 modifier = Modifier.widthIn(max = 560.dp).padding(start = 48.dp),
             ) {
-                SelectionContainer {
-                    Text(
-                        item.text, style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 6.dp else 12.dp),
-                    )
+                // A long message (a pasted log, a starter's full prompt) folds to its first
+                // lines so the reply under it stays in view; the label opens it.
+                var expanded by rememberSaveable(item.key) { mutableStateOf(false) }
+                var folds by remember(item.key) { mutableStateOf(false) }
+                Column(Modifier.padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 6.dp else 12.dp)) {
+                    SelectionContainer {
+                        Text(
+                            item.text, style = MaterialTheme.typography.bodyLarge,
+                            maxLines = if (expanded) Int.MAX_VALUE else USER_MESSAGE_FOLD_LINES,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            onTextLayout = { if (!expanded) folds = it.hasVisualOverflow },
+                        )
+                    }
+                    if (folds) {
+                        Text(
+                            if (expanded) "Show less" else "Show all",
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .clip(MaterialTheme.shapes.small)
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { expanded = !expanded }
+                                .padding(vertical = 8.dp),
+                        )
+                    }
                 }
             }
         }
@@ -138,7 +166,9 @@ fun AssistantMessage(
     showMetadata: Boolean = false,
     branching: Boolean = false,
     onBranch: (() -> Unit)? = null,
+    onReplyAction: ((ReplyActionEntry) -> Unit)? = null,
 ) {
+    val extensions = LocalExtensions.current
     Column(modifier.fillMaxWidth()) {
         if (showReasoning && !item.reasoning.isNullOrBlank()) {
             Reasoning(item.reasoning, streaming = item.streaming && item.text.isBlank())
@@ -146,16 +176,23 @@ fun AssistantMessage(
         }
         if (item.text.isNotBlank()) {
             // A finished reply shows each MEDIA: HTML file as a card, not as its path.
-            val shown = if (item.streaming) item.text else remember(item.text) { com.ryderdavid.hermes.data.surfaces.HtmlArtifacts.prose(item.text) }
+            // Link rules from the packs in force apply once the reply is whole, so a
+            // half-written id never flickers between text and link.
+            val shown = if (item.streaming) item.text else remember(item.text, extensions.linkRules) {
+                linkify(com.ryderdavid.hermes.data.surfaces.HtmlArtifacts.prose(item.text), extensions.linkRules)
+            }
             if (shown.isNotBlank()) SelectionContainer { MarkdownText(shown) }
             if (!item.streaming) com.ryderdavid.hermes.ui.artifacts.HtmlArtifactCards(item.text)
         }
         if (!item.streaming && item.text.isNotBlank()) {
-            ReplyActions(item.text, item.key, branching, onBranch)
+            ReplyActions(item.text, item.key, branching, onBranch, if (onReplyAction != null) extensions.replyActions else emptyList(), onReplyAction)
         }
         if (showMetadata) MessageMetadata(item, Modifier.padding(top = 4.dp))
     }
 }
+
+/** A message of yours longer than this folds; the reply it got matters more than its length. */
+private const val USER_MESSAGE_FOLD_LINES = 6
 
 private const val INLINE_CODE_TAG = "hermes_inline_code"
 
@@ -242,6 +279,10 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
                 letterSpacing = 0.sp,
             ),
             table = t.bodySmall,
+            // Links read as links by colour and a thin underline, at the text's own weight.
+            textLink = androidx.compose.ui.text.TextLinkStyles(
+                style = SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
+            ),
         ),
         // Cells share the reply's width, so a table never scrolls sideways.
         dimens = markdownDimens(tableCellWidth = 0.dp),
@@ -424,7 +465,14 @@ private fun Modifier.graphicsAlpha(value: Float) = graphicsLayer { alpha = value
  * part of the reply's footer, not as a toolbar.
  */
 @Composable
-private fun ReplyActions(text: String, key: String, branching: Boolean, onBranch: (() -> Unit)?) {
+private fun ReplyActions(
+    text: String,
+    key: String,
+    branching: Boolean,
+    onBranch: (() -> Unit)?,
+    more: List<ReplyActionEntry> = emptyList(),
+    onMore: ((ReplyActionEntry) -> Unit)? = null,
+) {
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -452,6 +500,27 @@ private fun ReplyActions(text: String, key: String, branching: Boolean, onBranch
             TooltipIconButton(Icons.Rounded.Share, "Share", {
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }, null))
             })
+            // Follow-ups the packs in force add. A branching one needs a chat that can branch.
+            val offered = more.filter { !it.action.branch || onBranch != null }
+            if (onMore != null && offered.isNotEmpty() && !branching) {
+                var open by remember { mutableStateOf(false) }
+                Box {
+                    TooltipIconButton(Icons.Rounded.MoreHoriz, "More follow-ups", { haptics.tick(); open = true })
+                    DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
+                        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                            offered.forEachIndexed { i, entry ->
+                                DropdownMenuItem(
+                                    text = { Text(entry.action.label) },
+                                    supportingText = if (entry.action.branch) { { Text("In a new branch") } } else null,
+                                    leadingIcon = { Icon(extensionIcon(entry.action.icon ?: entry.extension.manifest.icon), null) },
+                                    onClick = { open = false; haptics.confirm(); onMore(entry) },
+                                    shape = MenuDefaults.itemShape(i, offered.size).shape,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

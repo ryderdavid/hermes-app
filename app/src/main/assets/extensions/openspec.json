@@ -1,0 +1,69 @@
+{
+  "id": "hermes.openspec",
+  "name": "OpenSpec",
+  "version": "1",
+  "author": "Hermes",
+  "icon": "spec",
+  "description": "Write a change down as a spec before any code, build it task by task, and archive it when it ships.",
+  "starters": [
+    {
+      "id": "propose",
+      "label": "Propose a change",
+      "icon": "spec",
+      "description": "Proposal, spec deltas, tasks. No code yet",
+      "fields": [
+        {
+          "id": "what",
+          "label": "What should change?",
+          "placeholder": "The behaviour you want",
+          "multiline": true
+        }
+      ],
+      "prompt": "I want to change: {{what}}\n\nWrite this up as an OpenSpec change before any code: the proposal (why, what changes, what it touches), the spec deltas with scenarios, and the task list. Run `openspec validate --strict`. Then give me a short summary and your open questions. Do not implement yet."
+    },
+    {
+      "id": "apply",
+      "label": "Build a change",
+      "icon": "bolt",
+      "description": "Work through its tasks in order",
+      "fields": [
+        {
+          "id": "change",
+          "label": "Change name",
+          "placeholder": "add-something"
+        }
+      ],
+      "prompt": "Implement OpenSpec change {{change}}. Work through its tasks in order, tick each one off once it is verified, and keep the code to what the spec says. If the spec turns out to be wrong, stop and tell me instead of quietly deviating."
+    },
+    {
+      "id": "archive",
+      "label": "Archive a change",
+      "icon": "flag",
+      "description": "After it ships",
+      "fields": [
+        {
+          "id": "change",
+          "label": "Change name",
+          "placeholder": "add-something"
+        }
+      ],
+      "prompt": "OpenSpec change {{change}} has shipped. Check that every task is done, archive it so the specs are updated, and run `openspec validate --strict`."
+    },
+    {
+      "id": "list",
+      "label": "What is in flight?",
+      "icon": "summary",
+      "description": "Open changes and tasks left",
+      "send": true,
+      "prompt": "List the OpenSpec changes in flight with `openspec list`. For each: what it is for and how many tasks are left."
+    }
+  ],
+  "reply_actions": [
+    {
+      "id": "spec_this",
+      "label": "Make it a spec change",
+      "icon": "spec",
+      "prompt": "Write up what you describe in your reply that begins \"{{excerpt}}\" as an OpenSpec change: proposal, spec deltas with scenarios, and tasks. Validate it. Do not implement yet."
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "id": "hermes.unattended",
+  "name": "Unattended runs",
+  "version": "1",
+  "author": "Hermes",
+  "icon": "rocket",
+  "description": "Kick work off so it runs to the end without you: questions up front, then no check-ins until there is a result or a real decision.",
+  "starters": [
+    {
+      "id": "kickoff",
+      "label": "Plan, then run",
+      "icon": "rocket",
+      "description": "Questions first, then work to the end alone",
+      "fields": [
+        {
+          "id": "goal",
+          "label": "Goal",
+          "placeholder": "What should exist when this is finished?",
+          "multiline": true
+        },
+        {
+          "id": "done",
+          "label": "Done means",
+          "placeholder": "How we will know it worked",
+          "multiline": true
+        }
+      ],
+      "prompt": "Goal: {{goal}}\n\nDone means: {{done}}\n\nWork in two phases.\n\nPhase 1, with me: read what you need, then give me a short plan and every question you have, all at once. Wait for my answers.\n\nPhase 2, on your own: once I answer, work to the end without checking in. Make reasonable choices and note them. Stop only for something that cannot be undone, that costs money, or that changes the goal. Verify your work before you call it done.\n\nFinish with a report: what was done, what was found, and what is still open."
+    },
+    {
+      "id": "status",
+      "label": "Status report",
+      "icon": "summary",
+      "description": "Done, running, blocked",
+      "send": true,
+      "prompt": "Give me a status report I can read on my phone: what is done, what is running, what is blocked and on what. Lead with anything that needs me.",
+      "ongoing": true
+    },
+    {
+      "id": "handover",
+      "label": "Wrap up",
+      "icon": "moon",
+      "description": "Commit, note what is open, hand over",
+      "send": true,
+      "prompt": "Wrap up for now: commit what is verified, write down what is open as tasks, and leave me a short handover: what was done, what was found, what is next.",
+      "ongoing": true
+    }
+  ]
+}

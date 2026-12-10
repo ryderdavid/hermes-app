@@ -13,7 +13,8 @@ sealed interface TopLevel : NavKey
 
 /** A chat: an existing session, or a new draft (sessionId null) with optional prefilled text. */
 /** [projectId] starts a new chat inside that project, so the agent may work in its folders. */
-@Serializable data class ChatRoute(val sessionId: String? = null, val chatKey: String? = null, val prefill: String? = null, val projectId: String? = null) : NavKey
+/** [kickoff] is a one-time token for a prompt the chat sends as it opens (see `Kickoffs`). */
+@Serializable data class ChatRoute(val sessionId: String? = null, val chatKey: String? = null, val prefill: String? = null, val projectId: String? = null, val kickoff: String? = null) : NavKey
 
 @Serializable data class ProjectRoute(val id: String, val name: String) : NavKey
 @Serializable data object SearchRoute : NavKey
@@ -49,3 +50,6 @@ sealed interface TopLevel : NavKey
 @Serializable data class ProjectExecutionRoute(val projectId: String, val runId: String, val issueId: String, val title: String? = null) : NavKey
 @Serializable data object SurfacesSettingsRoute : NavKey
 @Serializable data object McpAppsRoute : NavKey
+/** Packs of starters, reply actions and links. */
+@Serializable data object ExtensionsRoute : NavKey
+@Serializable data class ExtensionRoute(val id: String) : NavKey

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -97,6 +98,7 @@ fun Composer(
     folded: Boolean = false,
     onUnfold: () -> Unit = {},
     voiceInput: (@Composable () -> Unit)? = null,
+    onOpenStarters: (() -> Unit)? = null,
 ) {
     val isFolded = folded && !listening
     val showStop = running && !canSend
@@ -227,6 +229,9 @@ fun Composer(
             )
             Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 AttachMenu(onPickImages, onPickFiles)
+                if (onOpenStarters != null) {
+                    IconButton(onClick = onOpenStarters, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Bolt, "Starters") }
+                }
                 Surface(
                     onClick = onOpenModels,
                     shape = MaterialTheme.shapes.extraLarge,
@@ -241,7 +246,7 @@ fun Composer(
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 180.dp),
+                            modifier = Modifier.widthIn(max = if (onOpenStarters != null) 132.dp else 180.dp),
                         )
                         Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
                     }

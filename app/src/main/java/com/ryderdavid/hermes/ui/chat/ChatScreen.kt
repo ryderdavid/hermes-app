@@ -148,7 +148,23 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     val family = remember(branchLinks, state.sessionId, workspace.connection.id) {
         com.ryderdavid.hermes.data.chat.branchFamily(branchLinks, workspace.connection.id, state.sessionId)
     }
-    val branchFrom: (TranscriptItem.Message?) -> Unit = { item ->
+    val listState = rememberLazyListState()
+    val extensions = com.ryderdavid.hermes.ui.extensions.LocalExtensions.current
+    // Starters: the sheet, optionally opened straight at one starter's form.
+    var startersOpen by remember { mutableStateOf(false) }
+    var starterForm by remember { mutableStateOf<com.ryderdavid.hermes.data.extensions.StarterEntry?>(null) }
+    val putInBox: (String) -> Unit = { prompt ->
+        val current = vm.draft.value.text
+        val next = if (current.isBlank()) prompt else current.trimEnd() + "\n\n" + prompt
+        vm.updateDraft(next, next.length, next.length)
+        composerFolded = false
+    }
+    // A prompt handed over by the screen that opened this chat (a starter on Home, a
+    // follow-up asked in a new branch) is sent once, as the chat opens.
+    LaunchedEffect(route.kickoff) {
+        route.kickoff?.let { com.ryderdavid.hermes.data.extensions.Kickoffs.take(it) }?.let { vm.controller.sendWhenOpen(it) }
+    }
+    val branchFrom: (TranscriptItem.Message?, String?) -> Unit = { item, followUp ->
         if (branchingKey == null) {
             branchingKey = item?.key ?: "whole"
             scope.launch {
@@ -166,13 +182,41 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                             createdAt = System.currentTimeMillis(),
                         ),
                     )
-                    onNavigate(com.ryderdavid.hermes.ui.navigation.ChatRoute(sessionId = made.sessionId))
+                    onNavigate(
+                        com.ryderdavid.hermes.ui.navigation.ChatRoute(
+                            sessionId = made.sessionId,
+                            kickoff = followUp?.let { com.ryderdavid.hermes.data.extensions.Kickoffs.put(it) },
+                        ),
+                    )
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                     haptics.reject()
                     snackbar.showSnackbar(e.message ?: "Could not branch this chat.")
                 } finally {
                     branchingKey = null
+                }
+            }
+        }
+    }
+    val runReplyAction: (TranscriptItem.Message, com.ryderdavid.hermes.data.extensions.ReplyActionEntry) -> Unit = { item, entry ->
+        val prompt = com.ryderdavid.hermes.data.extensions.renderTemplate(
+            entry.action.prompt, entry.variables + com.ryderdavid.hermes.data.extensions.replyValues(item.text),
+        )
+        if (entry.action.branch) branchFrom(item, prompt) else {
+            vm.send(prompt)
+            scope.launch { listState.animateScrollToItem(0) }
+        }
+    }
+    // Links in replies: a prompt link lands in the chat box; anything else goes to the
+    // phone, and a link nothing can open says so instead of failing silently.
+    val platformUri = androidx.compose.ui.platform.LocalUriHandler.current
+    val chatUri = remember(platformUri) {
+        object : androidx.compose.ui.platform.UriHandler {
+            override fun openUri(uri: String) {
+                val prompt = com.ryderdavid.hermes.data.extensions.promptFromLink(uri)
+                if (prompt != null) putInBox(prompt)
+                else runCatching { platformUri.openUri(uri) }.onFailure {
+                    scope.launch { snackbar.showSnackbar("Nothing on this phone can open that link.") }
                 }
             }
         }
@@ -203,7 +247,6 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     }
 
     val compact = !currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
-    val listState = rememberLazyListState()
     val atBottom by remember { derivedStateOf { listState.firstVisibleItemIndex <= 1 } }
     val threads = com.ryderdavid.hermes.ui.threads.rememberChatThreads(vm.controller, state.title, onNavigate, snackbar, sendPrompt = vm::send)
     val reversed = remember(state.items, threads?.state) {
@@ -258,10 +301,24 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         }
                     },
             ) {
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides chatUri) {
                 when {
                     state.loadingHistory && state.items.isEmpty() -> Box(Modifier.padding(top = headerInset, bottom = composerArea)) { LoadingState() }
                     state.items.isEmpty() && !state.running -> Box(Modifier.padding(top = headerInset, bottom = composerArea)) {
-                        EmptyChat(state.connecting, state.sessionId == null && state.error != null, vm::retry)
+                        EmptyChat(
+                            state.connecting, state.sessionId == null && state.error != null, vm::retry,
+                            starters = extensions.starters.filterNot { it.starter.ongoing },
+                            onStarter = { e ->
+                                if (e.starter.fields.isEmpty()) {
+                                    val prompt = com.ryderdavid.hermes.data.extensions.renderTemplate(e.starter.prompt, e.variables)
+                                    if (e.starter.send) vm.send(prompt) else putInBox(prompt)
+                                } else {
+                                    starterForm = e
+                                    startersOpen = true
+                                }
+                            },
+                            onMore = { starterForm = null; startersOpen = true },
+                        )
                     }
                     else -> LazyColumn(
                         state = listState,
@@ -282,7 +339,8 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                                         AssistantMessage(
                                             item, settings.showReasoning, Modifier, client.showMessageMetadata,
                                             branching = branchingKey == item.key,
-                                            onBranch = if (vm.controller.canBranch && !state.running) { { branchFrom(item) } } else null,
+                                            onBranch = if (vm.controller.canBranch && !state.running) { { branchFrom(item, null) } } else null,
+                                            onReplyAction = if (!state.running) { { runReplyAction(item, it) } } else null,
                                         )
                                         BranchesFromHere(family.children, item, onNavigate)
                                     }
@@ -297,6 +355,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                             item(key = "branch-origin") { BranchOrigin(link, onNavigate, Modifier.widthIn(max = 840.dp)) }
                         }
                     }
+                }
                 }
                 androidx.compose.animation.AnimatedVisibility(
                     visible = !atBottom && state.items.isNotEmpty(),
@@ -416,6 +475,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         listening = listening,
                         folded = composerFolded,
                         onUnfold = { composerFolded = false },
+                        onOpenStarters = if (extensions.starters.isNotEmpty()) { { starterForm = null; startersOpen = true } } else null,
                         voiceInput = {
                             DictationButton(
                                 text = text,
@@ -433,6 +493,20 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
         }
     }
 
+    if (startersOpen) {
+        com.ryderdavid.hermes.ui.extensions.StartersSheet(
+            starters = extensions.starters,
+            onUse = { prompt, send ->
+                if (send) {
+                    vm.send(prompt)
+                    scope.launch { listState.animateScrollToItem(0) }
+                } else putInBox(prompt)
+            },
+            onManage = { onNavigate(com.ryderdavid.hermes.ui.navigation.ExtensionsRoute) },
+            onDismiss = { startersOpen = false },
+            initial = starterForm,
+        )
+    }
     if (showModels) {
         ModelSheet(models, state.model, onSelect = { vm.selectModel(it); showModels = false }, onDismiss = { showModels = false })
     }
@@ -473,13 +547,23 @@ private fun WorkingLine(status: String?, startedAt: Long?, modifier: Modifier) {
 }
 
 @Composable
-private fun EmptyChat(connecting: Boolean, failed: Boolean, onRetry: () -> Unit) {
+private fun EmptyChat(
+    connecting: Boolean,
+    failed: Boolean,
+    onRetry: () -> Unit,
+    starters: List<com.ryderdavid.hermes.data.extensions.StarterEntry> = emptyList(),
+    onStarter: (com.ryderdavid.hermes.data.extensions.StarterEntry) -> Unit = {},
+    onMore: () -> Unit = {},
+) {
     when {
         failed -> MessageState(Icons.Rounded.CloudOff, "Can't reach the gateway", body = "Check that Hermes is running, then try again.", actionLabel = "Retry", onAction = onRetry, isError = true)
         else -> MessageState(
             com.ryderdavid.hermes.ui.components.FluentIcons.ChatRegular,
             if (connecting) "Connecting…" else "What can I do for you?",
             body = "Ask anything. Hermes can run tools on your computer and will ask before risky steps.",
+            extra = if (starters.isEmpty() || connecting) null else {
+                { StarterChips(starters, onStarter, onMore) }
+            },
         )
     }
 }
@@ -494,4 +578,35 @@ fun RenameDialog(current: String, onDismiss: () -> Unit, onConfirm: (String) -> 
         confirmButton = { TextButton(onClick = { onConfirm(value.trim()) }, enabled = value.isNotBlank()) { Text("Rename") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** A few ways to begin, under the empty chat's greeting; the rest are behind "More". */
+@Composable
+private fun StarterChips(
+    starters: List<com.ryderdavid.hermes.data.extensions.StarterEntry>,
+    onStarter: (com.ryderdavid.hermes.data.extensions.StarterEntry) -> Unit,
+    onMore: () -> Unit,
+) {
+    val shown = starters.take(4)
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+    ) {
+        shown.forEach { e ->
+            androidx.compose.material3.AssistChip(
+                onClick = { onStarter(e) },
+                label = { Text(e.starter.label) },
+                leadingIcon = {
+                    Icon(
+                        com.ryderdavid.hermes.ui.extensions.extensionIcon(e.starter.icon ?: e.extension.manifest.icon), null,
+                        Modifier.size(androidx.compose.material3.AssistChipDefaults.IconSize),
+                    )
+                },
+            )
+        }
+        if (starters.size > shown.size) {
+            androidx.compose.material3.AssistChip(onClick = onMore, label = { Text("More") })
+        }
+    }
 }
