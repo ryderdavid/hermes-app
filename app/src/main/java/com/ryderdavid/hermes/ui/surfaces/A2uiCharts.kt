@@ -22,7 +22,11 @@ import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,6 +66,7 @@ import com.ryderdavid.hermes.data.surfaces.a2ui.ChartPlan
 import com.ryderdavid.hermes.data.surfaces.a2ui.ChartPoint
 import com.ryderdavid.hermes.data.surfaces.a2ui.ChartSeries
 import com.ryderdavid.hermes.data.surfaces.a2ui.DiagramLayout
+import com.ryderdavid.hermes.data.surfaces.a2ui.DiagramOutline
 import com.ryderdavid.hermes.data.surfaces.a2ui.Frame
 import com.ryderdavid.hermes.data.surfaces.a2ui.Honesty
 import com.ryderdavid.hermes.data.surfaces.a2ui.Provenance
@@ -398,11 +403,8 @@ internal fun A2Diagram(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: M
     }.orEmpty()
     val summary = A2uiEval.string(c.props["summary"], s)
     if (nodes.isEmpty()) return
-    if (nodes.size > 40) {
-        Column(modifier) {
-            Text(summary, style = MaterialTheme.typography.bodyMedium)
-            Text("This diagram has ${nodes.size} nodes, too many to draw in the card.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    if (nodes.size > DiagramOutline.MAX_DRAWN) {
+        DiagramOutlineCard(ctx, c, s, nodes, edges, summary, modifier)
         return
     }
     val right = c.props["direction"].str() == "right"
@@ -497,6 +499,54 @@ internal fun A2Diagram(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: M
         // Offered only once the drawing has grown away from what a fresh layout would be.
         if (placement != tidy) {
             TextButton(onClick = { ctx.setPlacementOf(c, s, tidy) }, modifier = Modifier.align(Alignment.End)) { Text("Tidy up") }
+        }
+    }
+}
+
+/** How many nodes of a listed diagram show before "Show all". */
+private const val OUTLINE_SHORT = 6
+
+/**
+ * A diagram with more nodes than a card can draw legibly: its size, then
+ * its nodes as a list with their links, a few at first and all on request.
+ */
+@Composable
+private fun DiagramOutlineCard(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, nodes: List<DNode>, edges: List<DEdge>, summary: String, modifier: Modifier) {
+    val rows = remember(nodes, edges) { DiagramOutline.rows(nodes.map { it.id to it.label }, edges.map { DiagramOutline.Edge(it.from, it.to, it.directed) }) }
+    val all = ctx.viewOf(c, s, "outline") == "all"
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (summary.isNotBlank()) Text(summary, style = MaterialTheme.typography.bodyMedium)
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
+                Row(Modifier.semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.AccountTree, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(DiagramOutline.counts(rows.size, edges.size), style = MaterialTheme.typography.titleSmall)
+                        Text("Too many to draw in the card, so they are listed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                (if (all) rows else rows.take(OUTLINE_SHORT)).forEach { row ->
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clearAndSetSemantics { contentDescription = row.spoken }) {
+                        Text(row.label, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val links = listOfNotNull(
+                            row.to.takeIf { it.isNotEmpty() }?.let { "→ ${it.joinToString(", ")}" },
+                            row.from.takeIf { it.isNotEmpty() }?.let { "← ${it.joinToString(", ")}" },
+                        )
+                        Text(
+                            if (links.isEmpty()) "No links" else links.joinToString("   "),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                TextButton(onClick = { ctx.setViewOf(c, s, "outline", if (all) null else "all") }, modifier = Modifier.align(Alignment.End)) {
+                    Text(if (all) "Show fewer" else "Show all ${rows.size}")
+                }
+            }
         }
     }
 }

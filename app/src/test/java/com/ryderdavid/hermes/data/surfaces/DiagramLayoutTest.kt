@@ -1,6 +1,7 @@
 package com.ryderdavid.hermes.data.surfaces
 
 import com.ryderdavid.hermes.data.surfaces.a2ui.DiagramLayout
+import com.ryderdavid.hermes.data.surfaces.a2ui.DiagramOutline
 import com.ryderdavid.hermes.data.surfaces.a2ui.DiagramPlacement
 import com.ryderdavid.hermes.data.surfaces.a2ui.DiagramSlot
 import org.junit.Assert.assertEquals
@@ -94,5 +95,23 @@ class DiagramLayoutTest {
         val state = SurfaceLocalState().placed(key, DiagramLayout.place(ids, edges))
         assertEquals(state, state.rebased(obj("{}"), setOf("root", "diagram")))
         assertTrue(state.rebased(obj("{}"), setOf("root")).isEmpty)
+    }
+
+    @Test fun aLargeDiagramIsListedWithItsLinksByLabel() {
+        val rows = DiagramOutline.rows(
+            listOf("a" to "Commit", "b" to "Build", "c" to "Canary", "d" to "Docs"),
+            listOf(DiagramOutline.Edge("a", "b"), DiagramOutline.Edge("b", "c"), DiagramOutline.Edge("a", "c", directed = false), DiagramOutline.Edge("a", "b"), DiagramOutline.Edge("b", "gone")),
+        )
+        assertEquals(listOf("Commit", "Build", "Canary", "Docs"), rows.map { it.label })
+        assertEquals(listOf("Build", "Canary"), rows[0].to)
+        assertEquals(emptyList<String>(), rows[0].from)
+        assertEquals(listOf("Canary"), rows[1].to)
+        assertEquals(listOf("Commit"), rows[1].from)
+        // The undirected edge is listed from both ends, and is nobody's "from".
+        assertEquals(listOf("Commit"), rows[2].to)
+        assertEquals(listOf("Build"), rows[2].from)
+        assertEquals("Build. Links to Canary. Linked from Commit.", rows[1].spoken)
+        assertEquals("Docs.", rows[3].spoken)
+        assertEquals("55 nodes, 1 link", DiagramOutline.counts(55, 1))
     }
 }

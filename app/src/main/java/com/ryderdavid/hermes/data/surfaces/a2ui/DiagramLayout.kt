@@ -89,3 +89,43 @@ object DiagramLayout {
         }
     }
 }
+
+/** One node of a diagram written out: its label and the labels of the nodes it links to and from. */
+data class DiagramOutlineRow(val id: String, val label: String, val to: List<String>, val from: List<String>) {
+    /** "Build. Links to Canary, Scan. Linked from Commit." */
+    val spoken: String get() = listOfNotNull(
+        label,
+        to.takeIf { it.isNotEmpty() }?.let { "Links to ${it.joinToString(", ")}" },
+        from.takeIf { it.isNotEmpty() }?.let { "Linked from ${it.joinToString(", ")}" },
+    ).joinToString(". ") + "."
+}
+
+/**
+ * A diagram too large to draw in a card, as a list a person can read:
+ * every node in the order given, with its links by label. An undirected
+ * edge is listed from both ends.
+ */
+object DiagramOutline {
+    /** Past this many nodes a diagram is listed, not drawn. */
+    const val MAX_DRAWN = 40
+
+    data class Edge(val from: String, val to: String, val directed: Boolean = true)
+
+    fun rows(nodes: List<Pair<String, String>>, edges: List<Edge>): List<DiagramOutlineRow> {
+        val labels = nodes.toMap()
+        val to = LinkedHashMap<String, MutableList<String>>()
+        val from = LinkedHashMap<String, MutableList<String>>()
+        fun link(a: String, b: String, into: MutableMap<String, MutableList<String>>) {
+            val label = labels[b] ?: return
+            if (a in labels) into.getOrPut(a) { mutableListOf() }.let { if (label !in it) it += label }
+        }
+        for (e in edges) {
+            link(e.from, e.to, to)
+            if (e.directed) link(e.to, e.from, from) else link(e.to, e.from, to)
+        }
+        return nodes.distinctBy { it.first }.map { (id, label) -> DiagramOutlineRow(id, label, to[id].orEmpty(), from[id].orEmpty()) }
+    }
+
+    /** "55 nodes, 62 links". */
+    fun counts(nodes: Int, links: Int): String = "$nodes ${if (nodes == 1) "node" else "nodes"}, $links ${if (links == 1) "link" else "links"}"
+}
