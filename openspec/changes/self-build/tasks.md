@@ -36,15 +36,22 @@
 - [x] 5.6 About channel line and update offer; "Dev" mark on Home
 - [x] 5.7 Material Expressive conformance check against openspec/specs/material-expressive-design: components and tokens as listed in design.md; six deviations recorded there with reasons; 48 dp targets, TalkBack labels and reduced motion checked
 
+- [x] 5.8 Action hierarchy on chip and sheet (Install, Open, then Promote filled only on the build itself; "Open dev gateway"; Stop download), failed promotion and interrupted wording, notes line
+- [x] 5.9 Page order (Needs you, In progress, Channels, History), compact channel rows, rollback hidden when it would change nothing, "Rolling back…", list clear of the button, button collapses on scroll, turned-off note
+- [x] 5.10 "Filing" chip at once; "Hermes did not pick this up" with "Send again" after 10 seconds
+
 ## 6. Mock, protocol and docs (hc-9d4)
 
 - [x] 6.1 `tools/mock/mock_dashboard.py`: tagged prompts, scripted runs, fail and ask, promote, rollback, APK download, REST list, speed switch
 - [x] 6.2 `docs/self-build-protocol.md`, pointer from `docs/gateway-protocol.md`
 
+- [x] 6.3 Protocol §8 (server notes) synced from the gateway; `tools/mock/mock_selfbuild.py` follows it: 5081 refusals, the feature switch, a failed promote, an interrupted run, a lost request, a main rollback that finishes later
+
 ## 7. Verify (hc-9d4)
 
 - [x] 7.1 Unit tests, assembleDebug and lint pass
 - [x] 7.2 Emulator (Hermes_Fold) against the mock: tag, chip to ready, notification, review, install a dev build over itself, fail and retry, question, promote, roll back; folded and unfolded, light and dark
+- [x] 7.2b Emulator, second pass: filing and not-picked-up chips, action hierarchy before and after installing the build over itself, failed promote and promote again, interrupted run, main rollback progress, gateway build and "Open dev gateway", feature off; screenshots in docs/self-build-screens replaced
 - [ ] 7.3 On the Fold8 against the real gateway: a tagged message becomes a run and its chip follows it (needs-device-check)
 - [ ] 7.4 On the Fold8: the dev app installs a dev build of itself without a prompt; from the main app, installing the dev app shows Android's dialog once (needs-device-check)
 - [ ] 7.5 On the Fold8: a run that becomes ready with the app closed notifies within about 15 minutes, once (needs-device-check)

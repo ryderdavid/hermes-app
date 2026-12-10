@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -44,6 +45,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +59,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -118,6 +121,10 @@ fun ImprovementsScreen(route: ImprovementsRoute, onNavigate: (NavKey) -> Unit, o
     val supported by repo.supported.collectAsStateWithLifecycle()
     val refreshing by repo.refreshing.collectAsStateWithLifecycle()
     val error by repo.error.collectAsStateWithLifecycle()
+    val enabled by repo.enabled.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+    // The extended button collapses to its icon once the list has moved, as Material lists do.
+    val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 24 } }
     val snackbar = remember { SnackbarHostState() }
     val actions = rememberImprovementActions(snackbar)
     val scope = rememberCoroutineScope()
@@ -159,7 +166,7 @@ fun ImprovementsScreen(route: ImprovementsRoute, onNavigate: (NavKey) -> Unit, o
         onBack = onBack,
         snackbarHostState = snackbar,
         floatingActionButton = {
-            if (supported && repo.canAct) HermesExtendedFab("New improvement", Icons.Rounded.Add, onClick = { composing = true })
+            if (supported && enabled && repo.canAct) HermesExtendedFab("New improvement", Icons.Rounded.Add, onClick = { composing = true }, expanded = fabExpanded)
         },
     ) { padding ->
         PullToRefreshBox(
@@ -182,7 +189,9 @@ fun ImprovementsScreen(route: ImprovementsRoute, onNavigate: (NavKey) -> Unit, o
                     val groups = remember(runs) { groupRuns(runs) }
                     LazyColumn(
                         Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp).belowHeader(),
+                        state = listState,
+                        // The last card's buttons scroll clear of the floating button.
+                        contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 120.dp).belowHeader(),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -190,8 +199,10 @@ fun ImprovementsScreen(route: ImprovementsRoute, onNavigate: (NavKey) -> Unit, o
                         if (error != null) item(key = "error") {
                             ReconnectingNote("Showing what was last heard", column, detail = error, onTryNow = { scope.launch { repo.refresh() } })
                         }
-                        item(key = "channels") { ChannelsSection(channels.app, channels.gateway, actions, column) }
-                        if (runs.isEmpty()) {
+                        if (!enabled) item(key = "off") {
+                            ReconnectingNote("Self-build is turned off on this gateway", column, detail = "You can still see what was built. New requests are not taken until it is turned on.", onTryNow = { scope.launch { repo.refresh() } })
+                        }
+                        if (runs.isEmpty() && enabled) {
                             item(key = "empty") {
                                 EmptyImprovements(column) { onNavigate(ChatRoute(prefill = SelfBuildTag.MENTION + " ")) }
                             }
@@ -204,6 +215,8 @@ fun ImprovementsScreen(route: ImprovementsRoute, onNavigate: (NavKey) -> Unit, o
                             item(key = "h-progress") { GroupTitle("In progress", groups.inProgress.size, column) }
                             items(groups.inProgress, key = { it.id }) { run -> ImprovementChip(run, actions, column.animateItem()) }
                         }
+                        // What waits and what is under way come first; what each channel runs is reference.
+                        item(key = "channels") { ChannelsSection(channels.app, channels.gateway, actions, column) }
                         if (groups.history.isNotEmpty()) {
                             item(key = "history") {
                                 ListGroup(column, title = "History") {
@@ -265,11 +278,11 @@ private fun ChannelsSection(app: ChannelPair, gateway: ChannelPair, actions: Imp
 private fun ChannelCard(target: BuildTarget, pair: ChannelPair, actions: ImprovementActions, modifier: Modifier = Modifier) {
     val icon: ImageVector = if (target == BuildTarget.App) Icons.Rounded.PhoneAndroid else Icons.Rounded.Dns
     Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(10.dp))
-                Text(target.label, style = MaterialTheme.typography.titleMediumEmphasized)
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
+                Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Text(target.label, style = MaterialTheme.typography.titleSmallEmphasized)
             }
             ChannelRow("Main", target, SelfBuildWire.CHANNEL_STABLE, pair.stable, actions)
             ChannelRow("Dev", target, SelfBuildWire.CHANNEL_DEV, pair.dev, actions)
@@ -277,72 +290,74 @@ private fun ChannelCard(target: BuildTarget, pair: ChannelPair, actions: Improve
     }
 }
 
-/** One channel: what it runs, what this phone has of it, and the way back when there is one. */
+/**
+ * One channel as one compact row: its name and version on a line, what this phone has of it
+ * under that, and to the right the one thing to do (update, open) and the way back when there
+ * is one. A rollback that has started shows as progress until the channel changes.
+ */
 @Composable
 private fun ChannelRow(name: String, target: BuildTarget, channel: String, state: Channel, actions: ImprovementActions) {
     val installer = LocalAppContainer.current.installer
     val states by installer.states.collectAsStateWithLifecycle()
     val installed by installer.installed.collectAsStateWithLifecycle()
+    val pending by LocalWorkspace.current.selfBuild.pendingRollbacks.collectAsStateWithLifecycle()
     val self = LocalContext.current.packageName
     val current = state.current
-    val main = channel == SelfBuildWire.CHANNEL_STABLE
-    val rollbackBusy = actions.working[ImprovementActions.rollbackKey(target, channel)] != null
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    current?.version?.takeIf { it.isNotBlank() } ?: "Nothing published yet",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (current == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                val note = when {
-                    current == null -> null
-                    current.installable -> installNote(current, installed[current.apk!!.packageName], states[current.id] ?: InstallState.Idle, current.apk.packageName == self)
-                    current.gateway != null -> listOfNotNull(current.gateway.url, current.gateway.healthy?.let { if (it) "Healthy" else "Not answering" }).joinToString(" · ").takeIf { it.isNotBlank() }
-                    else -> null
+    val rollingBack = "${target.wire}:$channel" in pending
+    val rollbackBusy = rollingBack || actions.working[ImprovementActions.rollbackKey(target, channel)] != null
+    val back = state.rollbackTo?.takeIf { actions.canAct }
+    val note = when {
+        rollingBack -> "Rolling back…"
+        current == null -> null
+        current.installable -> installNote(current, installed[current.apk!!.packageName], states[current.id] ?: InstallState.Idle, current.apk.packageName == self)
+        current.gateway != null -> listOfNotNull(current.gateway.url, current.gateway.healthy?.let { if (it) "Healthy" else "Not answering" }).joinToString(" · ").takeIf { it.isNotBlank() }
+        else -> null
+    }
+    Column {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(44.dp))
+                    Text(
+                        current?.version?.takeIf { it.isNotBlank() } ?: "Nothing published yet",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (current == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val supporting = listOfNotNull(note, back?.version?.takeIf { it.isNotBlank() && !rollingBack }?.let { "Roll back returns to $it" })
+                supporting.forEach {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 44.dp))
+                }
             }
-            if (current != null && current.installable) {
-                val pkg = current.apk!!.packageName
-                val install = states[current.id] ?: InstallState.Idle
-                val status = remember(current, installed) { installer.status(current) }
-                Spacer(Modifier.width(8.dp))
-                when {
-                    install.busy -> LoadingIndicator(Modifier.size(32.dp))
-                    install == InstallState.NeedsPermission -> FilledTonalButton(onClick = actions::allowInstalls, modifier = Modifier.heightIn(min = 48.dp)) { Text("Allow") }
-                    status == InstallStatus.Installed && pkg != self -> TextButton(onClick = { actions.open(pkg) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Open") }
-                    status == InstallStatus.Installed -> Unit
-                    else -> FilledTonalButton(onClick = { actions.install(current) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(if (status == InstallStatus.Update) "Update" else "Install")
+            if (rollbackBusy) {
+                LoadingIndicator(Modifier.padding(horizontal = 12.dp).size(28.dp))
+            } else {
+                if (current != null && current.installable) {
+                    val pkg = current.apk!!.packageName
+                    val install = states[current.id] ?: InstallState.Idle
+                    val status = remember(current, installed) { installer.status(current) }
+                    when {
+                        install.busy -> LoadingIndicator(Modifier.padding(horizontal = 12.dp).size(28.dp))
+                        install == InstallState.NeedsPermission -> TextButton(onClick = actions::allowInstalls, modifier = Modifier.heightIn(min = 48.dp)) { Text("Allow") }
+                        status == InstallStatus.Installed && pkg != self -> TextButton(onClick = { actions.open(pkg) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Open") }
+                        status == InstallStatus.Installed -> Unit
+                        else -> TextButton(onClick = { actions.install(current) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(if (status == InstallStatus.Update) "Update" else "Install")
+                        }
                     }
                 }
-            }
-        }
-        val previous = state.previous
-        if (current != null && previous != null && actions.canAct) {
-            OutlinedButton(
-                onClick = { actions.askRollback(target, channel) },
-                enabled = !rollbackBusy,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                if (rollbackBusy) {
-                    LoadingIndicator(Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
+                if (back != null) {
+                    val label = "Roll back $name to ${back.version}"
+                    TextButton(
+                        onClick = { actions.askRollback(target, channel) },
+                        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = label },
+                    ) { Text("Roll back") }
                 }
-                Text(
-                    (if (main) "Roll back main to " else "Roll back dev to ") + shortVersion(previous) + if (main) "…" else "",
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }
 }
-
-/** A version without the part every build shares: "compose.16-dev.6" for "3.0.0-compose.16-dev.6". */
-internal fun shortVersion(build: Build): String = build.version.removePrefix("3.0.0-").ifBlank { build.id }
 
 private fun installNote(build: Build, installedVersion: String?, install: InstallState, isSelf: Boolean): String = when (install) {
     is InstallState.Downloading -> install.fraction?.let { "Downloading ${(it * 100).toInt()}%" } ?: "Downloading"

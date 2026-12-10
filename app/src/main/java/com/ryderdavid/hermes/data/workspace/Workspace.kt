@@ -125,7 +125,7 @@ class Workspace(val resolved: ResolvedConnection) {
             connectionId = connection.id,
             projectId = if (sessionId == null) projectId else null,
             // A tagged message is filed, not answered: no turn starts in this chat.
-            isSelfBuildTag = { text -> selfBuild.supported.value && com.ryderdavid.hermes.data.selfbuild.SelfBuildTag.isTag(text) },
+            isSelfBuildTag = { text -> selfBuild.canTag && com.ryderdavid.hermes.data.selfbuild.SelfBuildTag.isTag(text) },
         )
         chats[key] = controller
         _chatList.update { it + controller }

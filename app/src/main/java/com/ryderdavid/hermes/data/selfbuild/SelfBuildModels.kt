@@ -92,7 +92,12 @@ data class Build(
 }
 
 @Serializable
-data class RunError(val phase: String? = null, val summary: String = "", @SerialName("log_tail") val logTail: String? = null)
+data class RunError(val phase: String? = null, val summary: String = "", @SerialName("log_tail") val logTail: String? = null) {
+    companion object {
+        const val PHASE_PROMOTING = "promoting"
+        const val PHASE_INTERRUPTED = "interrupted"
+    }
+}
 
 @Serializable
 data class QuestionOption(val id: String = "", val label: String = "")
@@ -123,6 +128,11 @@ data class Run(
     val target: BuildTarget? get() = BuildTarget.fromWire(targetWire)
     fun can(action: String): Boolean = action in actions
 
+    /** A promote that failed (§8): the dev build is still there and can be promoted again. */
+    val promoteFailed: Boolean get() = state == RunState.Failed && error?.phase == RunError.PHASE_PROMOTING
+    /** Cut off by a gateway restart (§8). */
+    val interrupted: Boolean get() = state == RunState.Failed && error?.phase == RunError.PHASE_INTERRUPTED
+
     /** The title, or the request without its mention while the gateway is still naming it. */
     val displayTitle: String
         get() = title.trim().ifBlank {
@@ -131,7 +141,11 @@ data class Run(
 }
 
 @Serializable
-data class Channel(val current: Build? = null, val previous: Build? = null)
+data class Channel(val current: Build? = null, val previous: Build? = null) {
+    /** The build a rollback returns to; null when there is none, or when it is what already runs. */
+    val rollbackTo: Build?
+        get() = previous?.takeIf { p -> current != null && p.id != current.id && (p.version.isBlank() || p.version != current.version) }
+}
 
 @Serializable
 data class ChannelPair(val dev: Channel = Channel(), val stable: Channel = Channel())

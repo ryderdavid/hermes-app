@@ -95,7 +95,8 @@ class SelfBuildRepositoryTest {
         assertTrue(h.repo.supported.value)
         assertEquals(listOf("a"), h.repo.runs.value.map { it.id })
         assertEquals("app-dev-0007", h.repo.channels.value.app.dev.current?.id)
-        assertEquals(listOf("selfbuild.list"), h.backend.calls)
+        // The list, then the question the list cannot answer: is the feature switched on?
+        assertEquals(listOf("selfbuild.list", "selfbuild.start"), h.backend.calls)
         assertTrue(h.store.supported("c1"))
     }
 
@@ -107,7 +108,113 @@ class SelfBuildRepositoryTest {
         state = "ready"
         h.ready.emit(Unit)
         assertEquals(RunState.Ready, h.repo.runs.value.single().state)
-        assertEquals(2, h.backend.calls.size)
+        assertEquals(2, h.backend.calls.count { it == "selfbuild.list" })
+    }
+
+    private fun refusal(message: String) = RpcException(5081, message)
+
+    @Test fun theFeatureSwitchIsReadFromARefusalThatFilesNothing() = test {
+        var off = true
+        val probes = mutableListOf<JsonObject>()
+        val h = Harness(this, FakeBackend(rpc = { method, params ->
+            if (method == "selfbuild.start") {
+                probes += params
+                throw refusal(if (off) "Self-build is turned off (selfbuild.enabled in config.yaml)." else "target must be app or gateway")
+            }
+            listJson(run("a", "ready"))
+        }))
+        assertTrue(h.repo.enabled.value)
+        h.repo.refresh()
+        // Off: the page still lists, and nothing takes a tag as a request.
+        assertTrue(h.repo.supported.value)
+        assertFalse(h.repo.enabled.value)
+        assertFalse(h.repo.canTag)
+        assertEquals(listOf("a"), h.repo.runs.value.map { it.id })
+        // The probe names a target no gateway accepts, so it can never file a run.
+        assertEquals("\"none\"", probes.single()["target"].toString())
+        off = false
+        h.repo.refresh()
+        assertTrue(h.repo.enabled.value)
+        assertTrue(h.repo.canTag)
+    }
+
+    @Test fun aRefusalCarriesTheGatewaysOwnSentence() = test {
+        val h = Harness(this, FakeBackend(rpc = { method, params ->
+            when {
+                method == "selfbuild.list" -> listJson(run("a", "failed", actions = listOf("retry")))
+                method == "selfbuild.start" && params["target"].toString() == "\"none\"" -> throw refusal("target must be app or gateway")
+                method == "selfbuild.retry" -> throw refusal("Self-build is turned off (selfbuild.enabled in config.yaml).")
+                else -> throw refusal("Only a run with a ready dev build can be promoted.")
+            }
+        }))
+        h.repo.refresh()
+        assertTrue(h.repo.enabled.value)
+        val promote = runCatching { h.repo.promote("a") }.exceptionOrNull()
+        assertTrue(promote is SelfBuildRefused)
+        assertEquals("Only a run with a ready dev build can be promoted.", promote?.message)
+        // The refused promote did not leave the run looking as if it were promoting.
+        assertEquals(RunState.Failed, h.repo.run("a")!!.state)
+        // "Turned off" on any call flips the switch.
+        assertTrue(runCatching { h.repo.retry("a") }.exceptionOrNull() is SelfBuildRefused)
+        assertFalse(h.repo.enabled.value)
+    }
+
+    @Test fun aPromoteThatLosesTheSocketStaysPromotingUntilTheListSaysHowItEnded() = test {
+        var after = "ready"
+        val h = Harness(this, FakeBackend(rpc = { method, _ ->
+            when (method) {
+                "selfbuild.list" -> listJson(run("a", after, updated = if (after == "ready") 100.0 else 300.0, actions = listOf("promote")))
+                "selfbuild.promote" -> throw RpcException(-1, "Connection closed", "transport_closed")
+                else -> throw refusal("target must be app or gateway")
+            }
+        }))
+        h.repo.refresh()
+        // The gateway restarts to promote itself: the lost answer is not an error.
+        assertNull(h.repo.promote("a"))
+        assertEquals(RunState.Promoting, h.repo.run("a")!!.state)
+        after = "promoted"
+        h.ready.emit(Unit)
+        assertEquals(RunState.Promoted, h.repo.run("a")!!.state)
+    }
+
+    @Test fun aMainRollbackIsPendingUntilTheChannelChanges() = test {
+        val v17 = appBuild("app-main-17", "3.0.0-compose.17", channel = "stable")
+        val v18 = appBuild("app-main-18", "3.0.0-compose.18", channel = "stable")
+        val before = Channels(app = ChannelPair(stable = Channel(current = v17)))
+        val h = Harness(this, FakeBackend(rpc = { method, _ ->
+            when (method) {
+                "selfbuild.list" -> listJson(run("a", "promoted", build = v17, actions = listOf("rollback")), channels = before)
+                // Returns at once, with the channels as they were and the run still promoted (§8).
+                "selfbuild.rollback" -> buildJsonObject {
+                    put("channels", HermesJson.encodeToJsonElement(Channels.serializer(), before))
+                    put("run", runJson(run("a", "promoted", build = v17, updated = 200.0, phase = "Rolling back")))
+                }
+                else -> throw refusal("target must be app or gateway")
+            }
+        }))
+        h.repo.refresh()
+        h.repo.rollback(BuildTarget.App, SelfBuildWire.CHANNEL_STABLE)
+        assertEquals(mapOf("app:stable" to "app-main-17"), h.repo.pendingRollbacks.value)
+        assertEquals(RunState.Promoted, h.repo.run("a")!!.state)
+        // The new release arrives with the run's event: the wait is over.
+        h.event(run("a", "rolled_back", build = v17, updated = 300.0), channels = Channels(app = ChannelPair(stable = Channel(current = v18, previous = v17))))
+        assertTrue(h.repo.pendingRollbacks.value.isEmpty())
+        assertEquals(RunState.RolledBack, h.repo.run("a")!!.state)
+    }
+
+    @Test fun aDevRollbackThatSwapsAtOnceIsNotPending() = test {
+        val six = appBuild("app-dev-0006", "3.0.0-compose.16-dev.6")
+        val seven = appBuild()
+        val h = Harness(this, FakeBackend(rpc = { method, _ ->
+            when (method) {
+                "selfbuild.list" -> listJson(run("a", "ready", build = seven), channels = Channels(app = ChannelPair(dev = Channel(current = seven, previous = six))))
+                "selfbuild.rollback" -> buildJsonObject { put("channels", HermesJson.encodeToJsonElement(Channels.serializer(), Channels(app = ChannelPair(dev = Channel(current = six, previous = seven))))) }
+                else -> throw refusal("target must be app or gateway")
+            }
+        }))
+        h.repo.refresh()
+        h.repo.rollback(BuildTarget.App, SelfBuildWire.CHANNEL_DEV)
+        assertTrue(h.repo.pendingRollbacks.value.isEmpty())
     }
 
     @Test fun aGatewayWithoutTheMethodLeavesTheFeatureHidden() = test {
@@ -210,7 +317,7 @@ class SelfBuildRepositoryTest {
             }),
         )
         h.repo.refresh()
-        assertEquals(RunState.Promoting, h.repo.promote("a").state)
+        assertEquals(RunState.Promoting, h.repo.promote("a")?.state)
         assertEquals(RunState.Promoting, h.repo.run("a")!!.state)
         val channels = h.repo.rollback(BuildTarget.App, SelfBuildWire.CHANNEL_DEV)
         assertEquals("app-dev-0006", channels.app.dev.current?.id)

@@ -48,6 +48,25 @@ gateway's run and channel objects; the app invents no state of its own.
   `GET /api/selfbuild/runs` without a socket (read-only then). `supported` is false until a
   list or an event succeeds, and after "method not found" or a REST 404; while false, the
   mention suggestion, the chips, the page, the More row and the Home card are all absent.
+- **Supported and enabled are separate.** `selfbuild.list` does not say whether the feature
+  switch is on (protocol §8), so after each list over the socket the repository sends
+  `selfbuild.start` with an empty text and the target `none`. The gateway checks the switch
+  before the target, so the answer is always a 5081 refusal that files nothing: "turned off"
+  means disabled, anything else means enabled. `canTag` (supported, enabled, socket) gates the
+  mention, the report offer and "New improvement"; reading stays on `supported`. An `enabled`
+  field in the list would replace the probe.
+- **Refusals.** Error 5081 becomes `SelfBuildRefused` and its message is shown verbatim.
+- **Promote across a restart.** `promote` marks the run promoting at once. A lost socket
+  (this app's code -1, or any non-RPC failure) is not an error: the run stays promoting and
+  the list after the next Ready settles it. A refusal puts the run back as it was.
+- **Main rollback is pending.** A rollback that returns with the channel unchanged is kept in
+  `pendingRollbacks` (target and channel, with the build id current when asked) until that
+  channel's current build changes.
+- **Dev gateway.** `DevGateway.server` reuses a saved server on the build's host and
+  dashboard port; otherwise it copies the server in use with the build's host, scheme and
+  ports, labels it "<name> dev", saves it with the same secrets and opens it for editing.
+- **Filing chip.** A tagged message this screen sent shows the pending chip for 10 seconds,
+  then the "not picked up" chip for up to 30 minutes, unless a run matches it.
 - **A tagged send is not a turn.** `ChatController` adds the user's message and sends it,
   without marking the chat as running and without the turn journal. A turn already running
   is left alone.

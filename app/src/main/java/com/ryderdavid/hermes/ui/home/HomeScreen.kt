@@ -132,6 +132,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
     // Self-build: runs that wait on the person, and the last day's failures, sit beside "Needs you".
     val improvements by workspace.selfBuild.supported.collectAsStateWithLifecycle()
     val improvementRuns by workspace.selfBuild.runs.collectAsStateWithLifecycle()
+    val improvementsOn by workspace.selfBuild.enabled.collectAsStateWithLifecycle()
     val installer = com.ryderdavid.hermes.ui.util.LocalAppContainer.current.installer
     val installedApps by installer.installed.collectAsStateWithLifecycle()
     val extensions = LocalExtensions.current
@@ -328,7 +329,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     attaching = false,
                     running = false,
                     canSend = text.text.isNotBlank(),
-                    mentions = improvements,
+                    mentions = improvements && improvementsOn && workspace.selfBuild.canAct,
                     sendOnEnter = false,
                     modelLabel = model?.label,
                     onSend = {

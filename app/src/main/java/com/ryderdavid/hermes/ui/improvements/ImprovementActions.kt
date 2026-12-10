@@ -20,7 +20,12 @@ import com.ryderdavid.hermes.AppContainer
 import com.ryderdavid.hermes.core.network.friendlyMessage
 import com.ryderdavid.hermes.data.selfbuild.Build
 import com.ryderdavid.hermes.data.selfbuild.BuildTarget
+import com.ryderdavid.hermes.data.selfbuild.DevGateway
+import com.ryderdavid.hermes.data.selfbuild.DevGatewayServer
 import com.ryderdavid.hermes.data.selfbuild.Run
+import com.ryderdavid.hermes.data.selfbuild.SelfBuildRefused
+import com.ryderdavid.hermes.ui.navigation.ServerEditRoute
+import kotlinx.coroutines.flow.first
 import com.ryderdavid.hermes.data.selfbuild.SelfBuildWire
 import com.ryderdavid.hermes.data.update.ApkInstaller
 import com.ryderdavid.hermes.data.update.InstallStatus
@@ -34,7 +39,7 @@ import kotlinx.coroutines.launch
 
 /** A disruptive action waiting for its one confirmation. */
 sealed interface ImprovementConfirm {
-    data class Promote(val run: Run) : ImprovementConfirm
+    data class Promote(val run: Run, val untried: Boolean = false) : ImprovementConfirm
     data class RollbackMain(val target: BuildTarget, val from: Build?, val to: Build?) : ImprovementConfirm
 }
 
@@ -74,6 +79,9 @@ class ImprovementActions(
             ChipAction.AllowInstalls -> allowInstalls()
             ChipAction.Review, ChipAction.Details -> review(run)
             ChipAction.Retry -> retry(run)
+            ChipAction.Promote -> askPromote(run)
+            ChipAction.OpenGateway -> openGateway(run)
+            ChipAction.StopInstall -> run.build?.let { installer.cancel(it.id) }
         }
     }
 
@@ -93,6 +101,35 @@ class ImprovementActions(
             .onFailure { say("Open Settings, Apps, Special app access, Install unknown apps, and allow Hermes.") }
     }
 
+    /** Set by [ImprovementOverlays]: where "Open dev gateway" sends a new server to be checked. */
+    var navigate: (NavKey) -> Unit = {}
+
+    /**
+     * Switches to the saved server for a dev gateway build, or saves one made from the server
+     * in use and opens it for a look before connecting.
+     */
+    fun openGateway(run: Run) {
+        val info = run.build?.gateway
+        scope.launch {
+            val saved = container.connections.connections.first()
+            when (val server = DevGateway.server(info, workspace.connection, saved, java.util.UUID.randomUUID().toString())) {
+                null -> snackbar.showSnackbar("This build did not say where its gateway runs.")
+                is DevGatewayServer.Saved ->
+                    if (server.connection.id == workspace.connection.id) snackbar.showSnackbar("You are on the dev gateway.")
+                    else {
+                        sheetRunId = null
+                        container.open(server.connection.id)
+                    }
+                is DevGatewayServer.New -> {
+                    container.connections.save(server.connection, container.connections.secrets(workspace.connection.id))
+                    sheetRunId = null
+                    navigate(ServerEditRoute(server.connection.id))
+                    snackbar.showSnackbar("Added ${server.connection.label}. Check it, then connect.")
+                }
+            }
+        }
+    }
+
     fun retry(run: Run) = act(run.id, "retry", "Could not retry.") {
         haptics.confirm()
         repo.retry(run.id)
@@ -109,7 +146,9 @@ class ImprovementActions(
     }
 
     fun askPromote(run: Run) {
-        confirm = ImprovementConfirm.Promote(run)
+        val build = run.build
+        val untried = build != null && build.installable && installer.status(build) != InstallStatus.Installed
+        confirm = ImprovementConfirm.Promote(run, untried)
     }
 
     fun promote(run: Run) = act(run.id, "promote", "Could not promote it.") {
@@ -128,6 +167,8 @@ class ImprovementActions(
     fun rollback(target: BuildTarget, channel: String) = act(rollbackKey(target, channel), "rollback", "Could not roll back.") {
         haptics.confirm()
         val channels = repo.rollback(target, channel)
+        // A main rollback only starts here (§8): the channel card shows it until the channels change.
+        if (repo.pendingRollbacks.value.containsKey(rollbackKey(target, channel).removePrefix("rollback:"))) return@act
         val now = channels.of(target).let { if (channel == SelfBuildWire.CHANNEL_STABLE) it.stable else it.dev }.current
         // A dev app rollback is a plain reinstall: every dev build carries the same versionCode.
         if (target == BuildTarget.App && channel == SelfBuildWire.CHANNEL_DEV && now != null && now.installable &&
@@ -158,6 +199,10 @@ class ImprovementActions(
                 block()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: SelfBuildRefused) {
+                // The gateway's own sentence for the owner, as it wrote it.
+                haptics.reject()
+                snackbar.showSnackbar(e.message.orEmpty())
             } catch (e: Exception) {
                 haptics.reject()
                 snackbar.showSnackbar("$failed ${e.friendlyMessage()}")
@@ -185,6 +230,7 @@ fun rememberImprovementActions(snackbar: SnackbarHostState): ImprovementActions 
 /** The review sheet and the confirmations, for any screen that shows runs. */
 @Composable
 fun ImprovementOverlays(actions: ImprovementActions, onNavigate: (NavKey) -> Unit) {
+    androidx.compose.runtime.SideEffect { actions.navigate = onNavigate }
     actions.sheetRunId?.let { id ->
         ImprovementSheet(runId = id, actions = actions, onNavigate = onNavigate, onDismiss = { actions.sheetRunId = null })
     }
@@ -196,7 +242,15 @@ fun ImprovementOverlays(actions: ImprovementActions, onNavigate: (NavKey) -> Uni
             AlertDialog(
                 onDismissRequest = { actions.confirm = null },
                 title = { Text("Promote “${c.run.displayTitle}” to main?") },
-                text = { Text("$consequence You can roll back.") },
+                text = {
+                    Text(
+                        listOfNotNull(
+                            "$consequence You can roll back.",
+                            // Promoting a build nobody has run is allowed, and said out loud.
+                            if (c.untried) "This phone has not run this build yet." else null,
+                        ).joinToString(" "),
+                    )
+                },
                 confirmButton = { Button(onClick = { actions.confirm = null; actions.promote(c.run) }) { Text("Promote") } },
                 dismissButton = { TextButton(onClick = { actions.confirm = null }) { Text("Cancel") } },
             )

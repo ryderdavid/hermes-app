@@ -128,6 +128,13 @@ class ApkInstaller(private val context: Context, private val scope: CoroutineSco
         }
     }
 
+    /** Stops a download or a check that is under way; the button offers the install again. */
+    fun cancel(buildId: String) {
+        jobs.remove(buildId)?.cancel()
+        if (waitingForPermission?.first?.id == buildId) waitingForPermission = null
+        _states.update { it - buildId }
+    }
+
     /** Forgets a failure so the button offers the install again. */
     fun clear(buildId: String) {
         if (jobs[buildId]?.isActive == true) return

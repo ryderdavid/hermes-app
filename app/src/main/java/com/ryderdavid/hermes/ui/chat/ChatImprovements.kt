@@ -60,8 +60,11 @@ import kotlinx.coroutines.delay
  */
 @Stable
 class ChatImprovements internal constructor(
-    /** True when this gateway takes "@Hermes" requests. */
+    /** True when this gateway takes "@Hermes" requests now: the mention, the hint and reporting show. */
     val enabled: Boolean,
+    /** True when this gateway knows self-build at all: chips of earlier runs still show with the feature off. */
+    private val shown: Boolean,
+    private val onResend: (TranscriptItem.Message) -> Unit,
     val decoration: SelfBuildDecoration,
     val actions: ImprovementActions,
     private val offer: androidx.compose.runtime.MutableState<String?>,
@@ -77,7 +80,7 @@ class ChatImprovements internal constructor(
     }
 
     private fun reportable(item: TranscriptItem.Message): Boolean =
-        enabled && !item.streaming && item.key !in decoration.runs && item.key !in decoration.pending
+        enabled && !item.streaming && item.key !in decoration.runs && item.key !in decoration.pending && item.key !in decoration.missed
 
     /** Watches for a long press without taking it, so text selection still starts as before. */
     fun longPress(item: TranscriptItem.Message): Modifier =
@@ -116,7 +119,7 @@ class ChatImprovements internal constructor(
     /** A user's message with what self-build adds under it: the run's chip, or the offer to report. */
     @Composable
     fun UserRow(item: TranscriptItem.Message, modifier: Modifier, message: @Composable () -> Unit) {
-        if (!enabled) {
+        if (!shown) {
             androidx.compose.foundation.layout.Box(modifier) { message() }
             return
         }
@@ -126,6 +129,7 @@ class ChatImprovements internal constructor(
             val run = decoration.runs[item.key]
             if (run != null) ImprovementChip(run, actions, chip)
             else if (item.key in decoration.pending) PendingImprovementChip(chip)
+            else if (item.key in decoration.missed) PendingImprovementChip(chip, missed = true, onSendAgain = { onResend(item) })
             Offer(item)
         }
     }
@@ -150,20 +154,25 @@ fun rememberChatImprovements(
     val container = LocalAppContainer.current
     val haptics = LocalHaptics.current
     val repo = workspace.selfBuild
-    val enabled by repo.supported.collectAsStateWithLifecycle()
+    val shown by repo.supported.collectAsStateWithLifecycle()
+    val switchedOn by repo.enabled.collectAsStateWithLifecycle()
+    val enabled = shown && switchedOn && repo.canAct
+    // Messages sent again from "Send again": their old row stops offering it.
+    val resent = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     val runs by repo.runs.collectAsStateWithLifecycle()
     val binding by controller.gatewayBinding.collectAsStateWithLifecycle()
     // A run names the stored session; this chat may know it by its runtime id too.
     val chatIds = remember(sessionId, binding?.sessionId) { setOfNotNull(sessionId, binding?.sessionId) }
     val actions = rememberImprovementActions(snackbar)
     var clock by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val decoration = remember(items, runs, chatIds, clock, enabled) {
-        if (!enabled) SelfBuildDecoration.None else SelfBuildTranscript.decorate(items, runs, chatIds, clock)
+    val decoration = remember(items, runs, chatIds, clock, shown, enabled, resent.size) {
+        if (!shown) SelfBuildDecoration.None
+        else SelfBuildTranscript.decorate(items, runs, chatIds, clock, awaiting = enabled).let { d -> d.copy(missed = d.missed - resent.toSet()) }
     }
     LaunchedEffect(decoration.pending) {
-        // A tag just sent shows "Sending to Hermes" until its run arrives, or the window closes.
+        // A tag just sent shows "Filing" until its run arrives; the clock decides when it was missed.
         while (decoration.pending.isNotEmpty()) {
-            delay(5_000)
+            delay(1_000)
             clock = System.currentTimeMillis()
         }
     }
@@ -179,9 +188,11 @@ fun rememberChatImprovements(
     }
     val offer = remember { mutableStateOf<String?>(null) }
     val draft by rememberUpdatedState(onDraft)
-    return remember(enabled, decoration, actions) {
+    return remember(enabled, shown, decoration, actions) {
         ChatImprovements(
-            enabled, decoration, actions, offer,
+            enabled, shown,
+            onResend = { item -> resent += item.key; controller.send(item.text) },
+            decoration, actions, offer,
             onReport = { draft(it, SelfBuildQuote.CURSOR) },
             onLongPress = { haptics.longPress() },
         )

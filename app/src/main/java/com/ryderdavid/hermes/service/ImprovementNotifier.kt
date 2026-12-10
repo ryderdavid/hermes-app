@@ -81,11 +81,13 @@ object ImprovementNotifications {
             NoticeKind.Failed -> {
                 val summary = run.error?.summary?.takeIf { it.isNotBlank() } ?: "The attempt did not finish. Nothing was published."
                 ImprovementNotification(
-                    title = if (hideContent) "Improvement failed" else "Improvement failed · $title",
+                    title = (if (run.promoteFailed) "Promotion failed" else if (run.interrupted) "Interrupted by a restart" else "Improvement failed") +
+                        if (hideContent) "" else " · $title",
                     text = body(summary),
                     bigText = body(listOfNotNull(summary, from).joinToString("\n\n")),
                     actions = listOfNotNull(
-                        if (run.can(RunAction.RETRY)) ImprovementNotification.Action("Retry", OP_RETRY) else null,
+                        // A failed promote is tried again in the app, where promoting asks first.
+                        if (run.can(RunAction.RETRY) && !run.promoteFailed) ImprovementNotification.Action("Retry", OP_RETRY) else null,
                         ImprovementNotification.Action("Details", OP_REVIEW, opensApp = true),
                     ),
                     urgent = true,

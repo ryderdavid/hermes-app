@@ -152,8 +152,17 @@ class SelfBuildNoticesTest {
 
     @Test fun aTagJustSentIsPendingUntilItsRunArrivesOrTheWindowCloses() {
         val sent = listOf(user("local-1", "@Hermes fix it", 100_000))
-        assertEquals(setOf("local-1"), SelfBuildTranscript.decorate(sent, emptyList(), setOf("ws-1"), nowMs = 110_000).pending)
-        assertTrue(SelfBuildTranscript.decorate(sent, emptyList(), setOf("ws-1"), nowMs = 100_000 + SelfBuildTranscript.PENDING_WINDOW_MS + 1).pending.isEmpty())
+        assertEquals(setOf("local-1"), SelfBuildTranscript.decorate(sent, emptyList(), setOf("ws-1"), nowMs = 105_000).pending)
+        // Sent after the clock was last read: still pending, from the first frame.
+        assertEquals(setOf("local-1"), SelfBuildTranscript.decorate(sent, emptyList(), setOf("ws-1"), nowMs = 99_000).pending)
+        // No run within the window: it was not picked up, and says so for a while.
+        val late = SelfBuildTranscript.decorate(sent, emptyList(), setOf("ws-1"), nowMs = 100_000 + SelfBuildTranscript.PENDING_WINDOW_MS + 1)
+        assertTrue(late.pending.isEmpty())
+        assertEquals(setOf("local-1"), late.missed)
+        assertTrue(SelfBuildTranscript.decorate(sent, emptyList(), setOf("ws-1"), nowMs = 100_000 + SelfBuildTranscript.MISSED_WINDOW_MS + 1).missed.isEmpty())
+        // With the feature off a tag is an ordinary message: nothing is awaited.
+        val off = SelfBuildTranscript.decorate(sent, emptyList(), setOf("ws-1"), nowMs = 105_000, awaiting = false)
+        assertTrue(off.pending.isEmpty() && off.missed.isEmpty())
         // From stored history (not sent by this screen), or failed to send: never pending.
         assertTrue(SelfBuildTranscript.decorate(listOf(user("m-7", "@Hermes fix it", 100_000)), emptyList(), setOf("ws-1"), 110_000).pending.isEmpty())
         assertTrue(SelfBuildTranscript.decorate(listOf(user("local-2", "@Hermes fix it", 100_000, failed = true)), emptyList(), setOf("ws-1"), 110_000).pending.isEmpty())

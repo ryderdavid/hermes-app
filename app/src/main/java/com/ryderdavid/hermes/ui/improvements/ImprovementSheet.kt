@@ -68,6 +68,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.window.core.layout.WindowSizeClass
 import com.ryderdavid.hermes.core.network.friendlyMessage
 import com.ryderdavid.hermes.data.selfbuild.Build
+import com.ryderdavid.hermes.data.selfbuild.Channel
 import com.ryderdavid.hermes.data.selfbuild.BuildTarget
 import com.ryderdavid.hermes.data.selfbuild.Run
 import com.ryderdavid.hermes.data.selfbuild.RunAction
@@ -166,7 +167,7 @@ private fun SheetBody(run: Run, actions: ImprovementActions, onNavigate: (NavKey
                     QuestionAnswers(run, enabled = busyOp == null, onAnswer = { o, t -> actions.answer(run, o, t) })
                 }
             }
-        } else if (run.state == RunState.Ready || run.state == RunState.Promoted) {
+        } else if (run.build != null) {
             // Install progress, a needed permission or an install failure shows here in words.
             val installLine = model.installNote
             if (installLine != null) {
@@ -177,12 +178,19 @@ private fun SheetBody(run: Run, actions: ImprovementActions, onNavigate: (NavKey
                 }
             }
         }
-        ActionRow(run, model, channels.of(run.target ?: BuildTarget.App).let { if (build?.channel == SelfBuildWire.CHANNEL_STABLE) it.stable else it.dev }.previous, actions, busyOp)
+        ActionRow(run, model, channels.of(run.target ?: BuildTarget.App).let { if (build?.channel == SelfBuildWire.CHANNEL_STABLE) it.stable else it.dev }, actions, busyOp)
 
         run.error?.let { error ->
             Section("What went wrong") {
                 Text(error.summary.ifBlank { "The attempt did not finish." }, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
-                Text("Nothing was published. The build you had is untouched.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    when {
+                        run.promoteFailed -> "Main did not change. The dev build is still there, and you can promote it again."
+                        run.state == RunState.Promoted -> "The rollback did not finish. Main still runs this build."
+                        run.interrupted -> "The gateway restarted before this finished. Nothing was published."
+                        else -> "Nothing was published. The build you had is untouched."
+                    },
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 error.logTail?.takeIf { it.isNotBlank() }?.let { Mono(it) }
             }
         }
@@ -215,58 +223,68 @@ private fun SheetBody(run: Run, actions: ImprovementActions, onNavigate: (NavKey
     }
 }
 
-/** Install or Open first, then promote, roll back, retry, stop: only what the gateway accepts now. */
+/**
+ * The filled button is the model's next step (install, open, and promote only once this phone
+ * runs the build). Promote is tonal until then, rolling back outlined, stopping a text button.
+ * Only what the gateway accepts now is offered.
+ */
 @Composable
-private fun ActionRow(run: Run, model: ChipModel, previous: Build?, actions: ImprovementActions, busyOp: String?) {
+private fun ActionRow(run: Run, model: ChipModel, slot: Channel, actions: ImprovementActions, busyOp: String?) {
     val idle = busyOp == null
     val primary = model.primary?.takeIf { it.action != ChipAction.Review && it.action != ChipAction.Details }
     val build = run.build
     val channel = build?.channel ?: SelfBuildWire.CHANNEL_DEV
-    val rollbackBusy = run.target?.let { actions.working[ImprovementActions.rollbackKey(it, channel)] } != null
-    val any = primary != null || run.can(RunAction.PROMOTE) || run.can(RunAction.ROLLBACK) || run.can(RunAction.RETRY) || run.can(RunAction.ABANDON)
+    val main = channel == SelfBuildWire.CHANNEL_STABLE
+    val pending by LocalWorkspace.current.selfBuild.pendingRollbacks.collectAsStateWithLifecycle()
+    val rollingBack = run.target?.let { "${it.wire}:$channel" in pending } == true
+    val rollbackBusy = rollingBack || run.target?.let { actions.working[ImprovementActions.rollbackKey(it, channel)] } != null
+    // The gateway decides whether there is a way back; a "previous" that is what already runs is not one.
+    val canRollBack = run.can(RunAction.ROLLBACK) && run.target != null && (slot.previous == null || slot.rollbackTo != null)
+    val stopInstall = model.secondary?.takeIf { it.action == ChipAction.StopInstall }
+    val retryElsewhere = run.can(RunAction.RETRY) && primary?.action != ChipAction.Retry
+    val any = primary != null || model.tonal != null || canRollBack || retryElsewhere || run.can(RunAction.ABANDON) || stopInstall != null
     if (!any) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             primary?.let { button ->
                 Button(onClick = { actions.perform(run, button.action) }, enabled = idle, shapes = ButtonDefaults.shapes(), modifier = Modifier.heightIn(min = 48.dp)) {
-                    if (busyOp == "retry" && button.action == ChipAction.Retry) Spinner()
+                    if ((busyOp == "retry" && button.action == ChipAction.Retry) || (busyOp == "promote" && button.action == ChipAction.Promote)) Spinner()
                     Text(button.label)
                 }
             }
-            if (run.can(RunAction.PROMOTE)) {
-                val lead = primary == null
-                if (lead) Button(onClick = { actions.askPromote(run) }, enabled = idle, shapes = ButtonDefaults.shapes(), modifier = Modifier.heightIn(min = 48.dp)) {
-                    if (busyOp == "promote") Spinner()
-                    Text("Promote to main…")
-                } else FilledTonalButton(onClick = { actions.askPromote(run) }, enabled = idle, shapes = ButtonDefaults.shapes(), modifier = Modifier.heightIn(min = 48.dp)) {
-                    if (busyOp == "promote") Spinner()
-                    Text("Promote to main…")
+            model.tonal?.let { button ->
+                FilledTonalButton(onClick = { actions.perform(run, button.action) }, enabled = idle, shapes = ButtonDefaults.shapes(), modifier = Modifier.heightIn(min = 48.dp)) {
+                    if (busyOp == "promote" && button.action == ChipAction.Promote) Spinner()
+                    Text(button.label)
                 }
             }
-            if (run.can(RunAction.RETRY) && primary?.action != ChipAction.Retry) {
-                FilledTonalButton(onClick = { actions.retry(run) }, enabled = idle, shapes = ButtonDefaults.shapes(), modifier = Modifier.heightIn(min = 48.dp)) {
-                    if (busyOp == "retry") Spinner()
-                    Text("Retry")
-                }
-            }
-            if (run.can(RunAction.ROLLBACK) && run.target != null) {
-                val main = channel == SelfBuildWire.CHANNEL_STABLE
+            if (canRollBack) {
                 OutlinedButton(onClick = { actions.askRollback(run.target!!, channel) }, enabled = idle && !rollbackBusy, modifier = Modifier.heightIn(min = 48.dp)) {
                     if (rollbackBusy) Spinner()
-                    Text(if (main) "Roll back main…" else "Roll back")
+                    Text(if (rollingBack) "Rolling back…" else if (main) "Roll back main…" else "Roll back")
                 }
+            }
+            if (retryElsewhere) {
+                // After a failed promote, Retry means the whole run again: possible, never the lead.
+                TextButton(onClick = { actions.retry(run) }, enabled = idle, modifier = Modifier.heightIn(min = 48.dp)) {
+                    if (busyOp == "retry") Spinner()
+                    Text(if (run.promoteFailed) "Start over" else "Retry")
+                }
+            }
+            stopInstall?.let { button ->
+                TextButton(onClick = { actions.perform(run, button.action) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Stop download") }
             }
             if (run.can(RunAction.ABANDON)) {
                 TextButton(onClick = { actions.abandon(run) }, enabled = idle, modifier = Modifier.heightIn(min = 48.dp)) {
                     if (busyOp == "abandon") Spinner()
-                    Text("Stop")
+                    Text(if (run.state == RunState.Ready) "Abandon" else "Stop")
                 }
             }
         }
-        if (run.can(RunAction.ROLLBACK)) {
+        if (canRollBack) {
             Text(
-                previous?.version?.takeIf { it.isNotBlank() }?.let { "Rolling back returns ${if (channel == SelfBuildWire.CHANNEL_STABLE) "main" else "dev"} to $it." }
-                    ?: "Rolling back returns to the build before this one.",
+                slot.rollbackTo?.version?.takeIf { it.isNotBlank() }?.let { "Rolling back returns ${if (main) "main" else "dev"} to $it." }
+                    ?: if (main && run.target == BuildTarget.App) "Rolling back releases a new version without this change." else "Rolling back returns to the build before this one.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

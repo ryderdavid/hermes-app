@@ -36,6 +36,9 @@ interface SelfBuildBackend {
 
 class SelfBuildUnavailable(message: String) : Exception(message)
 
+/** The gateway refused a request (code 5081); [message] is its own sentence for the owner. */
+class SelfBuildRefused(message: String) : Exception(message)
+
 /**
  * Hermes improving itself, as this app sees it (docs/self-build-protocol.md): the runs, the
  * channels, and the owner's actions. One instance per workspace. It hears `selfbuild.run` for
@@ -64,6 +67,25 @@ class SelfBuildRepository(
     /** False until a list succeeds, and after the gateway says it does not know self-build. */
     val supported: StateFlow<Boolean> = _supported.asStateFlow()
 
+    private val _enabled = MutableStateFlow(true)
+    /**
+     * The gateway's `selfbuild.enabled` switch (§8). Off, a tagged message is an ordinary
+     * message and `start` is refused, while the lists still answer: the page stays, read-only,
+     * and everything that files a request hides. True until the gateway says otherwise.
+     */
+    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+
+    /** True when a tagged message will be taken as a request: supported, switched on, and a socket to act on. */
+    val canTag: Boolean get() = _supported.value && _enabled.value && backend.hasSocket
+
+    private val _pendingRollbacks = MutableStateFlow<Map<String, String>>(emptyMap())
+    /**
+     * Rollbacks the gateway accepted but has not finished (§8: a stable rollback returns at
+     * once). "target:channel" -> the id of the build that was current when it was asked for;
+     * the entry goes when that channel's current build changes.
+     */
+    val pendingRollbacks: StateFlow<Map<String, String>> = _pendingRollbacks.asStateFlow()
+
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
@@ -88,7 +110,7 @@ class SelfBuildRepository(
                 if (e.type != SelfBuildWire.EVENT) return@collect
                 // Accepted whatever session the envelope names, and with none at all (§5).
                 val run = SelfBuildWire.run(e.payload["run"]) ?: return@collect
-                SelfBuildWire.channels(e.payload["channels"])?.let { _channels.value = it }
+                SelfBuildWire.channels(e.payload["channels"])?.let(::setChannels)
                 _supported.value = true
                 _runs.update { mergeRuns(it, listOf(run)) }
                 tellNew()
@@ -111,10 +133,11 @@ class SelfBuildRepository(
             store.setSupported(connectionId, true)
             _supported.value = true
             _error.value = null
-            listed.channels?.let { _channels.value = it }
+            listed.channels?.let(::setChannels)
             _runs.update { replaceRuns(it, listed.runs) }
             listedOnce = true
             tellNew()
+            probeEnabled()
         } finally {
             _refreshing.value = false
             refreshLock.unlock()
@@ -146,6 +169,34 @@ class SelfBuildRepository(
         } catch (e: Exception) {
             _error.value = e.friendlyMessage()
             null
+        }
+    }
+
+    private fun setChannels(channels: Channels) {
+        _channels.value = channels
+        _pendingRollbacks.update { pending -> pending.filter { (key, was) -> currentId(channels, key) == was } }
+    }
+
+    private fun currentId(channels: Channels, key: String): String? {
+        val (target, channel) = key.split(':', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+        val pair = BuildTarget.fromWire(target)?.let(channels::of) ?: return null
+        return (if (channel == SelfBuildWire.CHANNEL_STABLE) pair.stable else pair.dev).current?.id
+    }
+
+    /**
+     * Asks whether the feature switch is on. The lists do not say, so this sends a `start`
+     * the gateway must refuse either way: the switch is checked before the target, and a
+     * request with an impossible target files nothing. Only "turned off" means off.
+     */
+    private suspend fun probeEnabled() {
+        if (!backend.hasSocket || !backend.socketReady) return
+        try {
+            backend.rpc("selfbuild.start", buildJsonObject { put("text", ""); put("target", PROBE_TARGET) })
+        } catch (e: RpcException) {
+            if (e.code == REFUSED) _enabled.value = !isTurnedOff(e.message)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
         }
     }
 
@@ -191,13 +242,47 @@ class SelfBuildRepository(
 
     suspend fun abandon(id: String): Run = runResult("selfbuild.abandon", idParams(id))
     suspend fun retry(id: String): Run = runResult("selfbuild.retry", idParams(id))
-    suspend fun promote(id: String): Run = runResult("selfbuild.promote", idParams(id))
+    /**
+     * Promotes a ready dev build. The run shows "promoting" from the moment of the tap. A
+     * gateway promote restarts the gateway (§8), so the answer may never arrive: a dropped
+     * connection is not a failure here, the run stays "promoting" and the list after the
+     * reconnect says how it ended. A refusal puts the run back as it was.
+     */
+    suspend fun promote(id: String): Run? {
+        val before = run(id)
+        if (before != null) _runs.update { runs -> runs.map { if (it.id == id) it.copy(stateWire = RunState.Promoting.wire, phaseText = null, error = null, actions = emptyList()) else it } }
+        return try {
+            runResult("selfbuild.promote", idParams(id))
+        } catch (e: RpcException) {
+            // Code -1 is this app's own "the connection went away", never the gateway's answer.
+            if (e.code == TRANSPORT_LOST) null
+            else {
+                if (before != null) _runs.update { runs -> runs.map { if (it.id == id && it.state == RunState.Promoting && it.updatedAt == before.updatedAt) before else it } }
+                throw e
+            }
+        } catch (e: SelfBuildRefused) {
+            if (before != null) _runs.update { runs -> runs.map { if (it.id == id && it.state == RunState.Promoting && it.updatedAt == before.updatedAt) before else it } }
+            throw e
+        } catch (e: SelfBuildUnavailable) {
+            if (before != null) _runs.update { runs -> runs.map { if (it.id == id && it.state == RunState.Promoting && it.updatedAt == before.updatedAt) before else it } }
+            throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The socket went away mid-call (java.io, a timeout): the gateway is restarting.
+            null
+        }
+    }
 
     /** Returns the channels after the rollback: `channels.<target>.<channel>.current` is what to run now. */
     suspend fun rollback(target: BuildTarget, channel: String): Channels {
         val result = call("selfbuild.rollback", buildJsonObject { put("target", target.wire); put("channel", channel) }).obj
         val channels = SelfBuildWire.channels(result?.get("channels")) ?: throw SelfBuildUnavailable("The gateway did not say what it rolled back to.")
-        _channels.value = channels
+        val before = currentId(_channels.value, "${target.wire}:$channel")
+        val after = currentId(channels, "${target.wire}:$channel")
+        // Unchanged channels mean the gateway is still at it; the event that swaps them ends the wait.
+        if (before != null && before == after) _pendingRollbacks.update { it + ("${target.wire}:$channel" to before) }
+        setChannels(channels)
         SelfBuildWire.run(result?.get("run"))?.let { run -> _runs.update { mergeRuns(it, listOf(run)) } }
         return channels
     }
@@ -222,6 +307,11 @@ class SelfBuildRepository(
             throw when (e.code) {
                 METHOD_NOT_FOUND -> SelfBuildUnavailable("This gateway cannot do that yet.")
                 UNKNOWN_ID -> SelfBuildUnavailable("That improvement is no longer on the gateway.")
+                REFUSED -> {
+                    if (isTurnedOff(e.message)) _enabled.value = false
+                    // The gateway wrote this sentence for the owner (§8): it is shown as it is.
+                    SelfBuildRefused(e.message.orEmpty().ifBlank { "The gateway refused that." })
+                }
                 else -> e
             }
         }
@@ -237,6 +327,12 @@ class SelfBuildRepository(
         const val LIMIT = 50
         const val METHOD_NOT_FOUND = -32601
         const val UNKNOWN_ID = -32004
+        /** A request the server refuses, with a sentence for the owner (§8). */
+        const val REFUSED = 5081
+        const val TRANSPORT_LOST = -1
+        internal const val PROBE_TARGET = "none"
+
+        internal fun isTurnedOff(message: String?): Boolean = message.orEmpty().contains("turned off", ignoreCase = true)
 
         /** [incoming] folded into [existing] by id; the newer `updated_at` wins. Newest first. */
         fun mergeRuns(existing: List<Run>, incoming: List<Run>): List<Run> {

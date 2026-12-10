@@ -187,7 +187,8 @@ fun ImprovementChip(run: Run, actions: ImprovementActions, modifier: Modifier = 
                             model.tone == ChipTone.Error -> MaterialTheme.colorScheme.error
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        maxLines = if (asking) 6 else 3,
+                        // A question is read whole; an error gets room; notes are a two-line taste of the sheet.
+                        maxLines = if (asking) 6 else if (model.tone == ChipTone.Error) 3 else 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -198,8 +199,8 @@ fun ImprovementChip(run: Run, actions: ImprovementActions, modifier: Modifier = 
                 else LinearWavyProgressIndicator(Modifier.fillMaxWidth())
             }
             if (asking) QuestionAnswers(run, enabled = busyOp == null, onAnswer = { option, text -> actions.answer(run, option, text) })
-            if (model.primary != null || model.secondary != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (model.primary != null || model.tonal != null || model.secondary != null) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     model.primary?.let { button ->
                         val working = busyOp != null && button.action == ChipAction.Retry
                         Button(
@@ -214,6 +215,14 @@ fun ImprovementChip(run: Run, actions: ImprovementActions, modifier: Modifier = 
                             }
                             Text(button.label, maxLines = 1)
                         }
+                    }
+                    model.tonal?.let { button ->
+                        FilledTonalButton(
+                            onClick = { actions.perform(run, button.action) },
+                            enabled = busyOp == null,
+                            shapes = ButtonDefaults.shapes(),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(button.label, maxLines = 1) }
                     }
                     model.secondary?.let { button ->
                         TextButton(onClick = { actions.perform(run, button.action) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(button.label) }
@@ -261,22 +270,46 @@ fun QuestionAnswers(run: Run, enabled: Boolean, onAnswer: (optionId: String?, te
     }
 }
 
-/** A tagged message just sent, before the gateway has reported its run. */
+/**
+ * A tagged message whose run the gateway has not reported yet. It stands in for the run's chip
+ * from the moment of sending ("Filing"), so the message never sits there bare. With [missed],
+ * the wait is over without a run: it says so and offers to send the message again.
+ */
 @Composable
-fun PendingImprovementChip(modifier: Modifier = Modifier) {
+fun PendingImprovementChip(modifier: Modifier = Modifier, missed: Boolean = false, onSendAgain: () -> Unit = {}) {
+    val fade = effectSpec<Float>()
+    val model = ChipModel(
+        headline = if (missed) "Hermes did not pick this up" else "Filing",
+        title = "", meta = "", detail = null,
+        tone = if (missed) ChipTone.Quiet else ChipTone.Progress,
+        glyph = if (missed) ChipGlyph.Stopped else ChipGlyph.Loading,
+        primary = null, secondary = null,
+    )
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
     ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = CircleShape, modifier = Modifier.size(40.dp)) {
-                Box(contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(32.dp), color = MaterialTheme.colorScheme.onSecondaryContainer) }
+        Column(Modifier.animateContentSize(effectSpec()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StateBadge(model)
+                Spacer(Modifier.width(12.dp))
+                AnimatedContent(missed, transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) }, label = "pending") { gone ->
+                    Column {
+                        Text(
+                            if (gone) "Hermes did not pick this up" else "Filing",
+                            style = MaterialTheme.typography.labelLargeEmphasized,
+                            color = if (gone) MaterialTheme.colorScheme.onSurface else toneColors(ChipTone.Progress).accent,
+                        )
+                        Text(
+                            if (gone) "No issue was filed for this message." else "Sending this to Hermes",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text("Sending to Hermes", style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.primary)
-                Text("Filing this as an improvement", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (missed) {
+                Button(onClick = onSendAgain, shapes = ButtonDefaults.shapes(), modifier = Modifier.heightIn(min = 48.dp)) { Text("Send again") }
             }
         }
     }

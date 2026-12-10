@@ -70,7 +70,7 @@ class ImprovementModelTest {
         assertEquals("Dev build ready", idle.headline)
         assertEquals(ChipButton(ChipAction.Install, "Install"), idle.primary)
         assertEquals(ChipAction.Review, idle.secondary?.action)
-        assertEquals("The list keeps its rows while it reloads.", idle.detail)
+        assertEquals("The list keeps its rows while it reloads.\nTested.", idle.detail)
         assertNull(idle.installNote)
         assertEquals(ChipAction.Install, chip(ready, InstallStatus.NotInstalled).primary?.action)
 
@@ -91,6 +91,7 @@ class ImprovementModelTest {
         assertEquals(ChipAction.Review, fromMain.secondary?.action)
         val fromDev = chip(ready, InstallStatus.Installed, self = dev)
         assertEquals(ChipAction.Review, fromDev.primary?.action)
+        assertNull(fromDev.secondary)
         assertEquals("You are on this build.", fromDev.detail)
     }
 
@@ -107,9 +108,85 @@ class ImprovementModelTest {
     @Test fun aGatewayBuildHasNothingToInstall() {
         val build = Build(id = "gateway-dev-3", targetWire = "gateway", channel = "dev", version = "0.14.3-dev.3", gateway = GatewayInfo("https://host:9121", 8652, true))
         val m = chip(run("ready", build, target = "gateway"), status = null)
-        assertEquals(ChipAction.Review, m.primary?.action)
-        assertNull(m.secondary)
+        // Nothing to install: the dev gateway is opened as a server.
+        assertEquals(ChipButton(ChipAction.OpenGateway, "Open dev gateway"), m.primary)
+        assertNull(m.tonal)
+        assertEquals(ChipAction.Review, m.secondary?.action)
         assertEquals("Running at https://host:9121", m.detail)
+        val promotable = chip(run("ready", build, listOf("promote"), target = "gateway"), status = null)
+        assertEquals(ChipAction.OpenGateway, promotable.primary?.action)
+        assertEquals(ChipButton(ChipAction.Promote, PROMOTE_LABEL), promotable.tonal)
+        // The live gateway is the one in use: there is nothing to open.
+        val live = chip(run("promoted", build.copy(channel = "stable"), target = "gateway"), status = null)
+        assertEquals(ChipAction.Review, live.primary?.action)
+    }
+
+    @Test fun theFilledButtonIsTheNextStepAndPromoteLeadsOnlyOnceThisPhoneRunsTheBuild() {
+        val ready = run("ready", app(), listOf("promote", "rollback", "abandon"))
+        // Not on this phone yet: install first, promote offered but tonal.
+        val fresh = chip(ready, InstallStatus.NotInstalled, self = dev)
+        assertEquals(ChipAction.Install, fresh.primary?.action)
+        assertEquals(ChipButton(ChipAction.Promote, PROMOTE_LABEL), fresh.tonal)
+        // Downloading: progress, and a way to stop it; nothing filled.
+        val loading = chip(ready, InstallStatus.Update, InstallState.Downloading(0.3f), self = dev)
+        assertNull(loading.primary)
+        assertNull(loading.tonal)
+        assertEquals(ChipButton(ChipAction.StopInstall, "Stop"), loading.secondary)
+        // Installed, seen from the main app: open it; promote stays tonal.
+        val other = chip(ready, InstallStatus.Installed, self = main)
+        assertEquals(ChipButton(ChipAction.Open, "Open Hermes Dev"), other.primary)
+        assertEquals(ChipAction.Promote, other.tonal?.action)
+        // Running that very build: it has been tried, so promoting is the filled step.
+        val tried = chip(ready, InstallStatus.Installed, self = dev)
+        assertEquals(ChipButton(ChipAction.Promote, PROMOTE_LABEL), tried.primary)
+        assertNull(tried.tonal)
+        assertEquals(ChipAction.Review, tried.secondary?.action)
+    }
+
+    @Test fun aFailedPromoteKeepsTheBuildAndOffersToPromoteAgainNotToStartOver() {
+        val failed = run("failed", app(), listOf("promote", "retry"), error = RunError("promoting", "The release build could not be signed."))
+        val m = chip(failed, InstallStatus.Update, self = dev)
+        assertEquals("Promotion failed", m.headline)
+        assertEquals(ChipTone.Error, m.tone)
+        assertEquals("The release build could not be signed.", m.detail)
+        // The build is still installable; trying the promote again is offered beside it.
+        assertEquals(ChipAction.Install, m.primary?.action)
+        assertEquals(ChipButton(ChipAction.Promote, PROMOTE_AGAIN_LABEL), m.tonal)
+        assertFalse(listOfNotNull(m.primary, m.tonal, m.secondary).any { it.action == ChipAction.Retry })
+        // On the build itself the reason stays in view and promoting again leads.
+        val onIt = chip(failed, InstallStatus.Installed, self = dev)
+        assertEquals("The release build could not be signed.", onIt.detail)
+        assertEquals(ChipButton(ChipAction.Promote, PROMOTE_AGAIN_LABEL), onIt.primary)
+        // It waits on the person, so it is not filed under history.
+        assertTrue(needsYou(failed))
+        assertEquals(listOf(failed), groupRuns(listOf(failed)).needsYou)
+        assertTrue(groupRuns(listOf(failed)).history.isEmpty())
+        assertEquals("Promotion failed", timeline(failed).last().label)
+    }
+
+    @Test fun anInterruptedRunSaysSoAndOffersRetry() {
+        val m = chip(run("failed", error = RunError("interrupted", ""), actions = listOf("retry")))
+        assertEquals("Interrupted by a restart", m.headline)
+        assertEquals("The gateway restarted before this finished. Nothing was published.", m.detail)
+        assertEquals(ChipButton(ChipAction.Retry, "Retry"), m.primary)
+        assertFalse(needsYou(run("failed", error = RunError("interrupted", ""), actions = listOf("retry"))))
+    }
+
+    @Test fun aRollbackThatFailedLeavesTheRunOnMainWithTheReason() {
+        val m = chip(run("promoted", app("3.0.0-compose.17", main), listOf("rollback"), error = RunError("rollback", "The release could not be published.")), InstallStatus.Update)
+        assertEquals("On main", m.headline)
+        assertEquals(ChipTone.Error, m.tone)
+        assertEquals("Rolling back failed: The release could not be published.", m.detail)
+    }
+
+    @Test fun notesThatOnlyRepeatTheTitleAreLeftOut() {
+        assertNull(chipNotes(null, "Model picker flickers"))
+        assertNull(chipNotes("  \n", "Model picker flickers"))
+        assertNull(chipNotes("- Model picker flickers.", "Model picker flickers"))
+        assertNull(chipNotes("model picker flickers", "Model picker flickers"))
+        assertEquals("Covered by a new test.", chipNotes("- Model picker flickers.\n- Covered by a new test.", "Model picker flickers"))
+        assertEquals("The list keeps its rows.\nTested.", chipNotes("- The list keeps its rows.\n- Tested.", "Model picker flickers"))
+        assertNull(chip(run("ready", app().copy(notes = "- Model picker flickers.")), InstallStatus.Update).detail)
     }
 
     @Test fun aFailureSaysWhyAndOffersRetryAndDetails() {
@@ -188,7 +265,6 @@ class ImprovementModelTest {
         assertEquals("", sizeLabel(0))
         assertEquals("The list keeps its rows.", firstNote("\n- The list keeps its rows.\n- More"))
         assertNull(firstNote("  \n"))
-        assertEquals("compose.16-dev.6", shortVersion(app("3.0.0-compose.16-dev.6")))
     }
 
     @Test fun anUpdateIsOfferedOnlyForThisAppsOwnPackage() {

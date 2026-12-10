@@ -19,7 +19,7 @@ enum class ChipTone { Progress, Attention, Ready, Success, Error, Quiet }
 enum class ChipGlyph { Loading, Question, Ready, OnMain, Failed, Stopped, RolledBack }
 
 /** The one-tap actions a chip can carry. */
-enum class ChipAction { Install, Open, AllowInstalls, Review, Retry, Details }
+enum class ChipAction { Install, Open, AllowInstalls, Review, Retry, Details, Promote, OpenGateway, StopInstall }
 
 data class ChipButton(val action: ChipAction, val label: String)
 
@@ -29,11 +29,13 @@ data class ChipModel(
     val title: String,
     /** "hc-a1b · App", with the attempt from the second on. */
     val meta: String,
-    /** The live line under the title: the phase, the question, the error, the install step. */
+    /** The live line under the title: the phase, the question, the error, the install step, the notes. */
     val detail: String?,
     val tone: ChipTone,
     val glyph: ChipGlyph,
+    /** The filled button: always the next sensible step for the owner. */
     val primary: ChipButton?,
+    /** A text button beside it. */
     val secondary: ChipButton?,
     /** Download progress 0..1 while a build downloads; null otherwise. */
     val progress: Float? = null,
@@ -43,6 +45,8 @@ data class ChipModel(
     val asks: Boolean = false,
     /** [detail] when it is about installing (progress, a permission, a failure, "installed"); null otherwise. */
     val installNote: String? = null,
+    /** A tonal button between the two: Promote, until the phone runs the build. */
+    val tonal: ChipButton? = null,
 )
 
 fun metaLine(run: Run): String = listOfNotNull(
@@ -67,17 +71,29 @@ fun stateLabel(state: RunState): String = when (state) {
     RunState.Unknown -> "In progress"
 }
 
+/** The words for this run's state: a failure says which kind it was (§8). */
+fun headline(run: Run): String = when {
+    run.promoteFailed -> "Promotion failed"
+    run.interrupted -> "Interrupted by a restart"
+    else -> stateLabel(run.state)
+}
+
+const val PROMOTE_LABEL = "Promote to main…"
+const val PROMOTE_AGAIN_LABEL = "Try promoting again"
+
 /**
  * The chip for [run]. [status] is the run's build against what this phone has installed (null
  * when the build is not an app), [install] where an install of it is, and [selfPackage] this
  * app's own package: a build of this very app that is already installed has nothing to open.
+ *
+ * The filled button is the next sensible step: install the build, open it, and only once this
+ * phone runs it, promote it. Until then Promote is offered, but tonal.
  */
 fun chipModel(run: Run, status: InstallStatus?, install: InstallState, selfPackage: String): ChipModel {
     val state = run.state
     val build = run.build
-    val review = ChipButton(ChipAction.Review, "Review")
     val base = ChipModel(
-        headline = stateLabel(state),
+        headline = headline(run),
         title = run.displayTitle,
         meta = metaLine(run),
         detail = run.phaseText?.takeIf { it.isNotBlank() },
@@ -96,51 +112,39 @@ fun chipModel(run: Run, status: InstallStatus?, install: InstallState, selfPacka
             glyph = ChipGlyph.Question,
             asks = run.can(RunAction.ANSWER),
         )
-        RunState.Ready, RunState.Promoted -> {
-            val onMain = state == RunState.Promoted
-            val tone = if (onMain) ChipTone.Success else ChipTone.Ready
-            val glyph = if (onMain) ChipGlyph.OnMain else ChipGlyph.Ready
-            val notes = firstNote(build?.notes)
-            val done = base.copy(detail = notes ?: build?.version?.takeIf { it.isNotBlank() }, tone = tone, glyph = glyph, primary = review, secondary = null)
-            if (build == null || !build.installable || status == null) {
-                // A gateway build: nothing to install on a phone.
-                return done.copy(detail = notes ?: build?.gateway?.url?.let { "Running at $it" } ?: done.detail)
-            }
-            val pkg = build.apk!!.packageName
-            val isSelf = pkg == selfPackage
-            val shown = when (install) {
-                is InstallState.Downloading -> done.copy(
-                    detail = install.fraction?.let { "Downloading ${(it * 100).toInt()}%" } ?: "Downloading",
-                    progress = install.fraction ?: 0f, installBusy = install.fraction == null, primary = null, secondary = review,
-                )
-                InstallState.Verifying -> done.copy(detail = "Checking the build", installBusy = true, primary = null, secondary = review)
-                InstallState.AwaitingConfirmation -> done.copy(detail = "Confirm the install in Android's dialog", installBusy = true, primary = null, secondary = review)
-                InstallState.NeedsPermission -> done.copy(
-                    detail = "Android needs your OK before Hermes can install its own updates.",
-                    primary = ChipButton(ChipAction.AllowInstalls, "Allow"), secondary = review,
-                )
-                is InstallState.Failed -> done.copy(
-                    detail = install.reason, tone = ChipTone.Error,
-                    primary = ChipButton(ChipAction.Install, "Try again"), secondary = review,
-                )
-                InstallState.Idle, InstallState.Installed -> when {
-                    status == InstallStatus.Installed || install == InstallState.Installed -> done.copy(
-                        detail = if (isSelf) "You are on this build." else "Installed on this phone.",
-                        primary = if (isSelf) review else ChipButton(ChipAction.Open, "Open ${ApkInstaller.appName(pkg)}"),
-                        secondary = if (isSelf) null else review,
-                    )
-                    else -> done.copy(primary = ChipButton(ChipAction.Install, "Install"), secondary = review)
-                }
-            }
-            shown.copy(installNote = shown.detail.takeIf { it != done.detail })
+        RunState.Ready -> withBuild(run, base.copy(detail = chipNotes(build?.notes, base.title), tone = ChipTone.Ready, glyph = ChipGlyph.Ready), status, install, selfPackage)
+        RunState.Promoted -> {
+            // A rollback that could not finish leaves the run on main, with the reason (§8).
+            val failed = run.error?.summary?.takeIf { it.isNotBlank() }
+            // While a rollback is under way the gateway says so in the phase text.
+            val rolling = run.phaseText?.takeIf { it.isNotBlank() }
+            withBuild(
+                run,
+                base.copy(
+                    detail = failed?.let { "Rolling back failed: $it" } ?: rolling ?: chipNotes(build?.notes, base.title),
+                    tone = if (failed != null) ChipTone.Error else ChipTone.Success, glyph = ChipGlyph.OnMain,
+                ),
+                status, install, selfPackage,
+            )
         }
-        RunState.Failed -> base.copy(
-            detail = run.error?.summary?.takeIf { it.isNotBlank() } ?: "The attempt did not finish. Nothing was published.",
-            tone = ChipTone.Error,
-            glyph = ChipGlyph.Failed,
-            primary = if (run.can(RunAction.RETRY)) ChipButton(ChipAction.Retry, "Retry") else ChipButton(ChipAction.Details, "Details"),
-            secondary = if (run.can(RunAction.RETRY)) ChipButton(ChipAction.Details, "Details") else null,
-        )
+        RunState.Failed -> when {
+            run.promoteFailed && build != null -> withBuild(
+                run,
+                base.copy(
+                    detail = run.error?.summary?.takeIf { it.isNotBlank() } ?: "Main did not change. The dev build is still there.",
+                    tone = ChipTone.Error, glyph = ChipGlyph.Failed,
+                ),
+                status, install, selfPackage,
+            )
+            else -> base.copy(
+                detail = run.error?.summary?.takeIf { it.isNotBlank() }
+                    ?: if (run.interrupted) "The gateway restarted before this finished. Nothing was published." else "The attempt did not finish. Nothing was published.",
+                tone = ChipTone.Error,
+                glyph = ChipGlyph.Failed,
+                primary = if (run.can(RunAction.RETRY)) ChipButton(ChipAction.Retry, "Retry") else ChipButton(ChipAction.Details, "Details"),
+                secondary = if (run.can(RunAction.RETRY)) ChipButton(ChipAction.Details, "Details") else null,
+            )
+        }
         RunState.Abandoned -> base.copy(
             detail = "You stopped this one.", tone = ChipTone.Quiet, glyph = ChipGlyph.Stopped,
             primary = if (run.can(RunAction.RETRY)) ChipButton(ChipAction.Retry, "Retry") else null,
@@ -151,6 +155,68 @@ fun chipModel(run: Run, status: InstallStatus?, install: InstallState, selfPacka
             primary = if (run.can(RunAction.RETRY)) ChipButton(ChipAction.Retry, "Retry") else null,
         )
     }
+}
+
+/** A run that has a build: what to do with the build comes first, promoting it second. */
+private fun withBuild(run: Run, done: ChipModel, status: InstallStatus?, install: InstallState, selfPackage: String): ChipModel {
+    val build = run.build
+    val review = ChipButton(ChipAction.Review, "Review")
+    val promote = if (run.can(RunAction.PROMOTE)) ChipButton(ChipAction.Promote, if (run.promoteFailed) PROMOTE_AGAIN_LABEL else PROMOTE_LABEL) else null
+    // What was said before stays when it is the reason for the chip's colour.
+    val keepsDetail = done.tone == ChipTone.Error
+    if (build == null || !build.installable || status == null) {
+        // A gateway build: nothing to install on a phone. The dev gateway is opened as a server.
+        val url = build?.gateway?.url?.takeIf { it.isNotBlank() }
+        val open = if (url != null && build.channel != com.ryderdavid.hermes.data.selfbuild.SelfBuildWire.CHANNEL_STABLE) ChipButton(ChipAction.OpenGateway, "Open dev gateway") else null
+        val primary = open ?: promote ?: review
+        return done.copy(
+            detail = done.detail ?: url?.let { "Running at $it" },
+            primary = primary, tonal = promote.takeIf { open != null }, secondary = review.takeIf { primary != review },
+        )
+    }
+    val pkg = build.apk!!.packageName
+    val isSelf = pkg == selfPackage
+    val shown = when (install) {
+        is InstallState.Downloading -> done.copy(
+            detail = install.fraction?.let { "Downloading ${(it * 100).toInt()}%" } ?: "Downloading",
+            progress = install.fraction ?: 0f, installBusy = install.fraction == null,
+            primary = null, secondary = ChipButton(ChipAction.StopInstall, "Stop"),
+        )
+        InstallState.Verifying -> done.copy(detail = "Checking the build", installBusy = true, primary = null, secondary = review)
+        InstallState.AwaitingConfirmation -> done.copy(detail = "Confirm the install in Android's dialog", installBusy = true, primary = null, secondary = review)
+        InstallState.NeedsPermission -> done.copy(
+            detail = "Android needs your OK before Hermes can install its own updates.",
+            primary = ChipButton(ChipAction.AllowInstalls, "Allow"), tonal = promote, secondary = review,
+        )
+        is InstallState.Failed -> done.copy(
+            detail = install.reason, tone = ChipTone.Error,
+            primary = ChipButton(ChipAction.Install, "Try again"), tonal = promote, secondary = review,
+        )
+        InstallState.Idle, InstallState.Installed -> when {
+            status == InstallStatus.Installed || install == InstallState.Installed -> {
+                val note = if (isSelf) "You are on this build." else "Installed on this phone."
+                val detail = if (keepsDetail) done.detail else note
+                // In the build itself there is nothing to open: it has been tried, so promoting leads.
+                if (isSelf) done.copy(detail = detail, primary = promote ?: review, secondary = review.takeIf { promote != null })
+                else done.copy(detail = detail, primary = ChipButton(ChipAction.Open, "Open ${ApkInstaller.appName(pkg)}"), tonal = promote, secondary = review)
+            }
+            else -> done.copy(primary = ChipButton(ChipAction.Install, "Install"), tonal = promote, secondary = review)
+        }
+    }
+    return shown.copy(installNote = shown.detail.takeIf { it != done.detail })
+}
+
+/**
+ * The notes as a chip shows them: nothing when there are none or they only repeat the title,
+ * otherwise their lines without list markers (the chip shows two; the sheet has them all).
+ */
+fun chipNotes(notes: String?, title: String): String? {
+    fun plain(text: String) = text.trim().trimEnd('.', '!', '…').trim().lowercase()
+    val lines = notes.orEmpty().lineSequence()
+        .map { it.trim().removePrefix("-").removePrefix("*").removePrefix("•").trim() }
+        .filter { it.isNotEmpty() && plain(it) != plain(title) }
+        .toList()
+    return lines.joinToString("\n").takeIf { it.isNotBlank() }
 }
 
 /** The first line of the "what changed" notes, without its list marker. */
@@ -175,7 +241,12 @@ fun timeline(run: Run): List<TimelineStep> {
     val state = run.state
     // How far the run got: for a failure, the phase the error names.
     val reached = when (state) {
-        RunState.Failed -> RunState.fromWire(run.error?.phase).takeIf { it != RunState.Unknown } ?: RunState.Working
+        RunState.Failed -> when {
+            run.promoteFailed -> RunState.Promoted
+            // A restart can cut a run off anywhere: with a build it had got as far as ready.
+            run.interrupted -> if (run.build != null) RunState.Ready else RunState.Working
+            else -> RunState.fromWire(run.error?.phase).takeIf { it != RunState.Unknown } ?: RunState.Working
+        }
         RunState.NeedsInput, RunState.Unknown -> if (run.build != null) RunState.Ready else RunState.Filing
         RunState.Abandoned -> if (run.build != null) RunState.Ready else RunState.Working
         RunState.RolledBack -> RunState.Ready
@@ -196,10 +267,11 @@ fun timeline(run: Run): List<TimelineStep> {
             StepMark.Done -> doneLabel
             StepMark.Failed -> when (step) {
                 RunState.Filing -> "Could not file the issue"
-                RunState.Working -> "The change did not work out"
+                RunState.Working -> if (run.interrupted) "Interrupted by a restart" else "The change did not work out"
                 RunState.Checking -> "Checks failed"
                 RunState.Building -> "The build failed"
-                else -> "Promoting failed"
+                RunState.Ready -> "Interrupted by a restart"
+                else -> "Promotion failed"
             }
             else -> when (step) {
                 RunState.Filing -> "File the issue"
@@ -230,13 +302,16 @@ fun timeline(run: Run): List<TimelineStep> {
 data class RunGroups(val needsYou: List<Run>, val inProgress: List<Run>, val history: List<Run>)
 
 fun groupRuns(runs: List<Run>): RunGroups = RunGroups(
-    needsYou = runs.filter { it.state == RunState.NeedsInput || it.state == RunState.Ready },
+    needsYou = runs.filter { needsYou(it) },
     inProgress = runs.filter { it.state.inProgress || it.state == RunState.Unknown },
-    history = runs.filter { it.state.closed },
+    history = runs.filter { it.state.closed && !needsYou(it) },
 )
 
 /** How many runs wait on the person: the badge on More and on the Home card. */
-fun needsYouCount(runs: List<Run>): Int = runs.count { it.state == RunState.NeedsInput || it.state == RunState.Ready }
+fun needsYouCount(runs: List<Run>): Int = runs.count(::needsYou)
+
+/** A question, a build to try, or a promote that failed and can be tried again. */
+fun needsYou(run: Run): Boolean = run.state == RunState.NeedsInput || run.state == RunState.Ready || (run.promoteFailed && run.can(RunAction.PROMOTE))
 
 /**
  * What Home shows: questions first, then builds to install, then failures of the last day.
