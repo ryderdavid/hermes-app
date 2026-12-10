@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug builds only: shows the branch map and inline marker with made-up data.
+             adb shell am start -n com.ryderdavid.hermes_you.compose.dev/com.ryderdavid.hermes.debug.BranchMapPreviewActivity [-e mode sheet|inline|empty] [-e theme dark|light] -->
+        <activity
+            android:name="com.ryderdavid.hermes.debug.BranchMapPreviewActivity"
+            android:exported="true"
+            android:label="Branch map preview"
+            android:theme="@style/Theme.Hermes"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode" />
+    </application>
+</manifest>
