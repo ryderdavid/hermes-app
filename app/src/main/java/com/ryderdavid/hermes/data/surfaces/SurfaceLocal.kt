@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.data.surfaces
 
+import com.ryderdavid.hermes.data.surfaces.a2ui.DiagramPlacement
 import com.ryderdavid.hermes.data.surfaces.a2ui.JsonPointer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,13 +44,16 @@ data class SurfaceLocalEdit(val value: JsonElement, val was: JsonKind) {
  * What the person did to one card that the gateway does not hold: the
  * values they set (slider, field, toggle, choice), keyed by data-model
  * path, and how they left its view (the open tab, a table's sort, a
- * stepper's step), keyed by [viewKey].
+ * stepper's step), keyed by [viewKey]. It also holds what the card drew
+ * that a new revision should grow from, not replace.
  */
 data class SurfaceLocalState(
     val edits: Map<String, SurfaceLocalEdit> = emptyMap(),
     val view: Map<String, String> = emptyMap(),
+    /** Where each Diagram's nodes sit, keyed like [view], so a new revision grows from the drawing shown. */
+    val diagrams: Map<String, DiagramPlacement> = emptyMap(),
 ) {
-    val isEmpty: Boolean get() = edits.isEmpty() && view.isEmpty()
+    val isEmpty: Boolean get() = edits.isEmpty() && view.isEmpty() && diagrams.isEmpty()
 
     /** [model] with the edits that carry laid over it, oldest first: the card's working copy. */
     fun dataOver(model: JsonElement): JsonElement =
@@ -62,6 +66,8 @@ data class SurfaceLocalState(
     fun viewed(key: String, value: String?): SurfaceLocalState =
         copy(view = if (value == null) view - key else view + (key to value))
 
+    fun placed(key: String, placement: DiagramPlacement): SurfaceLocalState = copy(diagrams = diagrams + (key to placement))
+
     /**
      * The state a new revision starts from: edits whose key is gone or
      * changed type are dropped for good, and so is the view state of
@@ -70,6 +76,7 @@ data class SurfaceLocalState(
     fun rebased(model: JsonElement, componentIds: Set<String>): SurfaceLocalState = copy(
         edits = edits.filter { (path, edit) -> edit.carries(model, path) },
         view = view.filterKeys { componentOf(it) in componentIds },
+        diagrams = diagrams.filterKeys { componentOf(it) in componentIds },
     )
 
     companion object {

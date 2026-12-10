@@ -76,6 +76,7 @@ import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiComponent
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiDocument
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiEval
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiScope
+import com.ryderdavid.hermes.data.surfaces.a2ui.DiagramPlacement
 import com.ryderdavid.hermes.data.surfaces.a2ui.JsonPointer
 import com.ryderdavid.hermes.data.surfaces.a2ui.displayText
 import com.ryderdavid.hermes.data.surfaces.num
@@ -104,11 +105,18 @@ internal class A2uiCtx(
     val openUrl: (String) -> Unit,
     private val view: Map<String, String> = emptyMap(),
     private val setView: (String, String?) -> Unit = { _, _ -> },
+    private val diagrams: Map<String, DiagramPlacement> = emptyMap(),
+    private val setDiagram: (String, DiagramPlacement) -> Unit = { _, _ -> },
 ) {
     /** One piece of [c]'s view state; a template item keeps its own. */
     fun viewOf(c: A2uiComponent, s: A2uiScope, slot: String): String? = view[SurfaceLocalState.viewKey(c.id, slot + s.basePath.orEmpty())]
 
     fun setViewOf(c: A2uiComponent, s: A2uiScope, slot: String, value: String?) = setView(SurfaceLocalState.viewKey(c.id, slot + s.basePath.orEmpty()), value)
+
+    /** Where [c]'s nodes sat when the diagram was last drawn, or null for one not drawn yet. */
+    fun placementOf(c: A2uiComponent, s: A2uiScope): DiagramPlacement? = diagrams[SurfaceLocalState.viewKey(c.id, s.basePath.orEmpty())]
+
+    fun setPlacementOf(c: A2uiComponent, s: A2uiScope, placement: DiagramPlacement) = setDiagram(SurfaceLocalState.viewKey(c.id, s.basePath.orEmpty()), placement)
 }
 
 /** The deepest a component tree is drawn; deeper nesting is a broken payload. */
@@ -150,6 +158,7 @@ fun A2uiSurface(
     val ctx = A2uiCtx(
         doc, data, { path, value -> write(state.edited(doc.dataModel, path, value)) }, enabled, onAction, openUrl,
         view = state.view, setView = { k, v -> write(state.viewed(k, v)) },
+        diagrams = state.diagrams, setDiagram = { k, p -> write(state.placed(k, p)) },
     )
     Column(modifier.fillMaxWidth()) {
         A2uiNode(ctx, "root", A2uiScope(data), 0, emptySet())
@@ -207,7 +216,7 @@ internal fun A2uiNode(ctx: A2uiCtx, id: String, scope: A2uiScope, depth: Int, pa
         "BarList" -> A2BarList(c, s, modifier)
         "Sparkline" -> A2Sparkline(c, s, modifier)
         "Chart" -> A2Chart(ctx, c, s, modifier)
-        "Diagram" -> A2Diagram(c, s, modifier)
+        "Diagram" -> A2Diagram(ctx, c, s, modifier)
         "Sequence" -> A2Sequence(c, s, modifier)
         "OptionCompare" -> A2OptionCompare(ctx, c, s, modifier)
         "DecisionCard" -> A2DecisionCard(ctx, c, s, modifier)

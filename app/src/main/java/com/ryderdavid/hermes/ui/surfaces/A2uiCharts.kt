@@ -20,7 +20,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +54,7 @@ import com.ryderdavid.hermes.data.surfaces.a2ui.ChartModel
 import com.ryderdavid.hermes.data.surfaces.a2ui.ChartPlan
 import com.ryderdavid.hermes.data.surfaces.a2ui.ChartPoint
 import com.ryderdavid.hermes.data.surfaces.a2ui.ChartSeries
+import com.ryderdavid.hermes.data.surfaces.a2ui.DiagramLayout
 import com.ryderdavid.hermes.data.surfaces.a2ui.Honesty
 import com.ryderdavid.hermes.data.surfaces.a2ui.Provenance
 import com.ryderdavid.hermes.data.surfaces.a2ui.displayText
@@ -335,23 +338,8 @@ private fun DrawScope.drawPie(series: ChartSeries, colors: List<Color>, gap: Col
 private data class DNode(val id: String, val label: String, val tone: String?, val shape: String?)
 private data class DEdge(val from: String, val to: String, val label: String?, val directed: Boolean)
 
-/** Ranks of a layered layout: each node one past its deepest predecessor, cycles cut by a pass limit. */
-internal fun layerRanks(ids: List<String>, edges: List<Pair<String, String>>): Map<String, Int> {
-    val rank = ids.associateWith { 0 }.toMutableMap()
-    repeat(ids.size) {
-        var changed = false
-        for ((a, b) in edges) {
-            val ra = rank[a] ?: continue
-            val rb = rank[b] ?: continue
-            if (a != b && rb < ra + 1 && ra + 1 < ids.size) { rank[b] = ra + 1; changed = true }
-        }
-        if (!changed) return rank
-    }
-    return rank
-}
-
 @Composable
-internal fun A2Diagram(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
+internal fun A2Diagram(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
     val nodes = (c.props["nodes"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.mapNotNull { o ->
         val id = o["id"].str() ?: return@mapNotNull null
         DNode(id, o["label"].str() ?: id, o["tone"].str(), o["shape"].str())
@@ -375,24 +363,25 @@ internal fun A2Diagram(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
     val edgeStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     val scheme = MaterialTheme.colorScheme
     val h = LocalHermesColors.current
-    val layout = remember(nodes, edges, right, style, density) {
+    val ids = nodes.map { it.id }
+    val links = edges.map { it.from to it.to }
+    // Each node keeps its layer and its place across revisions; only new nodes are placed.
+    val held = ctx.placementOf(c, s)
+    val placement = remember(ids, links, held) { DiagramLayout.place(ids, links, held) }
+    if (placement != held) SideEffect { ctx.setPlacementOf(c, s, placement) }
+    val tidy = remember(ids, links) { DiagramLayout.place(ids, links) }
+    val layout = remember(nodes, placement, right, style, density) {
         with(density) {
             val maxText = 140.dp.roundToPx()
             val texts = nodes.associate { it.id to measurer.measure(it.label, style, constraints = Constraints(maxWidth = maxText), maxLines = 3) }
             val sizes = nodes.associate { n -> val t = texts.getValue(n.id); n.id to Size(t.size.width + 24.dp.toPx(), t.size.height + 16.dp.toPx()) }
-            val ranks = layerRanks(nodes.map { it.id }, edges.map { it.from to it.to })
-            val layers = nodes.groupBy { ranks.getValue(it.id) }.toSortedMap().values.toList()
             val cellW = sizes.values.maxOf { it.width } + 24.dp.toPx()
             val cellH = sizes.values.maxOf { it.height } + 40.dp.toPx()
-            val widest = layers.maxOf { it.size }
-            val centers = mutableMapOf<String, Offset>()
-            layers.forEachIndexed { li, layer ->
-                layer.forEachIndexed { i, n ->
-                    val across = (i + (widest - layer.size) / 2f + 0.5f)
-                    centers[n.id] = if (right) Offset((li + 0.5f) * cellW, across * cellH * 0.7f) else Offset(across * cellW, (li + 0.5f) * cellH)
-                }
+            val centers = placement.slots.mapValues { (_, slot) ->
+                val across = (slot.across + 1) / 2f
+                if (right) Offset((slot.layer + 0.5f) * cellW, across * cellH * 0.7f) else Offset(across * cellW, (slot.layer + 0.5f) * cellH)
             }
-            val total = if (right) Size(layers.size * cellW, widest * cellH * 0.7f) else Size(widest * cellW, layers.size * cellH)
+            val total = if (right) Size(placement.layers * cellW, placement.span / 2f * cellH * 0.7f) else Size(placement.span / 2f * cellW, placement.layers * cellH)
             Triple(texts, sizes, centers) to total
         }
     }
@@ -446,6 +435,10 @@ internal fun A2Diagram(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
                     drawText(t, topLeft = Offset(center.x - t.size.width / 2, center.y - t.size.height / 2))
                 }
             }
+        }
+        // Offered only once the drawing has grown away from what a fresh layout would be.
+        if (placement != tidy) {
+            TextButton(onClick = { ctx.setPlacementOf(c, s, tidy) }, modifier = Modifier.align(Alignment.End)) { Text("Tidy up") }
         }
     }
 }
