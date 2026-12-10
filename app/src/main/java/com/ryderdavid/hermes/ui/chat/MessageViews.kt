@@ -48,10 +48,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.mikepenz.markdown.annotator.annotatorSettings
+import com.mikepenz.markdown.annotator.buildMarkdownAnnotatedString
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeBlock
 import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeFence
+import com.mikepenz.markdown.model.markdownAnnotator
 import dev.snipme.highlights.Highlights
 import dev.snipme.highlights.model.SyntaxThemes
 import androidx.compose.ui.graphics.luminance
@@ -59,6 +71,8 @@ import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.model.markdownDimens
 import com.mikepenz.markdown.m3.markdownTypography
+import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.ast.ASTNode
 import com.ryderdavid.hermes.core.model.TranscriptItem
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import kotlinx.coroutines.launch
@@ -131,20 +145,53 @@ fun AssistantMessage(item: TranscriptItem.Message, showReasoning: Boolean, modif
     }
 }
 
+private const val INLINE_CODE_TAG = "hermes_inline_code"
+
 @Composable
 fun MarkdownText(text: String, modifier: Modifier = Modifier) {
     val t = MaterialTheme.typography
     // The highlighter would follow the system theme; follow the app's instead.
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val highlights = remember(dark) { Highlights.Builder().theme(SyntaxThemes.atom(darkMode = dark)) }
+    val pillColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val inlineCodeTextColor = MaterialTheme.colorScheme.onSurface
     val codeStyle = t.bodySmall.copy(
         fontFamily = FontFamily.Monospace,
-        fontSize = androidx.compose.ui.unit.TextUnit(12.5f, androidx.compose.ui.unit.TextUnitType.Sp),
-        lineHeight = androidx.compose.ui.unit.TextUnit(18f, androidx.compose.ui.unit.TextUnitType.Sp),
-        letterSpacing = androidx.compose.ui.unit.TextUnit(0f, androidx.compose.ui.unit.TextUnitType.Sp),
+        fontSize = 12.5.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.sp,
     )
-    val components = remember(highlights) {
+    val annotator = remember(inlineCodeTextColor) {
+        markdownAnnotator(
+            annotate = { content, child ->
+                if (child.type == MarkdownElementTypes.CODE_SPAN) {
+                    val inner = stripInlineBackticks(content.substring(child.startOffset, child.endOffset))
+                    pushStringAnnotation(tag = INLINE_CODE_TAG, annotation = inner)
+                    pushStyle(
+                        SpanStyle(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.5.sp,
+                            letterSpacing = 0.sp,
+                            color = inlineCodeTextColor,
+                            background = Color.Transparent,
+                        ),
+                    )
+                    append("\u2009")
+                    append(inner)
+                    append("\u2009")
+                    pop()
+                    pop()
+                    true
+                } else {
+                    false
+                }
+            },
+        )
+    }
+    val components = remember(highlights, pillColor) {
         markdownComponents(
+            paragraph = { HermesInlineCodeText(it.content, it.node, it.typography.paragraph, pillColor) },
+            text = { HermesInlineCodeText(it.content, it.node, it.typography.text, pillColor) },
             codeBlock = {
                 val raw = it.content.substring(it.node.startOffset, it.node.endOffset)
                 HermesCodeBlockCard(language = null, rawCode = raw) {
@@ -164,8 +211,8 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
     Markdown(
         content = text,
         colors = markdownColor(
-            codeBackground = androidx.compose.ui.graphics.Color.Transparent,
-            inlineCodeBackground = MaterialTheme.colorScheme.surfaceContainerHighest,
+            codeBackground = Color.Transparent,
+            inlineCodeBackground = Color.Transparent,
         ),
         typography = markdownTypography(
             h1 = t.headlineSmallEmphasized,
@@ -179,14 +226,79 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
             code = codeStyle,
             inlineCode = t.bodyMedium.copy(
                 fontFamily = FontFamily.Monospace,
-                letterSpacing = androidx.compose.ui.unit.TextUnit(0f, androidx.compose.ui.unit.TextUnitType.Sp),
+                fontSize = 13.5.sp,
+                letterSpacing = 0.sp,
             ),
             table = t.bodySmall,
         ),
         // Cells share the reply's width, so a table never scrolls sideways.
         dimens = markdownDimens(tableCellWidth = 0.dp),
+        annotator = annotator,
         components = components,
         modifier = modifier,
+    )
+}
+
+/** Strips surrounding CommonMark backticks (and one symmetric space pair) from a CODE_SPAN. */
+internal fun stripInlineBackticks(raw: String): String {
+    val ticks = raw.takeWhile { it == '`' }.length
+    if (ticks == 0 || raw.length < ticks * 2) return raw
+    val inner = raw.substring(ticks, raw.length - ticks)
+    return if (inner.length >= 2 && inner.startsWith(' ') && inner.endsWith(' ') && inner.any { it != ' ' }) {
+        inner.substring(1, inner.length - 1)
+    } else {
+        inner
+    }
+}
+
+@Composable
+private fun HermesInlineCodeText(
+    content: String,
+    node: ASTNode,
+    style: TextStyle,
+    pillColor: Color,
+) {
+    val settings = annotatorSettings()
+    val annotated = remember(content, node, settings) {
+        androidx.compose.ui.text.buildAnnotatedString {
+            buildMarkdownAnnotatedString(content = content, node = node, annotatorSettings = settings)
+        }
+    }
+    var layoutResult by remember(annotated) { mutableStateOf<TextLayoutResult?>(null) }
+    Text(
+        text = annotated,
+        style = style,
+        onTextLayout = { layoutResult = it },
+        modifier = Modifier.drawBehind {
+            val layout = layoutResult ?: return@drawBehind
+            val ranges = annotated.getStringAnnotations(INLINE_CODE_TAG, 0, annotated.length)
+            if (ranges.isEmpty()) return@drawBehind
+            val radius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+            val padX = 2.dp.toPx()
+            val insetY = 1.dp.toPx()
+            for (range in ranges) {
+                if (range.start >= range.end || range.end > annotated.length) continue
+                val startLine = layout.getLineForOffset(range.start)
+                val endLine = layout.getLineForOffset((range.end - 1).coerceAtLeast(range.start))
+                for (line in startLine..endLine) {
+                    val segStart = maxOf(range.start, layout.getLineStart(line))
+                    val segEnd = minOf(range.end, layout.getLineEnd(line, visibleEnd = true))
+                    if (segStart >= segEnd) continue
+                    val left = layout.getBoundingBox(segStart).left - padX
+                    val right = layout.getBoundingBox((segEnd - 1).coerceAtLeast(segStart)).right + padX
+                    val top = layout.getLineTop(line) + insetY
+                    val bottom = layout.getLineBottom(line) - insetY
+                    if (right > left && bottom > top) {
+                        drawRoundRect(
+                            color = pillColor,
+                            topLeft = Offset(left, top),
+                            size = Size(right - left, bottom - top),
+                            cornerRadius = radius,
+                        )
+                    }
+                }
+            }
+        },
     )
 }
 

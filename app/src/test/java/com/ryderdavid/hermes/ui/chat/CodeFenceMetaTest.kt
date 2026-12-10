@@ -18,4 +18,9 @@ class CodeFenceMetaTest {
         assertNull(lang)
         assertEquals("echo hi", code)
     }
+
+    @Test fun stripsInlineBackticksAndSymmetricSpaces() {
+        assertEquals("animateItem()", stripInlineBackticks("`animateItem()`"))
+        assertEquals("`nested`", stripInlineBackticks("`` `nested` ``"))
+    }
 }
