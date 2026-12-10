@@ -97,6 +97,8 @@ data class ClientSettings(
     val voice: VoiceChoice = VoiceChoice(),
     val checkUpdatesOnLaunch: Boolean = true,
     val skippedUpdateVersion: String? = null,
+    /** How improvement news reaches this phone while the app is closed. */
+    val delivery: com.ryderdavid.hermes.data.push.DeliveryMode = com.ryderdavid.hermes.data.push.DeliveryMode.Off,
 )
 
 /**
@@ -121,6 +123,11 @@ class ClientPreferences(private val context: Context) {
         /** Self-build bookkeeping, per connection: run states already notified, and gateways that know the feature. */
         val selfBuildSeen = stringPreferencesKey("selfbuild_seen_v1")
         val selfBuildSupported = stringPreferencesKey("selfbuild_supported_v1")
+        /** "Deliver updates": off, stay_connected or firebase. This phone's choice; not in backups. */
+        val delivery = stringPreferencesKey("improvement_delivery_v1")
+        /** Push bookkeeping: this install's random device id, and the servers it registered with. */
+        val pushDeviceId = stringPreferencesKey("push_device_id_v1")
+        val pushRegistered = stringPreferencesKey("push_registered_v1")
     }
 
     private val store get() = context.clientStore
@@ -139,6 +146,7 @@ class ClientPreferences(private val context: Context) {
             voice = VoiceChoice(p[Keys.voiceName]?.takeIf { it.isNotEmpty() }, p[Keys.voiceLocale]?.takeIf { it.isNotEmpty() }),
             checkUpdatesOnLaunch = p[Keys.checkOnLaunch] ?: true,
             skippedUpdateVersion = p[Keys.skippedVersion],
+            delivery = com.ryderdavid.hermes.data.push.DeliveryMode.fromStorage(p[Keys.delivery]),
         )
     }
 
@@ -156,6 +164,7 @@ class ClientPreferences(private val context: Context) {
             it[Keys.voiceLocale] = choice.locale.orEmpty()
         }
     }
+    suspend fun setDelivery(mode: com.ryderdavid.hermes.data.push.DeliveryMode) = edit { it[Keys.delivery] = mode.storage }
     suspend fun setCheckUpdatesOnLaunch(value: Boolean) = edit { it[Keys.checkOnLaunch] = value }
     suspend fun setSkippedUpdateVersion(value: String?) = edit {
         if (value == null) it.remove(Keys.skippedVersion) else it[Keys.skippedVersion] = value

@@ -152,3 +152,9 @@ mock at it:
 cp app/build/outputs/apk/debug/app-debug.apk /tmp/hermes-dev-2.apk
 MOCK_SELFBUILD_APK=/tmp/hermes-dev-2.apk python3 -I tools/mock/mock_dashboard.py 18778
 ```
+
+- **Push** (`docs/push-protocol.md`): `GET /api/push`, `PUT` and `DELETE /api/push/devices/{id}`.
+  `MOCK_PUSH_FCM=1` (or `GET /api/push?fcm=1`) makes it say Firebase is available;
+  `MOCK_PUSH_PROJECT=<id>` sets the project it claims; `MOCK_PUSH=0` answers 404.
+  It registers devices and logs each registration without the token; it sends nothing to Google.
+  `GET /api/selfbuild/mock?start=<text>` files a run from outside, as another device would.

@@ -29,6 +29,10 @@ async def rpc(method, params):
 #   MOCK_SELFBUILD=0            answer as a gateway without self-build (method not found, REST 404)
 #   MOCK_SELFBUILD_APK=<path>   the APK every app dev build serves (else its download is a 404)
 #   MOCK_SELFBUILD_VERSION=<v>  that APK's versionName (default 3.0.0-compose.16-dev.2)
+#   MOCK_PUSH=0                 answer as a gateway without /api/push (404)
+#   MOCK_PUSH_FCM=1             /api/push says Firebase is available; else registering is a 409
+#   MOCK_PUSH_PROJECT=<id>      the Firebase project the mock gateway claims (default mock-project)
+#   MOCK_PUSH_TOKEN_FILE=<path> write the last registered token to this file (it is never logged)
 #   MOCK_SELFBUILD_SPEED=<n>    run n times faster; also GET /api/selfbuild/mock?speed=<n>, or --fast (4x)
 import os, re as _re
 SB_ON = os.environ.get("MOCK_SELFBUILD", "1") != "0"
@@ -288,8 +292,49 @@ def sb_route(method, p, q):
     if p == "/api/selfbuild/mock":
         if "speed" in q: SB_SPEED[0] = max(0.1, float(q["speed"]))
         if "enabled" in q: SB_ENABLED[0] = str(q["enabled"]) not in ("0", "false")
+        # File a run from outside, as another device would: ?start=<request text>
+        if "start" in q: sb_new(q["start"], None, q.get("target"))
         return {"speed": SB_SPEED[0], "apk": SB_APK, "enabled": SB_ENABLED[0]}
     m = _re.match(r"/api/selfbuild/builds/([^/]+)/apk$", p)
     if m and m.group(1).startswith("app-") and SB_APK and os.path.exists(SB_APK):
         return Raw(open(SB_APK, "rb").read(), "application/vnd.android.package-archive")
     return Raw(b'{"detail": "this build has no APK"}', "application/json", 404)
+
+
+# Push (docs/push-protocol.md): what the gateway can do, and the devices registered with it.
+PUSH_ON = os.environ.get("MOCK_PUSH", "1") != "0"
+PUSH_FCM = [os.environ.get("MOCK_PUSH_FCM", "0") == "1"]
+PUSH_PROJECT = os.environ.get("MOCK_PUSH_PROJECT", "mock-project")
+PUSH_TOKEN_FILE = os.environ.get("MOCK_PUSH_TOKEN_FILE")   # the last registered token is written here, never logged
+PUSH_DEVICES = {}      # device id -> {id, provider, app, name, updated_at, token}
+
+def push_route(method, p, q, data):
+    """REST for /api/push. None when not ours."""
+    if p != "/api/push" and not p.startswith("/api/push/"): return None
+    def err(code, detail): return Raw(_json.dumps({"detail": detail}).encode(), "application/json", code)
+    if not PUSH_ON: return err(404, "not found")
+    public = lambda d: {k: d[k] for k in ("id", "provider", "app", "name", "updated_at")}
+    if p == "/api/push":
+        if "fcm" in q: PUSH_FCM[0] = str(q["fcm"]) not in ("0", "false")   # the mock's own switch
+        return {"providers": {"fcm": {"available": PUSH_FCM[0], "project_id": PUSH_PROJECT if PUSH_FCM[0] else None}},
+                "devices": [public(d) for d in PUSH_DEVICES.values()]}
+    m = _re.match(r"/api/push/devices/([^/]+)$", p)
+    if not m: return err(404, "not found")
+    did = m.group(1)
+    if method == "DELETE":
+        PUSH_DEVICES.pop(did, None)
+        return Raw(b"", "application/json", 204)
+    if method != "PUT": return err(405, "method not allowed")
+    if not _re.fullmatch(r"[A-Za-z0-9_-]{8,64}", did): return err(400, "bad device id")
+    if data.get("provider") != "fcm": return err(400, "unknown provider")
+    if not str(data.get("token") or "").strip(): return err(400, "empty token")
+    if not PUSH_FCM[0]: return err(409, "Firebase is not set up on this gateway.")
+    if data.get("project_id") and data["project_id"] != PUSH_PROJECT:
+        return err(409, "The app was built for another Firebase project.")
+    PUSH_DEVICES[did] = {"id": did, "provider": "fcm", "app": data.get("app"), "name": data.get("name"),
+                         "updated_at": time.time(), "token": data["token"]}
+    sys.stderr.write("push: registered %s provider=%s project_id=%s app=%s name=%s token_len=%d\n" % (
+        did, data.get("provider"), data.get("project_id"), data.get("app"), data.get("name"), len(data["token"])))
+    if PUSH_TOKEN_FILE: open(PUSH_TOKEN_FILE, "w").write(data["token"])
+    return {"device": public(PUSH_DEVICES[did])}
+import json as _json

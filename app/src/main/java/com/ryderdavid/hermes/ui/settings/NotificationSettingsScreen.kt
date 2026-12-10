@@ -8,6 +8,19 @@ import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -35,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ryderdavid.hermes.data.push.Delivery
+import com.ryderdavid.hermes.data.push.DeliveryChoice
 import com.ryderdavid.hermes.data.prefs.ClientPreferences
 import com.ryderdavid.hermes.data.prefs.ClientSettings
 import com.ryderdavid.hermes.data.prefs.NotificationKind
@@ -81,6 +96,17 @@ fun NotificationSettingsScreen(onBack: () -> Unit) {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
+
+    // How improvement news arrives while the app is closed. Firebase shows only when this build
+    // carries the extension and the server says it can send.
+    val workspace by container.workspace.collectAsStateWithLifecycle()
+    val gatewayFcm by container.push.gatewayFcm.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { scope.launch { container.push.refreshCapabilities() } }
+    val choices = Delivery.choices(
+        current = client.delivery,
+        firebaseOffered = Delivery.firebaseOffered(container.push.extensionAvailable, gatewayFcm),
+        hasSocket = workspace?.usesSocket != false,
+    )
 
     HermesScaffold(title = "Notifications", onBack = onBack, snackbarHostState = snackbar) { padding ->
         LazyColumn(
@@ -137,6 +163,17 @@ fun NotificationSettingsScreen(onBack: () -> Unit) {
                 }
             }
             item {
+                ListGroup(title = "Deliver updates") {
+                    choices.forEach { choice ->
+                        item {
+                            DeliveryRow(choice, selected = choice.mode == client.delivery, enabled = n.kindEnabled(NotificationKind.Improvement) && choice.enabled) {
+                                scope.launch { container.push.choose(choice.mode)?.let { snackbar.showSnackbar(it) } }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
                 ListGroup(title = "Privacy") {
                     item {
                         SwitchRow(
@@ -166,6 +203,27 @@ fun NotificationSettingsScreen(onBack: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** One choice of "Deliver updates": a radio row with its cost in one line. */
+@Composable
+private fun DeliveryRow(choice: DeliveryChoice, selected: Boolean, enabled: Boolean, onChoose: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onChoose)
+            .alpha(if (enabled) 1f else 0.38f)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(choice.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(choice.cost, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
