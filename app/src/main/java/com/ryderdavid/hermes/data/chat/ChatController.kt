@@ -145,9 +145,15 @@ class ChatController(
      * Sends [text] as soon as the chat has opened: for a prompt handed to a chat that is
      * still loading (a follow-up asked in a new branch), which a plain [send] would lose.
      */
-    fun sendWhenOpen(text: String) {
+    fun sendWhenOpen(text: String, model: ModelOption? = null) {
         scope.launch {
             kotlinx.coroutines.withTimeoutOrNull(20_000) { opened.await() }
+            // The model is set before the first message, so the first reply already uses it.
+            if (model != null) {
+                _state.update { it.copy(model = model) }
+                runCatching { transport.setModel(model.provider, model.id) }
+                    .onFailure { e -> _state.update { it.copy(error = e.friendlyMessage()) } }
+            }
             if (!_state.value.running) send(text)
         }
     }

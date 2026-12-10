@@ -724,6 +724,9 @@ async def handler(ws):
         elif method == "projects.create": result = create_project(params)
         elif method == "projects.add_folder": result = add_project_folder(params)
         elif method == "session.workspace.move": result = {"ok": True, "scope": {"cwd": params.get("cwd")}}
+        elif method == "config.set":
+            print("config.set", params.get("key"), params.get("value"), flush=True)
+            result = {"ok": True}
         # Agent threads: a resumed chat names its stored id (ws-N); threads are filed under rt-N.
         elif method and (method.startswith("subagent.") or method.startswith("kanban.") or method == "session.mode.set"):
             sid = params.get("session_id") or ""

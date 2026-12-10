@@ -27,7 +27,9 @@ and the first connect.
 One screen answers three questions in order: what needs me, what is running, what do I start.
 Request cards on Home are the chat's own `RequestCard`, not a lookalike, so an answer there is
 the same call as in the chat. Workers are read per open chat from `WorkspaceThreads`. The
-launcher is the real `Composer` in `launcher` mode (no attachments, no model pill).
+launcher is the real `Composer` in `launcher` mode: no attachments, and the model pill picks the
+model for the next chat started from Home. The pick travels with the kickoff token and is set on
+the new session before its first message; it then resets to the gateway default.
 
 ## Wide windows
 

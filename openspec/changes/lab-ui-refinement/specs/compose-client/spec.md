@@ -30,7 +30,7 @@ Each finished reply SHALL offer Branch. A branch SHALL record its parent, the pa
 - **THEN** a branch opens from that reply, the follow-up is sent in it, and the original chat is unchanged
 
 ### Requirement: Home shows what needs the person, what is running and how to start
-Home SHALL list, in this order: requests waiting for the person, with the chat's own request cards answerable in place, and chats where a worker has a question; chats with a turn or workers running, with status, elapsed time and a workers summary; starter tiles; recent chats. The chat composer SHALL sit at the bottom as the launcher: text sent from it opens a new chat and sends it.
+Home SHALL list, in this order: requests waiting for the person, with the chat's own request cards answerable in place, and chats where a worker has a question; chats with a turn or workers running, with status, elapsed time and a workers summary; starter tiles; recent chats.
 
 #### Scenario: Approving from Home
 - **WHEN** a running chat asks to run a command
@@ -39,6 +39,13 @@ Home SHALL list, in this order: requests waiting for the person, with the chat's
 #### Scenario: A worker outlives its turn
 - **WHEN** a chat's reply has finished but one of its workers still runs or asks a question
 - **THEN** Home lists that chat under Running, and under Needs you when it asks
+
+### Requirement: The Home composer starts a chat on a chosen model
+The chat composer SHALL sit at the bottom of Home as the launcher: text sent from it opens a new chat and sends it. Its model picker SHALL choose the model for that new chat, set before the first message, and SHALL return to the gateway default afterwards.
+
+#### Scenario: Picking a model before starting
+- **WHEN** the person picks a model in the Home composer and sends a message
+- **THEN** the new chat opens on that model, its first reply comes from it, and the Home composer shows the default model again
 
 ### Requirement: Wide windows separate, mark and can hide the list
 On an expanded window the chat pane SHALL be separated from the list by a hairline, the row of the chat open beside the list SHALL use the selection tone, and the chat header SHALL offer Focus on this chat and Show the list.

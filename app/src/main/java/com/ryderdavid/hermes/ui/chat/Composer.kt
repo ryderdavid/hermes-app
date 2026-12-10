@@ -99,7 +99,7 @@ fun Composer(
     onUnfold: () -> Unit = {},
     voiceInput: (@Composable () -> Unit)? = null,
     onOpenStarters: (() -> Unit)? = null,
-    /** On Home the composer starts a new chat: no attachments or model yet, those belong to the chat. */
+    /** On Home the composer starts a new chat: no attachments yet; the model pill picks the new chat's model. */
     launcher: Boolean = false,
     placeholder: String = "Message Hermes",
 ) {
@@ -235,7 +235,7 @@ fun Composer(
                 if (onOpenStarters != null) {
                     IconButton(onClick = onOpenStarters, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Bolt, "Starters") }
                 }
-                if (!launcher) Surface(
+                Surface(
                     onClick = onOpenModels,
                     shape = MaterialTheme.shapes.extraLarge,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,

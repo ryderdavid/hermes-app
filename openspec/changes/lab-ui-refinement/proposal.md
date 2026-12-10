@@ -31,7 +31,7 @@ installs beside the dev and release builds.
   parent lists its branches. A reply action can ask its follow-up in a new branch.
 - **Home as mission control.** Needs you (the chat's own request cards, answered from Home; a
   worker's question), Running (status, live timer, workers summary), Start something (starter
-  tiles), Pick up where you left off, and the chat composer as the launcher.
+  tiles), Pick up where you left off, and the chat composer as the launcher, with its model picker.
 - **Wide windows.** A hairline between list and chat, the open chat marked in the list, and Focus
   on this chat / Show the list in the chat header.
 - **Reply actions**: Copy, Branch, Read aloud, Share, More. "Needs you" uses the amber warning

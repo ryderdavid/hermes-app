@@ -165,7 +165,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     // A prompt handed over by the screen that opened this chat (a starter on Home, a
     // follow-up asked in a new branch) is sent once, as the chat opens.
     LaunchedEffect(route.kickoff) {
-        route.kickoff?.let { com.ryderdavid.hermes.data.extensions.Kickoffs.take(it) }?.let { vm.controller.sendWhenOpen(it) }
+        route.kickoff?.let { com.ryderdavid.hermes.data.extensions.Kickoffs.take(it) }?.let { vm.controller.sendWhenOpen(it.prompt, it.model) }
     }
     val branchFrom: (TranscriptItem.Message?, String?) -> Unit = { item, followUp ->
         if (branchingKey == null) {

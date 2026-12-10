@@ -29,6 +29,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.TextFieldValue
 import com.ryderdavid.hermes.data.chat.RequestAnswer
 import com.ryderdavid.hermes.core.model.TranscriptItem
+import com.ryderdavid.hermes.core.model.ModelOption
+import com.ryderdavid.hermes.core.network.friendlyMessage
 import com.ryderdavid.hermes.data.extensions.Kickoffs
 import com.ryderdavid.hermes.data.extensions.StarterEntry
 import com.ryderdavid.hermes.ui.chat.Composer
@@ -144,10 +146,15 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
     var listening by remember { mutableStateOf(false) }
     var startersOpen by remember { mutableStateOf(false) }
     var starterForm by remember { mutableStateOf<StarterEntry?>(null) }
+    // The model for the next chat started here; null is the gateway's default. It applies to one chat.
+    var model by remember(workspace.connection.id) { mutableStateOf<ModelOption?>(null) }
+    var models by remember(workspace.connection.id) { mutableStateOf(com.ryderdavid.hermes.ui.chat.ModelsState()) }
+    var showModels by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     // A new chat that sends [prompt] as it opens, or holds it in its chat box to edit.
     val start: (String, Boolean) -> Unit = { prompt, send ->
-        onNavigate(if (send) ChatRoute(kickoff = Kickoffs.put(prompt)) else ChatRoute(prefill = prompt))
+        onNavigate(if (send) ChatRoute(kickoff = Kickoffs.put(prompt, model)) else ChatRoute(prefill = prompt))
+        if (send) model = null
     }
     val useStarter: (StarterEntry) -> Unit = { e ->
         if (e.starter.fields.isEmpty()) start(e.plainPrompt(), e.starter.send) else {
@@ -295,7 +302,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     running = false,
                     canSend = text.text.isNotBlank(),
                     sendOnEnter = false,
-                    modelLabel = null,
+                    modelLabel = model?.label,
                     onSend = {
                         val prompt = text.text.trim()
                         if (prompt.isNotEmpty()) {
@@ -310,7 +317,20 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     onPickImages = {},
                     onPickFiles = {},
                     onRemoveAttachment = {},
-                    onOpenModels = {},
+                    onOpenModels = {
+                        showModels = true
+                        if (models.providers.isEmpty() && !models.loading) {
+                            models = com.ryderdavid.hermes.ui.chat.ModelsState(loading = true)
+                            scope.launch {
+                                models = try {
+                                    com.ryderdavid.hermes.ui.chat.ModelsState(providers = workspace.modelProviders())
+                                } catch (e: Throwable) {
+                                    if (e is kotlinx.coroutines.CancellationException) throw e
+                                    com.ryderdavid.hermes.ui.chat.ModelsState(error = e.friendlyMessage())
+                                }
+                            }
+                        }
+                    },
                     listening = listening,
                     folded = composerFolded,
                     onUnfold = { composerFolded = false },
@@ -329,6 +349,15 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                 )
             }
         }
+    }
+    if (showModels) {
+        com.ryderdavid.hermes.ui.chat.ModelSheet(
+            state = models,
+            selected = model,
+            onSelect = { model = it; showModels = false },
+            onDismiss = { showModels = false },
+            title = "Model for the new chat",
+        )
     }
     if (startersOpen) {
         StartersSheet(
