@@ -53,3 +53,5 @@ sealed interface TopLevel : NavKey
 /** Packs of starters, reply actions and links. */
 @Serializable data object ExtensionsRoute : NavKey
 @Serializable data class ExtensionRoute(val id: String) : NavKey
+/** Hermes improving itself: channels, runs and their actions. [runId] opens that run; [op] is a notification's request (install, rollback_main). */
+@Serializable data class ImprovementsRoute(val runId: String? = null, val op: String? = null) : NavKey

@@ -96,6 +96,9 @@ class Workspace(val resolved: ResolvedConnection) {
         }) { lists -> lists.flatMap { it } }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    /** Hermes improving itself (docs/self-build-protocol.md): runs, channels and the owner's actions. */
+    val selfBuild = com.ryderdavid.hermes.data.selfbuild.selfBuildRepository(scope, socket, dashboard, connection.id)
+
     init {
         socket?.start()
         // Turn recovery: reopen chats whose turn was in flight when the app last died.
@@ -120,6 +123,8 @@ class Workspace(val resolved: ResolvedConnection) {
             journal = com.ryderdavid.hermes.data.chat.TurnJournals.installed,
             connectionId = connection.id,
             projectId = if (sessionId == null) projectId else null,
+            // A tagged message is filed, not answered: no turn starts in this chat.
+            isSelfBuildTag = { text -> selfBuild.supported.value && com.ryderdavid.hermes.data.selfbuild.SelfBuildTag.isTag(text) },
         )
         chats[key] = controller
         _chatList.update { it + controller }
