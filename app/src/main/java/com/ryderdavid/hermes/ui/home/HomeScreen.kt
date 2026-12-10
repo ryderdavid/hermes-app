@@ -54,7 +54,6 @@ import com.ryderdavid.hermes.ui.components.LoadViewModel
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import com.ryderdavid.hermes.ui.navigation.ChatRoute
 import com.ryderdavid.hermes.ui.navigation.SearchRoute
-import com.ryderdavid.hermes.ui.shell.LocalCompactFloatingNav
 import com.ryderdavid.hermes.ui.shell.ServerMenuButton
 import com.ryderdavid.hermes.ui.util.LocalWorkspace
 import com.ryderdavid.hermes.ui.util.relativeTime
@@ -80,21 +79,16 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
         hadRunning = running.isNotEmpty()
     }
 
-    val compactFloatingNav = LocalCompactFloatingNav.current
     HermesScaffold(
         title = greeting(),
         subtitle = workspace.connection.label,
         enterAlways = true,
         actions = {
-            if (!compactFloatingNav) {
-                TooltipIconButton(FluentIcons.Search, "Search chats", { onNavigate(SearchRoute) })
-            }
+            TooltipIconButton(FluentIcons.Search, "Search chats", { onNavigate(SearchRoute) })
             ServerMenuButton(onNavigate)
         },
         floatingActionButton = {
-            if (!compactFloatingNav) {
-                HermesExtendedFab("New chat", FluentIcons.ChatAddFilled, { onNavigate(ChatRoute()) })
-            }
+            HermesExtendedFab("New chat", FluentIcons.ChatAddFilled, { onNavigate(ChatRoute()) })
         },
     ) { padding ->
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { sessions ->

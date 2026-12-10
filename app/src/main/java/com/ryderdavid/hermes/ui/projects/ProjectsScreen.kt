@@ -87,8 +87,6 @@ import com.ryderdavid.hermes.ui.components.LoadViewModel
 import com.ryderdavid.hermes.ui.components.MessageState
 import com.ryderdavid.hermes.ui.navigation.ChatRoute
 import com.ryderdavid.hermes.ui.navigation.ProjectRoute
-import com.ryderdavid.hermes.ui.shell.LocalCompactFloatingNav
-import com.ryderdavid.hermes.ui.shell.LocalNewProjectTrigger
 import com.ryderdavid.hermes.ui.shell.ServerMenuButton
 import com.ryderdavid.hermes.ui.util.LocalWorkspace
 import com.ryderdavid.hermes.core.network.SocketState
@@ -111,22 +109,12 @@ fun ProjectsScreen(onNavigate: (NavKey) -> Unit) {
     var creating by remember { mutableStateOf(false) }
     val supported = workspace.usesSocket && state.data != null
 
-    val compactFloatingNav = LocalCompactFloatingNav.current
-    val newProjectTrigger = LocalNewProjectTrigger.current
-    var handledTrigger by remember { mutableStateOf(newProjectTrigger) }
-    androidx.compose.runtime.LaunchedEffect(newProjectTrigger, supported) {
-        if (newProjectTrigger != handledTrigger) {
-            handledTrigger = newProjectTrigger
-            if (supported) creating = true
-        }
-    }
-
     HermesScaffold(
         title = "Projects",
         enterAlways = true,
         actions = { ServerMenuButton(onNavigate) },
         floatingActionButton = {
-            if (supported && !compactFloatingNav) {
+            if (supported) {
                 HermesExtendedFab("New project", FluentIcons.FolderAddFilled, { creating = true })
             }
         },

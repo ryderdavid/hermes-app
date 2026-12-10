@@ -70,7 +70,6 @@ import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import com.ryderdavid.hermes.ui.components.segmentShape
 import com.ryderdavid.hermes.ui.navigation.ChatRoute
 import com.ryderdavid.hermes.ui.navigation.SearchRoute
-import com.ryderdavid.hermes.ui.shell.LocalCompactFloatingNav
 import com.ryderdavid.hermes.ui.shell.ServerMenuButton
 import com.ryderdavid.hermes.ui.util.LocalWorkspace
 import com.ryderdavid.hermes.ui.util.dayBucket
@@ -150,20 +149,15 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
     val excludedSources by remember(workspace.connection.id) { sourcesPref.excluded(workspace.connection.id) }.collectAsStateWithLifecycle(emptySet())
     var moving by remember { mutableStateOf<Session?>(null) }
 
-    val compactFloatingNav = LocalCompactFloatingNav.current
     HermesScaffold(
         title = "Chats",
         enterAlways = true,
         actions = {
-            if (!compactFloatingNav) {
-                TooltipIconButton(FluentIcons.Search, "Search", { onNavigate(SearchRoute) })
-            }
+            TooltipIconButton(FluentIcons.Search, "Search", { onNavigate(SearchRoute) })
             ServerMenuButton(onNavigate)
         },
         floatingActionButton = {
-            if (!compactFloatingNav) {
-                FloatingActionButton(onClick = { onNavigate(ChatRoute()) }) { Icon(FluentIcons.ChatAddFilled, "New chat") }
-            }
+            FloatingActionButton(onClick = { onNavigate(ChatRoute()) }) { Icon(FluentIcons.ChatAddFilled, "New chat") }
         },
     ) { padding ->
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { sessions ->
