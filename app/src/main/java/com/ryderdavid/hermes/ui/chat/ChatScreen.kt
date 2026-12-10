@@ -204,6 +204,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     // The branch map: this chat's family, drawn from the links kept on this phone.
     var branchMapOpen by remember { mutableStateOf(false) }
     var mergingBack by remember { mutableStateOf(false) }
+    var mappingChat by remember { mutableStateOf(false) }
     val familyCount = remember(branchLinks, state.sessionId) {
         com.ryderdavid.hermes.data.chat.branchFamilyCount(branchLinks, workspace.connection.id, state.sessionId)
     }
@@ -526,6 +527,30 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, transcript) }, null))
                 },
                 onInsertFile = { onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute(pickForChat = vm.controller.key, sessionId = state.sessionId)) },
+                onMapChat = state.sessionId?.takeIf { assistAvailable == true && !mappingChat }?.let { id ->
+                    {
+                        mappingChat = true
+                        scope.launch {
+                            try {
+                                val job = launch { snackbar.showSnackbar("Drawing a map of this chat…", duration = androidx.compose.material3.SnackbarDuration.Indefinite) }
+                                val drawn = runCatching { container.mindMapAssist.fromChat(id) }.getOrNull()
+                                job.cancel()
+                                if (drawn == null) snackbar.showSnackbar("Could not draw a map of this chat.")
+                                else {
+                                    val taken = runCatching { container.mindMaps.list().map { it.name } }.getOrDefault(emptyList())
+                                    val name = com.ryderdavid.hermes.data.mindmap.uniqueMindMapName(com.ryderdavid.hermes.data.mindmap.mindMapFileName(drawn.first), taken)
+                                    container.mindMaps.put(name, drawn.second, null)
+                                    onNavigate(com.ryderdavid.hermes.ui.navigation.MindMapRoute(name))
+                                }
+                            } catch (e: Exception) {
+                                if (e is kotlinx.coroutines.CancellationException) throw e
+                                snackbar.showSnackbar(e.message ?: "Could not save the map.")
+                            } finally {
+                                mappingChat = false
+                            }
+                        }
+                    }
+                },
             )
             FloatingHeaderRow(
                 // Narrow: Back. Wide: the chat can take the whole window, and give the list back.

@@ -33,6 +33,9 @@ class AssistService(private val rpc: AssistRpc) {
     private val _settings = MutableStateFlow(AssistSettings())
     val settings: StateFlow<AssistSettings> = _settings.asStateFlow()
 
+    /** Any other assist call on this connection; null when there is no gateway socket. */
+    suspend fun call(method: String, params: JsonObject, timeoutMs: Long): JsonElement? = rpc(method, params, timeoutMs)
+
     /** Reads the gateway's settings; safe to call often (a missing service is remembered). */
     suspend fun refresh(force: Boolean = false): AssistSettings? {
         if (_available.value == false && !force) return null

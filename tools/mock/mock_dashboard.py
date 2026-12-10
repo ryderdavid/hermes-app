@@ -852,11 +852,11 @@ ASSIST = {
     "enrich": {"eagerness": 2},
     "capture": {"mode": "suggest", "wiki_path": "Resources/Wiki", "available": True},
     "drift": {"available": True},
-    "mindmap": {"folder": "Resources/Mind maps", "available": True},
+    "mindmap": {"folder": "Mind Maps", "available": True},
 }
-NOTES = {"Resources/Mind maps/Launch plan.md": "# Launch plan\n\n- Audience\n  - Early adopters\n  - Teams\n- Channels\n  - Blog\n  - Newsletter\n- Risks\n  - Timing\n"}
+NOTES = {"Launch plan": "---\nhermes-mindmap: 1\n---\n# Launch plan\n- Audience\n  - Early adopters\n  - Teams\n- Channels\n  - Blog\n  - Newsletter\n- Risks\n  - Timing\n"}
 
-def _note_hash(text): return hashlib.sha256(text.encode()).hexdigest()[:16]
+def _note_hash(text): return hashlib.sha256(text.encode()).hexdigest()
 
 def assist_rpc(method, params, sid, n):
     text = (params.get("text") or "").lower()
@@ -888,23 +888,24 @@ def assist_rpc(method, params, sid, n):
     if method == "assist.wiki.search":
         return {"hits": [{"path": "Resources/Wiki/Build.md", "title": "Build", "snippet": "How this project builds and what is safe to delete."}]}, None
     if method == "assist.notes.list":
-        return {"notes": [{"path": p, "title": p.rsplit("/", 1)[-1][:-3], "modified_at": time.time() - 3600, "hash": _note_hash(t), "size": len(t)} for p, t in NOTES.items()]}, None
+        return {"notes": [{"name": n_, "title": t.split("# ", 1)[-1].split("\n", 1)[0] if "# " in t else n_, "modified_at": time.time() - 3600,
+                           "hash": _note_hash(t), "nodes": sum(1 for l in t.splitlines() if l.lstrip().startswith(("- ", "# ")))} for n_, t in NOTES.items()]}, None
     if method == "assist.notes.get":
-        t = NOTES.get(params.get("path"))
-        return ({"path": params["path"], "text": t, "hash": _note_hash(t)}, None) if t is not None else ({}, {"code": 4040, "message": "note not found"})
+        t = NOTES.get(params.get("name"))
+        return ({"name": params["name"], "content": t, "hash": _note_hash(t)}, None) if t is not None else ({}, {"code": 4004, "message": "no such mind map"})
     if method == "assist.notes.put":
-        old = NOTES.get(params.get("path"))
+        old = NOTES.get(params.get("name"))
         if old is not None and params.get("base_hash") and params["base_hash"] != _note_hash(old):
-            return {}, {"code": 4090, "message": "note changed elsewhere"}
-        NOTES[params["path"]] = params.get("text", "")
-        return {"path": params["path"], "hash": _note_hash(NOTES[params["path"]])}, None
+            return {}, {"code": 4090, "message": "the note changed since it was read"}
+        NOTES[params["name"]] = params.get("content", "")
+        return {"name": params["name"], "hash": _note_hash(NOTES[params["name"]])}, None
     if method == "assist.notes.delete":
-        NOTES.pop(params.get("path"), None); return {"ok": True}, None
+        NOTES.pop(params.get("name"), None); return {}, None
     if method == "assist.mindmap.expand":
-        topic = params.get("node") or "Idea"
-        return {"children": [topic + ": who it is for", topic + ": first step", topic + ": what could go wrong"]}, None
+        topic = (params.get("path") or [params.get("root") or "Idea"])[-1]
+        return {"children": [{"text": topic + ": who it is for"}, {"text": topic + ": first step", "note": "Start small."}, {"text": topic + ": what could go wrong"}]}, None
     if method == "assist.mindmap.from_chat":
-        return {"title": "Map of this chat", "text": "# Map of this chat\n\n- Build\n  - Clean the build folder\n  - Use the wrapper\n- Open questions\n  - Release signing\n"}, None
+        return {"title": "Map of this chat", "markdown": "---\nhermes-mindmap: 1\n---\n# Map of this chat\n- Build\n  - Clean the build folder\n  - Use the wrapper\n- Open questions\n  - Release signing\n"}, None
     return {}, {"code": -32601, "message": "Method not found"}
 
 

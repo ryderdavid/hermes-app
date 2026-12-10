@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -180,6 +181,8 @@ class ChatMenuModel(
     val onRefresh: () -> Unit,
     val onShare: () -> Unit,
     val onInsertFile: () -> Unit,
+    /** Draws a mind map of the chat; null when the gateway cannot. */
+    val onMapChat: (() -> Unit)? = null,
 )
 
 /**
@@ -229,6 +232,7 @@ fun ChatMarkMenuButton(
                     add(Triple("New chat", Icons.Rounded.EditNote, menu.onNewChat))
                     menu.onRename?.let { add(Triple("Rename", Icons.Rounded.DriveFileRenameOutline, it)) }
                     add(Triple("Refresh", Icons.Rounded.Refresh, menu.onRefresh))
+                    menu.onMapChat?.let { add(Triple("Map this chat", Icons.Rounded.AccountTree, it)) }
                     add(Triple("Share transcript", Icons.Rounded.Share, menu.onShare))
                     add(Triple("Insert server file", Icons.Rounded.FolderOpen, menu.onInsertFile))
                 }

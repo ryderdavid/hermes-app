@@ -247,6 +247,40 @@ internal fun MindMapCanvas(
             }
         }
 
+        // Suggestions hang off a node; bring the node and all of them into view together.
+        val ghosts = vm.ghosts
+        LaunchedEffect(scene, ghosts?.parentId, ghosts?.items?.size, ghosts?.loading) {
+            val g = ghosts ?: return@LaunchedEffect
+            if (!camera.placed || drag != null) return@LaunchedEffect
+            val parent = scene[g.parentId] ?: return@LaunchedEffect
+            val hung = scene.nodes.filter { it.id.startsWith(GhostPrefix) }
+            if (hung.isEmpty()) return@LaunchedEffect
+            val all = hung + parent
+            val s = camera.scale
+            val area = safeArea(barPx)
+            val left = all.minOf { it.x } * s + camera.offset.x
+            val right = all.maxOf { it.x + it.width } * s + camera.offset.x
+            val top = all.minOf { it.y } * s + camera.offset.y
+            val bottom = all.maxOf { it.y + it.height } * s + camera.offset.y
+            val dx = when {
+                // Wider than the screen: keep the node they hang from at the near edge.
+                right - left > area.width -> if (parent.side == MindSide.Left) area.right - right else area.left - left
+                left < area.left -> area.left - left
+                right > area.right -> area.right - right
+                else -> 0f
+            }
+            val dy = when {
+                bottom - top > area.height -> area.top - top
+                top < area.top -> area.top - top
+                bottom > area.bottom -> area.bottom - bottom
+                else -> 0f
+            }
+            if (abs(dx) > 0.5f || abs(dy) > 0.5f) {
+                cameraJob?.cancel()
+                camera.animateTo(camera.offset + Offset(dx, dy), s, if (reduced) null else cameraSpec)
+            }
+        }
+
         // A drag near an edge pans the map under the finger.
         val dragging = drag
         if (dragging != null) {
