@@ -1,6 +1,7 @@
 package com.ryderdavid.hermes.data.chat
 
 import com.ryderdavid.hermes.core.json.bool
+import com.ryderdavid.hermes.core.json.long
 import com.ryderdavid.hermes.core.json.obj
 import com.ryderdavid.hermes.core.json.objAt
 import com.ryderdavid.hermes.core.json.str
@@ -30,14 +31,16 @@ import kotlinx.serialization.json.put
  */
 class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    @Volatile private var runtimeId: String? = null
-    @Volatile private var storedId: String? = null
+    private val binding = SessionBinding()
+    private val runtimeId: String? get() = binding.runtimeId
+    private val storedId: String? get() = binding.storedId
     private var sink: ((ChatEvent) -> Unit)? = null
 
     init {
         scope.launch {
             socket.reconnects.drop(1).collect {
-                val stored = storedId ?: return@collect
+                // A blank draft waits for its first use (hc-ydb): resuming it now saves an empty chat.
+                val stored = binding.onReconnect() ?: return@collect
                 runCatching { resume(stored) }
             }
         }
@@ -98,8 +101,7 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
             },
         ).obj
             ?: throw RpcException(-1, "Gateway did not create a session")
-        runtimeId = result.str("session_id")
-        storedId = result.str("stored_session_id") ?: runtimeId
+        binding.created(result.str("session_id"), result.str("stored_session_id"), result.long("message_count"))
         storedId?.let { sink?.invoke(ChatEvent.Bound(it)) }
         signalBound(result)
         return storedId
@@ -112,8 +114,7 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
                 put("session_id", stored); put("omit_messages", true); put("defer_history", true); put("inline_images", false)
             },
         ).obj ?: JsonObject(emptyMap())
-        runtimeId = r.str("session_id") ?: stored
-        storedId = r.str("stored_session_id") ?: stored
+        binding.resumed(r.str("session_id") ?: stored, r.str("stored_session_id") ?: stored, r.long("message_count"), r.bool("running") == true)
         // Requests the gateway still holds open come back as new server requests.
         r["open_requests"]?.let { it as? kotlinx.serialization.json.JsonArray }?.forEach { item ->
             val o = item.obj ?: return@forEach
@@ -142,6 +143,7 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
     }
 
     private suspend fun <T> withSession(block: suspend (String) -> T): T {
+        binding.pendingRebind()?.let { resume(it) }
         val id = runtimeId ?: throw RpcException(-1, "Chat is not connected yet")
         return try {
             block(id)
@@ -157,6 +159,7 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
     }
 
     override suspend fun send(text: String, history: List<Pair<String, String>>, attachments: List<Attachment>, model: String?) {
+        binding.markUsed()
         withSession { sid ->
             val refs = attachments.mapNotNull { a ->
                 socket.call(
