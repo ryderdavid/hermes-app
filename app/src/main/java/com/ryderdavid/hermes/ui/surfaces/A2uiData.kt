@@ -310,8 +310,9 @@ internal fun DataTable(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, columns: Li
                             .semantics { stateDescription = mine?.spoken ?: TableSort.NOT_SORTED }
                             .padding(horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = if (col.alignEnd) Arrangement.End else Arrangement.Start,
                     ) {
-                        // The arrow's place is always kept, so sorting never moves the heading.
+                        // The arrow's place is always kept, so sorting never moves the heading; it sits beside the label.
                         val arrow = @Composable {
                             Box(Modifier.size(16.dp)) {
                                 if (mine != null) Icon(if (mine.descending) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
@@ -324,7 +325,7 @@ internal fun DataTable(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, columns: Li
                             color = if (mine != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = if (col.alignEnd) TextAlign.End else TextAlign.Start,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         if (!col.alignEnd) { Spacer(Modifier.width(4.dp)); arrow() }
                     }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -112,7 +113,8 @@ fun ExtensionsScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
         snackbarHostState = snackbar,
     ) { padding ->
         LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
+            // On a wide window the rows keep a readable measure instead of stretching edge to edge.
+            Modifier.padding(padding).widthIn(max = com.ryderdavid.hermes.ui.components.ReadableWidth.dp).fillMaxSize(),
             contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp).belowHeader(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
@@ -227,7 +229,8 @@ fun ExtensionScreen(id: String, onBack: () -> Unit) {
         val on = state.isEnabled(id)
         val vars = state.variables(ext)
         LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
+            // On a wide window the rows keep a readable measure instead of stretching edge to edge.
+            Modifier.padding(padding).widthIn(max = com.ryderdavid.hermes.ui.components.ReadableWidth.dp).fillMaxSize(),
             contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp).belowHeader(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
@@ -367,7 +370,15 @@ private fun PromptRow(headline: String, supporting: String, icon: ImageVector, b
 
 private suspend fun readPack(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
     context.contentResolver.openInputStream(uri)?.use { input ->
-        val bytes = input.readNBytes(ExtensionParser.MAX_BYTES + 1)
+        // Read one byte past the limit, so a file that is too large is told apart from one that just fits.
+        val out = java.io.ByteArrayOutputStream()
+        val chunk = ByteArray(8192)
+        while (out.size() <= ExtensionParser.MAX_BYTES) {
+            val n = input.read(chunk, 0, minOf(chunk.size, ExtensionParser.MAX_BYTES + 1 - out.size()))
+            if (n < 0) break
+            out.write(chunk, 0, n)
+        }
+        val bytes = out.toByteArray()
         if (bytes.size > ExtensionParser.MAX_BYTES) throw ExtensionException("The file is larger than 64 KB.")
         String(bytes, Charsets.UTF_8)
     } ?: throw ExtensionException("Couldn't open that file.")
