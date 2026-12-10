@@ -35,16 +35,25 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiComponent
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiEval
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiScope
+import com.ryderdavid.hermes.data.surfaces.a2ui.Bounds
+import com.ryderdavid.hermes.data.surfaces.a2ui.ChartModel
+import com.ryderdavid.hermes.data.surfaces.a2ui.ChartPlan
+import com.ryderdavid.hermes.data.surfaces.a2ui.ChartPoint
+import com.ryderdavid.hermes.data.surfaces.a2ui.ChartSeries
+import com.ryderdavid.hermes.data.surfaces.a2ui.Honesty
+import com.ryderdavid.hermes.data.surfaces.a2ui.Provenance
 import com.ryderdavid.hermes.data.surfaces.a2ui.displayText
 import com.ryderdavid.hermes.data.surfaces.str
 import com.ryderdavid.hermes.ui.theme.LocalHermesColors
@@ -66,78 +75,149 @@ internal fun seriesColors(): List<Color> {
     return listOf(c.primary, c.tertiary, h.success, h.warning, c.secondary, c.error)
 }
 
+/** The quiet line under a figure: how it was come by, its unit and its date. A label, never a control. */
+@Composable
+internal fun HonestyLabel(honesty: Honesty, modifier: Modifier = Modifier, withUnit: Boolean = true, spokenByFigure: Boolean = true) {
+    Text(
+        honesty.line(withUnit),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        // The figure's own description already says this; said twice it is noise.
+        modifier = if (spokenByFigure) modifier.clearAndSetSemantics { } else modifier.semantics { contentDescription = honesty.spoken(withUnit) },
+    )
+}
+
+/** The dash of a line that is not measured. */
+private fun DrawScope.estimateDash() = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
+
+/**
+ * An interval band along a line: a translucent fill between the low and
+ * high bound with both edges stroked. [points] are (x, y of high, y of
+ * low), null where a value has no bounds; a lone value gets a short bar.
+ */
+private fun DrawScope.drawBand(points: List<Triple<Float, Float, Float>?>, color: Color) {
+    val fill = color.copy(alpha = 0.16f)
+    val edge = color.copy(alpha = 0.6f)
+    val stroke = Stroke(1.dp.toPx())
+    var run = mutableListOf<Triple<Float, Float, Float>>()
+    fun flush() {
+        if (run.size == 1) {
+            val (x, hi, lo) = run.first()
+            val half = 3.dp.toPx()
+            drawRect(fill, Offset(x - half, hi), Size(half * 2, lo - hi))
+            drawLine(edge, Offset(x - half, hi), Offset(x + half, hi), stroke.width)
+            drawLine(edge, Offset(x - half, lo), Offset(x + half, lo), stroke.width)
+        } else if (run.size > 1) {
+            val upper = Path(); val lower = Path(); val area = Path()
+            run.forEachIndexed { i, (x, hi, lo) ->
+                if (i == 0) { upper.moveTo(x, hi); lower.moveTo(x, lo); area.moveTo(x, hi) } else { upper.lineTo(x, hi); lower.lineTo(x, lo); area.lineTo(x, hi) }
+            }
+            run.asReversed().forEach { (x, _, lo) -> area.lineTo(x, lo) }
+            area.close()
+            drawPath(area, fill)
+            drawPath(upper, edge, style = stroke)
+            drawPath(lower, edge, style = stroke)
+        }
+        run = mutableListOf()
+    }
+    points.forEach { p -> if (p == null) flush() else run += p }
+    flush()
+}
+
 @Composable
 internal fun A2Sparkline(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
     val values = resolvedList(c.props["values"], s).mapNotNull { A2uiEval.toNumber(it) }.takeLast(500)
     val label = A2uiEval.stringOrNull(c.props["label"], s)
     val latest = A2uiEval.stringOrNull(c.props["latest"], s)
+    val honesty = Honesty.of(c)
+    val bounds = Bounds.perValue(c.props["interval"], values.size)
+    val envelope = bounds.filterNotNull().reduceOrNull { a, b -> a + b }
+    val dashed = honesty.provenance != null && honesty.provenance != Provenance.Measured
     val color = MaterialTheme.colorScheme.primary
+    val description = listOfNotNull(
+        listOfNotNull(label, latest).joinToString(", ").ifEmpty { "Trend" },
+        honesty.spoken(),
+        envelope?.let { "Interval ${honesty.spoken(it)}" },
+    ).joinToString(". ") + "."
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            label?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Canvas(Modifier.fillMaxWidth().height(40.dp).semantics { contentDescription = listOfNotNull(label, latest).joinToString(", ").ifEmpty { "Trend" } }) {
+            label?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Canvas(Modifier.fillMaxWidth().height(40.dp).semantics { contentDescription = description }) {
                 if (values.size < 2) return@Canvas
-                val lo = values.min(); val hi = values.max()
+                // Room for the stroke, so the highest and lowest values are not cut.
+                val pad = 2.dp.toPx()
+                val lo = min(values.min(), envelope?.low ?: Double.MAX_VALUE); val hi = max(values.max(), envelope?.high ?: -Double.MAX_VALUE)
                 val span = (hi - lo).takeIf { it > 0 } ?: 1.0
+                fun xPx(i: Int) = size.width * i / (values.size - 1)
+                fun yPx(v: Double) = pad + (size.height - pad * 2) * (1f - ((v - lo) / span).toFloat())
+                drawBand(bounds.mapIndexed { i, b -> b?.let { Triple(xPx(i), yPx(it.high), yPx(it.low)) } }, color)
                 val path = Path()
-                values.forEachIndexed { i, v ->
-                    val x = size.width * i / (values.size - 1)
-                    val y = size.height - ((v - lo) / span * size.height).toFloat()
-                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-                drawPath(path, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+                values.forEachIndexed { i, v -> if (i == 0) path.moveTo(xPx(i), yPx(v)) else path.lineTo(xPx(i), yPx(v)) }
+                drawPath(path, color, style = Stroke(2.dp.toPx(), cap = if (dashed) StrokeCap.Butt else StrokeCap.Round, pathEffect = if (dashed) estimateDash() else null))
             }
-            provenanceLine(c)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            HonestyLabel(honesty)
         }
         latest?.let {
             Spacer(Modifier.width(12.dp))
-            Text(it, style = MaterialTheme.typography.titleMedium)
+            Text(it, style = MaterialTheme.typography.titleMedium, maxLines = 1)
         }
     }
 }
 
-private data class ChartSeries(val name: String, val points: List<Pair<String, Double>>, val numericX: List<Double?>)
+@Composable
+internal fun A2Chart(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
+    val honesty = Honesty.of(c)
+    val series = ChartModel.series(resolvedList(c.props["series"], s), honesty.provenance, s)
+    val summary = A2uiEval.string(c.props["summary"], s)
+    val xLabel = A2uiEval.stringOrNull(c.props["xLabel"], s)
+    val yLabel = A2uiEval.stringOrNull(c.props["yLabel"], s)
+    when (val plan = ChartModel.plan(c.props["kind"].str(), series)) {
+        is ChartPlan.Draw -> ChartDrawing(plan.kind, series, ChartModel.describe(summary, honesty, series), xLabel, yLabel, honesty, modifier)
+        // Data that does not fit the kind asked for is shown as it is, not bent into a line.
+        is ChartPlan.Table -> Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (summary.isNotBlank()) Text(summary, style = MaterialTheme.typography.bodyMedium)
+            val (columns, rows) = ChartModel.table(series, xLabel)
+            DataTable(ctx, c, s, columns, rows, caption = plan.why)
+            HonestyLabel(honesty, spokenByFigure = false)
+        }
+        ChartPlan.Empty -> Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(summary.ifBlank { "No data to chart." }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HonestyLabel(honesty, spokenByFigure = false)
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun A2Chart(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
-    val kind = c.props["kind"].str() ?: "line"
-    val series = resolvedList(c.props["series"], s).mapNotNull { it as? JsonObject }.take(6).map { o ->
-        val pts = (o["points"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.take(500).orEmpty()
-        ChartSeries(
-            name = o["name"].str().orEmpty(),
-            points = pts.map { p -> p["x"].displayText() to (A2uiEval.number(p["y"], s) ?: 0.0) },
-            numericX = pts.map { p -> (p["x"] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull() },
-        )
-    }
-    val summary = A2uiEval.string(c.props["summary"], s)
+private fun ChartDrawing(kind: String, series: List<ChartSeries>, description: String, xLabel: String?, yLabel: String?, honesty: Honesty, modifier: Modifier) {
     val colors = seriesColors()
     val ink = MaterialTheme.colorScheme.onSurfaceVariant
+    val strong = MaterialTheme.colorScheme.onSurface
     val grid = MaterialTheme.colorScheme.outlineVariant
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = ink)
     val surface = MaterialTheme.colorScheme.surfaceContainerLow
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        A2uiEval.stringOrNull(c.props["yLabel"], s)?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = ink) }
-        Canvas(
-            Modifier.fillMaxWidth().aspectRatio(if (kind == "pie") 1.6f else 1.7f).semantics { contentDescription = summary.ifEmpty { "Chart" } },
-        ) {
-            if (series.isEmpty() || series.all { it.points.isEmpty() }) return@Canvas
+        yLabel?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = ink) }
+        Canvas(Modifier.fillMaxWidth().aspectRatio(if (kind == "pie") 1.6f else 1.7f).semantics { contentDescription = description }) {
             if (kind == "pie") {
-                drawPie(series.first(), colors, surface)
+                drawPie(series.first { it.points.isNotEmpty() }, colors, surface, ink)
                 return@Canvas
             }
+            val dash = estimateDash()
             val left = 40.dp.toPx(); val bottom = 20.dp.toPx(); val top = 6.dp.toPx(); val right = 8.dp.toPx()
             val w = size.width - left - right; val h = size.height - top - bottom
-            val ys = series.flatMap { it.points.map { p -> p.second } }
+            // The scale holds the bounds too, so a band is never cut off.
+            val ys = series.flatMap { sr -> sr.points.flatMap { p -> listOfNotNull(p.y, p.bounds?.low, p.bounds?.high) } }
             val yMin = min(0.0, ys.min()); val yMax = max(ys.max(), yMin + 1e-9)
-            val numeric = kind != "bar" && series.all { sr -> sr.numericX.all { it != null } }
-            val categories = series.flatMap { it.points.map { p -> p.first } }.distinct()
-            val xs = series.flatMap { sr -> sr.numericX.filterNotNull() }
+            val numeric = kind != "bar" && series.all { sr -> sr.points.all { it.xNumber != null } }
+            val categories = series.flatMap { it.points.map { p -> p.x } }.distinct()
+            val slotOf = categories.withIndex().associate { (i, cat) -> cat to i }
+            val xs = series.flatMap { sr -> sr.points.mapNotNull { it.xNumber } }
             val xMin = xs.minOrNull() ?: 0.0; val xMax = (xs.maxOrNull() ?: 1.0).let { if (it == xMin) xMin + 1 else it }
             fun yPx(v: Double) = top + h - ((v - yMin) / (yMax - yMin) * h).toFloat()
-            fun xPx(sr: ChartSeries, i: Int): Float = if (numeric) left + ((sr.numericX[i]!! - xMin) / (xMax - xMin) * w).toFloat()
-                else left + w * (categories.indexOf(sr.points[i].first) + 0.5f) / categories.size
+            fun xPx(p: ChartPoint): Float = if (numeric) left + ((p.xNumber!! - xMin) / (xMax - xMin) * w).toFloat()
+                else left + w * (slotOf.getValue(p.x) + 0.5f) / categories.size
             // Grid and y labels: four steps.
             for (k in 0..4) {
                 val v = yMin + (yMax - yMin) * k / 4
@@ -159,53 +239,95 @@ internal fun A2Chart(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
                     "bar" -> {
                         val slot = w / categories.size
                         val barW = slot * 0.7f / series.size
-                        sr.points.forEachIndexed { i, (cat, v) ->
-                            val x0 = left + slot * categories.indexOf(cat) + slot * 0.15f + barW * si
+                        val r = CornerRadius(3.dp.toPx())
+                        sr.points.forEach { p ->
+                            val v = p.y ?: return@forEach
+                            val x0 = left + slot * slotOf.getValue(p.x) + slot * 0.15f + barW * si
                             val y0 = yPx(max(v, 0.0)); val y1 = yPx(min(v, 0.0))
-                            drawRoundRect(color, Offset(x0, y0), Size(barW * 0.92f, max(y1 - y0, 1f)), CornerRadius(3.dp.toPx()))
+                            val bar = Size(barW * 0.92f, max(y1 - y0, 1f))
+                            if (sr.dashed) {
+                                // Not measured: a pale bar inside a dashed outline.
+                                drawRoundRect(color.copy(alpha = 0.28f), Offset(x0, y0), bar, r)
+                                drawRoundRect(color, Offset(x0, y0), bar, r, style = Stroke(1.5.dp.toPx(), pathEffect = dash))
+                            } else drawRoundRect(color, Offset(x0, y0), bar, r)
+                            p.bounds?.let { b ->
+                                val bw = bar.width * 0.5f; val bx = x0 + (bar.width - bw) / 2
+                                val hi = yPx(b.high); val lo = yPx(b.low)
+                                drawRect(strong.copy(alpha = 0.16f), Offset(bx, hi), Size(bw, lo - hi))
+                                drawLine(strong.copy(alpha = 0.7f), Offset(bx, hi), Offset(bx + bw, hi), 1.5.dp.toPx())
+                                drawLine(strong.copy(alpha = 0.7f), Offset(bx, lo), Offset(bx + bw, lo), 1.5.dp.toPx())
+                            }
                         }
                     }
-                    "scatter" -> sr.points.indices.forEach { i -> drawCircle(color, 4.dp.toPx(), Offset(xPx(sr, i), yPx(sr.points[i].second))) }
-                    else -> {
-                        val path = Path()
-                        sr.points.indices.forEach { i ->
-                            val o = Offset(xPx(sr, i), yPx(sr.points[i].second))
-                            if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y)
+                    "scatter" -> {
+                        drawBand(sr.points.flatMap { p -> listOf(p.bounds?.let { Triple(xPx(p), yPx(it.high), yPx(it.low)) }, null) }, color)
+                        sr.points.forEach { p ->
+                            val o = Offset(xPx(p), yPx(p.y ?: return@forEach))
+                            if (sr.dashed) drawCircle(color, 4.dp.toPx(), o, style = Stroke(1.5.dp.toPx())) else drawCircle(color, 4.dp.toPx(), o)
                         }
-                        drawPath(path, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
-                        if (sr.points.size <= 40) sr.points.indices.forEach { i -> drawCircle(color, 3.dp.toPx(), Offset(xPx(sr, i), yPx(sr.points[i].second))) }
+                    }
+                    else -> {
+                        val at = sr.points.mapNotNull { p -> p.y?.let { Offset(xPx(p), yPx(it)) } }
+                        if (at.isEmpty()) return@forEachIndexed
+                        drawBand(sr.points.map { p -> p.bounds?.let { Triple(xPx(p), yPx(it.high), yPx(it.low)) } }, color)
+                        val path = Path()
+                        at.forEachIndexed { i, o -> if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y) }
+                        if (kind == "area") {
+                            val base = yPx(0.0)
+                            val area = Path().apply { addPath(path); lineTo(at.last().x, base); lineTo(at.first().x, base); close() }
+                            drawPath(area, color.copy(alpha = 0.12f))
+                        }
+                        drawPath(path, color, style = Stroke(2.dp.toPx(), cap = if (sr.dashed) StrokeCap.Butt else StrokeCap.Round, pathEffect = if (sr.dashed) dash else null))
+                        if (at.size <= 40) at.forEach { o ->
+                            if (sr.dashed) {
+                                drawCircle(surface, 3.dp.toPx(), o); drawCircle(color, 3.dp.toPx(), o, style = Stroke(1.5.dp.toPx()))
+                            } else drawCircle(color, 3.dp.toPx(), o)
+                        }
                     }
                 }
             }
         }
-        A2uiEval.stringOrNull(c.props["xLabel"], s)?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = ink, modifier = Modifier.align(Alignment.CenterHorizontally)) }
-        val legend = if (kind == "pie") series.firstOrNull()?.points?.map { it.first }.orEmpty() else series.map { it.name }.filter { it.isNotEmpty() }
+        xLabel?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = ink, modifier = Modifier.align(Alignment.CenterHorizontally)) }
+        // The legend says in words what the dash says in the drawing.
+        val legend: List<Triple<Int, String, Boolean>> = if (kind == "pie") {
+            series.first { it.points.isNotEmpty() }.let { sr -> sr.points.mapIndexed { i, p -> Triple(i, p.x, sr.dashed) } }
+        } else series.mapIndexedNotNull { i, sr ->
+            val note = sr.provenance?.takeIf { it != honesty.provenance }?.label?.lowercase()
+            if (sr.name.isEmpty() && note == null) null else Triple(i, listOfNotNull(sr.name.ifEmpty { "Series ${i + 1}" }, note?.let { "($it)" }).joinToString(" "), sr.dashed)
+        }
         if (legend.size > 1 || (legend.size == 1 && kind != "pie")) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                legend.forEachIndexed { i, name ->
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                legend.forEach { (i, name, dashed) ->
+                    val color = colors[i % colors.size]
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(10.dp).clip(MaterialTheme.shapes.extraSmall).background(colors[i % colors.size]))
+                        if (dashed && kind != "pie") {
+                            Canvas(Modifier.size(16.dp, 10.dp)) {
+                                drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx())))
+                            }
+                        } else Box(Modifier.size(10.dp).clip(MaterialTheme.shapes.extraSmall).background(if (dashed) color.copy(alpha = 0.45f) else color))
                         Spacer(Modifier.width(6.dp))
                         Text(name, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
         }
-        provenanceLine(c)?.let { Text(listOfNotNull(it, c.props["unit"].str()).joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = ink) }
+        HonestyLabel(honesty)
     }
 }
 
-private fun DrawScope.drawPie(series: ChartSeries, colors: List<Color>, gap: Color) {
-    val total = series.points.sumOf { max(it.second, 0.0) }.takeIf { it > 0 } ?: return
+private fun DrawScope.drawPie(series: ChartSeries, colors: List<Color>, gap: Color, ink: Color) {
+    val total = series.points.sumOf { max(it.y ?: 0.0, 0.0) }.takeIf { it > 0 } ?: return
     val d = min(size.width, size.height)
     val topLeft = Offset((size.width - d) / 2, (size.height - d) / 2)
     var start = -90f
-    series.points.take(12).forEachIndexed { i, (_, v) ->
-        val sweep = (max(v, 0.0) / total * 360).toFloat()
-        drawArc(colors[i % colors.size], start, sweep, true, topLeft, Size(d, d))
+    series.points.forEachIndexed { i, p ->
+        val sweep = (max(p.y ?: 0.0, 0.0) / total * 360).toFloat()
+        // Not measured: pale slices inside a dashed rim.
+        drawArc(colors[i % colors.size].copy(alpha = if (series.dashed) 0.45f else 1f), start, sweep, true, topLeft, Size(d, d))
         drawArc(gap, start, sweep, true, topLeft, Size(d, d), style = Stroke(2.dp.toPx()))
         start += sweep
     }
+    if (series.dashed) drawCircle(ink, d / 2 - 1.dp.toPx(), Offset(size.width / 2, size.height / 2), style = Stroke(1.5.dp.toPx(), pathEffect = estimateDash()))
 }
 
 // ---------------------------------------------------------------- Diagram

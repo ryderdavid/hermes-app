@@ -76,6 +76,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -84,6 +86,9 @@ import androidx.compose.ui.unit.dp
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiComponent
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiEval
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiScope
+import com.ryderdavid.hermes.data.surfaces.a2ui.Bounds
+import com.ryderdavid.hermes.data.surfaces.a2ui.Honesty
+import com.ryderdavid.hermes.data.surfaces.a2ui.TableColumn
 import com.ryderdavid.hermes.data.surfaces.a2ui.displayText
 import com.ryderdavid.hermes.data.surfaces.num
 import com.ryderdavid.hermes.data.surfaces.str
@@ -159,26 +164,34 @@ internal fun A2Badge(label: String, tone: String?, modifier: Modifier = Modifier
     }
 }
 
-/** "measured · ms · as of 10:42" under a number, so the reader knows what kind of figure it is. */
-internal fun provenanceLine(c: A2uiComponent): String? = listOfNotNull(
-    c.props["provenance"].str()?.replaceFirstChar { it.uppercase() },
-    c.props["as_of"].str()?.let { "as of $it" },
-).joinToString(" · ").ifEmpty { null }
-
 @Composable
 internal fun A2Metric(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
     val trend = c.props["trend"].str()
-    val unit = c.props["unit"].str()
-    Column(modifier.widthIn(min = 120.dp)) {
-        Text(A2uiEval.string(c.props["label"], s), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val honesty = Honesty.of(c)
+    val bounds = Bounds.parse(c.props["interval"])
+    val label = A2uiEval.string(c.props["label"], s)
+    val value = A2uiEval.string(c.props["value"], s)
+    val delta = A2uiEval.stringOrNull(c.props["delta"], s)
+    val caption = A2uiEval.stringOrNull(c.props["caption"], s)
+    val trendWord = when (trend) { "up" -> "Up"; "down" -> "Down"; else -> "Flat" }
+    // One sentence for a screen reader: the figure, then what kind of figure it is.
+    val spoken = listOfNotNull(
+        "$label: $value" + honesty.unit?.let { " $it" }.orEmpty(),
+        delta?.let { "$trendWord $it" },
+        caption,
+        bounds?.let { "Between ${honesty.spoken(it)}" },
+        honesty.spoken(withUnit = false),
+    ).joinToString(". ") + "."
+    Column(modifier.widthIn(min = 120.dp).clearAndSetSemantics { contentDescription = spoken }) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(A2uiEval.string(c.props["value"], s), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
-            if (!unit.isNullOrEmpty()) {
+            Text(value, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
+            if (honesty.unit != null) {
                 Spacer(Modifier.width(4.dp))
-                Text(unit, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+                Text(honesty.unit, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
             }
         }
-        A2uiEval.stringOrNull(c.props["delta"], s)?.let { delta ->
+        delta?.let {
             val color = when (trend) {
                 "up" -> LocalHermesColors.current.success
                 "down" -> MaterialTheme.colorScheme.error
@@ -187,15 +200,16 @@ internal fun A2Metric(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     when (trend) { "up" -> Icons.Rounded.TrendingUp; "down" -> Icons.Rounded.TrendingDown; else -> Icons.Rounded.TrendingFlat },
-                    contentDescription = when (trend) { "up" -> "Up"; "down" -> "Down"; else -> "Flat" },
+                    contentDescription = trendWord,
                     tint = color, modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(4.dp))
-                Text(delta, style = MaterialTheme.typography.labelLarge, color = color)
+                Text(it, style = MaterialTheme.typography.labelLarge, color = color)
             }
         }
-        A2uiEval.stringOrNull(c.props["caption"], s)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        provenanceLine(c)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        caption?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        bounds?.let { Text("Range ${honesty.shown(it)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        HonestyLabel(honesty, withUnit = false)
     }
 }
 
@@ -258,19 +272,28 @@ private fun formatCell(value: Any?, format: String?): String {
 }
 
 @Composable
-internal fun A2Table(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
-    val columns = (c.props["columns"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.take(8).orEmpty()
+internal fun A2Table(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
+    val columns = (c.props["columns"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.take(8)?.map { col ->
+        val key = col["key"].str().orEmpty()
+        TableColumn(key, col["label"].str() ?: key, col["format"].str(), col["align"].str() == "end")
+    }.orEmpty()
     val rows = resolvedList(c.props["rows"], s).mapNotNull { it as? JsonObject }.take(200)
     if (columns.isEmpty()) return
+    DataTable(ctx, c, s, columns, rows, A2uiEval.stringOrNull(c.props["caption"], s), modifier)
+}
+
+/** A table of [rows] under [columns]: the Table component, and a chart whose data is shown as it is. */
+@Composable
+internal fun DataTable(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, columns: List<TableColumn>, rows: List<JsonObject>, caption: String?, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {
         Column(Modifier.horizontalScroll(rememberScrollState())) {
             Row(Modifier.padding(vertical = 8.dp)) {
                 columns.forEach { col ->
                     Text(
-                        col["label"].str() ?: col["key"].str().orEmpty(),
+                        col.label,
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = if (col["align"].str() == "end") TextAlign.End else TextAlign.Start,
+                        textAlign = if (col.alignEnd) TextAlign.End else TextAlign.Start,
                         modifier = Modifier.width(120.dp).padding(horizontal = 6.dp),
                     )
                 }
@@ -280,17 +303,17 @@ internal fun A2Table(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
                 Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                     columns.forEach { col ->
                         Text(
-                            formatCell(row[col["key"].str().orEmpty()], col["format"].str()),
+                            formatCell(row[col.key], col.format),
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            textAlign = if (col["align"].str() == "end") TextAlign.End else TextAlign.Start,
+                            textAlign = if (col.alignEnd) TextAlign.End else TextAlign.Start,
                             modifier = Modifier.width(120.dp).padding(horizontal = 6.dp),
                         )
                     }
                 }
             }
         }
-        Caption(A2uiEval.stringOrNull(c.props["caption"], s))
+        Caption(caption)
     }
 }
 
