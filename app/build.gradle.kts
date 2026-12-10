@@ -37,6 +37,15 @@ android {
     }
 
     signingConfigs {
+        // One debug key for every build environment, committed in the repo (debug keys are not
+        // secret). Without it each machine or Hermes sandbox makes its own, and a debug build from
+        // one cannot update a debug install from another.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         create("release") {
             if (keystoreProperties.containsKey("storeFile")) {
                 // An absolute path, or one relative to key.properties.
