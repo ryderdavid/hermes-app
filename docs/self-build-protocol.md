@@ -145,3 +145,37 @@ accept it whether or not that session is open.
   `build.id`. They install as `com.ryderdavid.hermes_you.compose.dev`, beside the
   main app, signed with the repository's shared debug key.
 - Failed and abandoned runs stay in `selfbuild.list`.
+
+## 8. Server notes (added with the gateway implementation)
+
+These narrow or extend the sections above; clients should read them as part of the contract.
+
+- **Failed promote.** When a promote fails, the run is `failed` with
+  `error.phase: "promoting"`, `build` still holds the dev build (it is still the dev
+  channel's build), and `actions` includes `promote` as well as `retry`: the owner can
+  promote the same dev build again without a new agent run. Nothing on the main channel
+  changed.
+- **Interrupted runs.** A run cut off by a restart is `failed` with
+  `error.phase: "interrupted"`.
+- **Gateway promote** returns `promoting` and stays there across the live restart; the
+  run turns `promoted` or `failed` when the live deploy command has ended. The gateway
+  release branch moves only after the live deploy succeeded.
+- **Stable app rollback** cannot install an older APK over a newer one, so it rolls
+  forward: the promote's merge is reverted and a new version is released. The stable
+  channel's `current` is the new release, `previous` the rolled-back one.
+  `selfbuild.rollback` returns at once with the run still `promoted`; the run turns
+  `rolled_back` when the new release is published. If that release fails, the run stays
+  `promoted` with `error` set.
+- **Stable gateway rollback** likewise returns at once; the channels swap when the live
+  deploy of the previous commit has ended.
+- **Errors.** `-32004` unknown run id; `5081` a request the server refuses (wrong state,
+  nothing to roll back, feature turned off), with a sentence for the owner in `message`;
+  `5080` internal failure; `4000` invalid params (the existing contract check).
+- **Feature switch.** With `selfbuild.enabled` false (the default) a tagged message is an
+  ordinary message, `selfbuild.start` answers `5081`, and the read methods still work.
+- **Answering in chat.** While a run from a session is in `needs_input`, a tagged reply
+  in that session answers it: `@Hermes app` / `@Hermes gateway` for the target question,
+  any tagged text for "What should I fix or build?".
+- **Messaging chats while busy.** On a messaging platform a tagged message sent during a
+  running turn is handled when the session's queue reaches it (still without a turn and
+  without interrupting). In the app, dashboard and TUI the run is filed at once.

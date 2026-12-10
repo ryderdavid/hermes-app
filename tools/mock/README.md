@@ -118,18 +118,28 @@ Words in the request steer the run:
 
 - `fail`: the checks fail on the first attempt (`failed`, with an error and a log
   tail). Retry succeeds.
+- `nopromote`: the first promote fails (`failed`, error phase `promoting`, build
+  kept, actions `promote` and `retry`). Promoting again succeeds.
+- `interrupt`: the run fails as interrupted by a restart (error phase
+  `interrupted`), with `retry`.
+- `lost`: the message is stored and no run is filed, as when the gateway does not
+  pick the request up.
 - `ask`: the run stops at a question (`needs_input`) until it is answered. Only
   when the request carries no routing word such as `app:`.
 
 `selfbuild.promote` goes through `promoting` to `promoted` and moves the build to
-the main channel. `selfbuild.rollback` returns a channel to its previous build
-and marks the run whose build was current `rolled_back`. `selfbuild.start`,
+the main channel. `selfbuild.rollback` on dev swaps the channel's current and
+previous builds at once. On main it returns at once with the run still
+`promoted` and finishes about 6 seconds later: the app rolls forward to a new
+release, the gateway swaps back, and the run becomes `rolled_back`. Requests the
+gateway would refuse answer error 5081 with a sentence for the owner. `selfbuild.start`,
 `answer`, `abandon`, `retry`, `get`, `list` and `log` work as the protocol says,
 and `GET /api/selfbuild/runs` serves the list for polling.
 
 | Setting | Effect |
 |---|---|
 | `MOCK_SELFBUILD=0` | Answer as a gateway without self-build: method not found, REST 404. The app then hides the feature. |
+| `MOCK_SELFBUILD_ENABLED=0` | The feature switch is off: a tagged message is an ordinary one, `start` and `retry` answer 5081 "turned off", reading still works. `GET /api/selfbuild/mock?enabled=0\|1` changes it while the mock runs. |
 | `MOCK_SELFBUILD_APK=<path>` | The APK every app dev build serves at `/api/selfbuild/builds/<id>/apk`. Without it the download is a 404. |
 | `MOCK_SELFBUILD_VERSION=<name>` | That APK's `versionName` (default `3.0.0-compose.16-dev.2`). |
 | `MOCK_SELFBUILD_SPEED=<n>`, `--fast` | Run n times faster (`--fast` is 4). `GET /api/selfbuild/mock?speed=<n>` changes it while the mock runs. |

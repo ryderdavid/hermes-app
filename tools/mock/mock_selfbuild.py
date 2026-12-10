@@ -7,26 +7,35 @@ def init(host):
 
 def handles(method, params):
     if (method or "").startswith("selfbuild."): return True
-    return method == "prompt.submit" and SB_ON and sb_tag(params.get("text")) is not None
+    # With the feature switch off (protocol §8) a tagged message is an ordinary message.
+    return method == "prompt.submit" and SB_ON and SB_ENABLED[0] and sb_tag(params.get("text")) is not None
 
 async def rpc(method, params):
     """(result, error) for a tagged prompt.submit or a selfbuild.* call."""
     if method == "prompt.submit":
         # A tagged message files a run: stored, acknowledged later by the run, and no turn starts.
         record(params["session_id"], "user", params.get("text", ""))
-        sb_new(params.get("text", ""), params["session_id"])
+        # "lost": the message is stored but no run is filed, as if the gateway dropped it.
+        if not _re.search(r"\blost\b", params.get("text", "").lower()): sb_new(params.get("text", ""), params["session_id"])
         return {"ok": True}, None
     return await sb_rpc(method, params)
 
 # A message that starts with @Hermes files a run instead of starting a turn. The run walks
 # filing -> working -> checking -> building -> ready in about 12 s. Words in the request steer it:
-# "fail" fails the checks, "ask" stops at a question until it is answered. Environment:
+# "fail" fails the checks, "ask" stops at a question until it is answered, "interrupt" ends as a run
+# cut off by a restart, "nopromote" fails the first promote, "lost" files nothing. Environment:
+#   MOCK_SELFBUILD_ENABLED=0    the feature switch is off: lists answer, start and retry are refused (5081),
+#                               a tagged message is an ordinary one; also GET /api/selfbuild/mock?enabled=0|1
 #   MOCK_SELFBUILD=0            answer as a gateway without self-build (method not found, REST 404)
 #   MOCK_SELFBUILD_APK=<path>   the APK every app dev build serves (else its download is a 404)
 #   MOCK_SELFBUILD_VERSION=<v>  that APK's versionName (default 3.0.0-compose.16-dev.2)
 #   MOCK_SELFBUILD_SPEED=<n>    run n times faster; also GET /api/selfbuild/mock?speed=<n>, or --fast (4x)
 import os, re as _re
 SB_ON = os.environ.get("MOCK_SELFBUILD", "1") != "0"
+SB_ENABLED = [os.environ.get("MOCK_SELFBUILD_ENABLED", "1") != "0"]
+SB_OFF = {"code": 5081, "message": "Self-build is turned off (selfbuild.enabled in config.yaml)."}
+SB_PROMOTES = {}       # run id -> promotes tried
+def refused(message): return None, {"code": 5081, "message": message}
 SB_APK = os.environ.get("MOCK_SELFBUILD_APK")
 SB_APK_VERSION = os.environ.get("MOCK_SELFBUILD_VERSION", "3.0.0-compose.16-dev.2")
 SB_SPEED = [float(os.environ.get("MOCK_SELFBUILD_SPEED", "4" if "--fast" in sys.argv else "1"))]
@@ -79,10 +88,21 @@ def sb_tag(text):
     return None, rest.strip()
 
 SB_ACTIONS = {"filing": ["abandon"], "working": ["abandon"], "checking": ["abandon"], "building": ["abandon"], "needs_input": ["answer", "abandon"],
-              "ready": ["promote", "rollback", "abandon"], "promoting": [], "promoted": ["rollback"], "failed": ["retry"], "abandoned": ["retry"], "rolled_back": ["retry"]}
+              "ready": ["abandon"], "promoting": [], "promoted": [], "failed": ["retry"], "abandoned": ["retry"], "rolled_back": ["retry"]}
+
+def sb_actions(run):
+    """What the server accepts now, as the gateway decides it (service.actions_for)."""
+    state, build = run["state"], run.get("build"); actions = list(SB_ACTIONS.get(state, []))
+    promote_failed = state == "failed" and (run.get("error") or {}).get("phase") == "promoting"
+    if build and build["channel"] == "dev" and (state == "ready" or promote_failed): actions.append("promote")
+    if state in ("ready", "promoted") and build:
+        slot = SB_CHANNELS[build["target"]][build["channel"]]
+        if slot["current"] and slot["current"]["id"] == build["id"] and (slot["previous"] is not None or (build["target"], build["channel"]) == ("app", "stable")):
+            actions.append("rollback")
+    return actions
 
 async def sb_tell(run):
-    run["updated_at"] = time.time(); run["actions"] = list(SB_ACTIONS.get(run["state"], []))
+    run["updated_at"] = time.time(); run["actions"] = sb_actions(run)
     sid = (run.get("origin") or {}).get("session_id")
     params = {"type": "selfbuild.run", "payload": {"run": run, "channels": SB_CHANNELS}}
     if sid: params["session_id"] = sid
@@ -122,6 +142,9 @@ async def sb_walk(run, fresh=True):
             if sid: record(sid, "assistant", f"Filed {run['bead_id']} ({run['target']}). I'll tell you when a dev build is ready.")
         app = run["target"] == "app"
         await sb_step(run, "working", "Reading the code around it", 1.5)
+        if _re.search(r"\binterrupt", low) and run["attempt"] == 1:
+            run["error"] = {"phase": "interrupted", "summary": "The gateway restarted while this was running.", "log_tail": None}
+            run["state"] = "failed"; run["phase_text"] = None; await sb_tell(run); return
         await sb_step(run, "working", "Editing Composer.kt" if app else "Editing tui_gateway/server.py", 2)
         await sb_step(run, "checking", "Running unit tests", 1.5)
         if _re.search(r"\bfail", low) and run["attempt"] == 1:
@@ -159,11 +182,17 @@ async def sb_promote(run):
     target = run["target"]; rid = run["id"]
     await sb_step(run, "promoting", "Building the signed release" if target == "app" else "Deploying to the live gateway", 2.5)
     await sb_step(run, "promoting", "Publishing the release" if target == "app" else "Restarting the gateway", 2)
+    SB_PROMOTES[rid] = SB_PROMOTES.get(rid, 0) + 1
+    if _re.search(r"\bnopromote\b", run["request"].lower()) and SB_PROMOTES[rid] == 1:
+        # A failed promote (§8): the dev build stays, and it can be promoted again.
+        run["error"] = {"phase": "promoting", "summary": "The release build could not be signed." if target == "app" else "The live gateway did not come back healthy.",
+                        "log_tail": "hermes apk sign: the signing request was declined"}
+        run["state"] = "failed"; run["phase_text"] = None; await sb_tell(run); return
     n = next(SB_BUILD_IDS)
     version = "3.0.0-compose.17" if target == "app" else "0.14.3"
     build = sb_build(target, "stable", version, n, run["build"]["notes"], run["bead_id"], run["attempt"])
     ch = SB_CHANNELS[target]["stable"]; ch["previous"], ch["current"] = ch["current"], build
-    run["build"] = build; run["state"] = "promoted"; run["phase_text"] = None
+    run["build"] = build; run["error"] = None; run["state"] = "promoted"; run["phase_text"] = None
     SB_LOGS[rid].append(f"[{hms(time.time())}] promoted: {build['version']} is on main")
     if (run.get("origin") or {}).get("session_id"): record(run["origin"]["session_id"], "assistant", f"Promoted {run['bead_id']} to main: {build['version']}.")
     await sb_tell(run)
@@ -171,26 +200,58 @@ async def sb_promote(run):
 def sb_list(limit=50, include_closed=True):
     runs = sorted(SB_RUNS.values(), key=lambda r: -r["created_at"])
     if not include_closed: runs = [r for r in runs if r["state"] not in ("promoted", "failed", "abandoned", "rolled_back")]
+    for r in runs: r["actions"] = sb_actions(r)
     return {"runs": runs[:int(limit or 50)], "channels": SB_CHANNELS}
+
+async def sb_finish_stable_rollback(target, run):
+    """A stable rollback ends later (§8): the app rolls forward to a new release, the gateway swaps back."""
+    await asyncio.sleep(6 / SB_SPEED[0])
+    ch = SB_CHANNELS[target]["stable"]; gone = ch["current"]
+    if target == "app":
+        n = next(SB_BUILD_IDS)
+        ch["current"] = sb_build("app", "stable", "3.0.0-compose.%d" % (int(gone["version"].rsplit(".", 1)[1]) + 1), n, "- Takes back: " + run["title"] + ".", run["bead_id"])
+        ch["previous"] = gone
+    else:
+        ch["current"], ch["previous"] = ch["previous"], gone
+    run["state"] = "rolled_back"; run["phase_text"] = None
+    SB_LOGS[run["id"]].append(f"[{hms(time.time())}] rolled back: main is now {ch['current']['version']}")
+    await sb_tell(run)
 
 async def sb_rpc(method, params):
     """(result, error) for a selfbuild.* call."""
     if not SB_ON: return None, {"code": -32601, "message": "Method not found"}
     if method == "selfbuild.list": return sb_list(params.get("limit", 50), params.get("include_closed", True)), None
     if method == "selfbuild.start":
-        if not (params.get("text") or "").strip(): return None, {"code": -32602, "message": "text is required"}
+        # The switch is checked before anything else, as on the gateway: the app probes with a bad target.
+        if not SB_ENABLED[0]: return None, SB_OFF
+        if params.get("target") not in (None, "app", "gateway"): return refused("target must be app or gateway")
+        if not (params.get("text") or "").strip(): return refused("Say what to fix or build.")
         return {"run": sb_new(params["text"], params.get("session_id"), params.get("target"))}, None
     if method == "selfbuild.rollback":
         target, channel = params.get("target"), params.get("channel")
         ch = (SB_CHANNELS.get(target) or {}).get(channel)
-        if ch is None or ch["previous"] is None: return None, {"code": -32602, "message": "nothing to roll back to"}
-        gone = ch["current"]; ch["current"], ch["previous"] = ch["previous"], None
-        run = next((r for r in SB_RUNS.values() if r.get("build") and gone and r["build"]["id"] == gone["id"]), None)
+        if ch is None: return refused("target must be app or gateway, channel dev or stable")
+        gone = ch["current"]
+        if gone is None: return refused(f"The {target} {channel} channel has no build to roll back.")
+        run = next((r for r in SB_RUNS.values() if r.get("build") and r["build"]["id"] == gone["id"]), None)
+        if channel == "stable":
+            # Returns at once with the run still promoted; the channels change when the work has ended.
+            if run is None: return refused("The current build was not made by self-build, so there is nothing to take back.")
+            if target == "gateway" and ch["previous"] is None: return refused("The live gateway has no previous build recorded.")
+            run["phase_text"] = "Rolling back: building a release without this change" if target == "app" else "Rolling the live gateway back"
+            await sb_tell(run); SB_TASKS[run["id"]] = asyncio.create_task(sb_finish_stable_rollback(target, run))
+            return {"channels": SB_CHANNELS, "run": run}, None
+        if ch["previous"] is None: return refused(f"The {target} dev channel has no previous build to return to.")
+        ch["current"], ch["previous"] = ch["previous"], gone
+        back = next((r for r in SB_RUNS.values() if r.get("build") and r["build"]["id"] == ch["current"]["id"]), None)
         if run is not None:
-            run["state"] = "rolled_back"; run["phase_text"] = None
+            run["state"] = "rolled_back"; run["phase_text"] = "Rolled back by the owner"
             SB_LOGS[run["id"]].append(f"[{hms(time.time())}] rolled back: {channel} returns to {ch['current']['version']}")
             await sb_tell(run)
-        return {"channels": SB_CHANNELS, "run": run}, None
+        if back is not None:
+            if back["state"] == "rolled_back": back["state"] = "ready"; back["phase_text"] = None
+            await sb_tell(back)
+        return ({"channels": SB_CHANNELS, "run": run} if run is not None else {"channels": SB_CHANNELS}), None
     run = SB_RUNS.get(params.get("id"))
     if run is None: return None, {"code": -32004, "message": "unknown self-build run"}
     rid = run["id"]; state = run["state"]
@@ -198,7 +259,9 @@ async def sb_rpc(method, params):
     if method == "selfbuild.log":
         return {"text": "\n".join(SB_LOGS.get(rid, [])[-int(params.get("tail") or 200):])}, None
     action = method.split(".", 1)[1]
-    if action not in SB_ACTIONS.get(state, []): return None, {"code": -32602, "message": f"cannot {action} a run that is {state}"}
+    if action not in sb_actions(run):
+        return refused("Only a run with a ready dev build can be promoted." if action == "promote" else "Only a failed or abandoned run can be retried." if action == "retry" else f"A run that is {state} cannot take that.")
+    if action == "retry" and not SB_ENABLED[0]: return None, SB_OFF
     if action == "answer":
         fut = SB_ANSWERS.get(rid)
         if fut and not fut.done(): fut.set_result(params.get("option_id") or params.get("text") or "")
@@ -213,7 +276,7 @@ async def sb_rpc(method, params):
         SB_LOGS[rid].append(f"[{hms(time.time())}] retry: attempt {run['attempt']}")
         await sb_tell(run); SB_TASKS[rid] = asyncio.create_task(sb_walk(run, fresh=False))
     elif action == "promote":
-        run["state"] = "promoting"; run["phase_text"] = "Starting"; await sb_tell(run)
+        run["state"] = "promoting"; run["phase_text"] = "Promoting to main"; run["error"] = None; await sb_tell(run)
         SB_TASKS[rid] = asyncio.create_task(sb_promote(run))
     return {"run": run}, None
 
@@ -224,7 +287,8 @@ def sb_route(method, p, q):
     if p == "/api/selfbuild/runs": return sb_list(q.get("limit", 50))
     if p == "/api/selfbuild/mock":
         if "speed" in q: SB_SPEED[0] = max(0.1, float(q["speed"]))
-        return {"speed": SB_SPEED[0], "apk": SB_APK}
+        if "enabled" in q: SB_ENABLED[0] = str(q["enabled"]) not in ("0", "false")
+        return {"speed": SB_SPEED[0], "apk": SB_APK, "enabled": SB_ENABLED[0]}
     m = _re.match(r"/api/selfbuild/builds/([^/]+)/apk$", p)
     if m and m.group(1).startswith("app-") and SB_APK and os.path.exists(SB_APK):
         return Raw(open(SB_APK, "rb").read(), "application/vnd.android.package-archive")
