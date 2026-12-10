@@ -9,7 +9,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -109,9 +112,19 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(route.prefill.orEmpty(), TextRange(route.prefill?.length ?: 0)))
+    val draft by vm.draft.collectAsStateWithLifecycle()
+    LaunchedEffect(route.prefill) {
+        route.prefill?.let(vm::initDraftIfEmpty)
     }
+    val text = TextFieldValue(
+        text = draft.text,
+        selection = TextRange(
+            draft.selectionStart.coerceIn(0, draft.text.length),
+            draft.selectionEnd.coerceIn(0, draft.text.length),
+        ),
+    )
+    var composerFolded by rememberSaveable { mutableStateOf(false) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var showModels by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
 
@@ -129,8 +142,8 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
         com.ryderdavid.hermes.data.files.FileReferences.pending.collect { pending ->
             if (vm.controller.key in pending) {
                 val path = com.ryderdavid.hermes.data.files.FileReferences.take(vm.controller.key) ?: return@collect
-                val next = com.ryderdavid.hermes.data.files.FileReferences.insert(text.text, path)
-                text = TextFieldValue(next, TextRange(next.length))
+                val next = com.ryderdavid.hermes.data.files.FileReferences.insert(vm.draft.value.text, path)
+                vm.updateDraft(next, next.length, next.length)
             }
         }
     }
@@ -173,8 +186,36 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
         contentWindowInsets = WindowInsets(0),
         containerColor = MaterialTheme.colorScheme.surface,
     ) { padding ->
+        val foldOnScrollUp = remember(focusManager) {
+            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                override fun onPreScroll(
+                    available: androidx.compose.ui.geometry.Offset,
+                    source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+                ): androidx.compose.ui.geometry.Offset {
+                    // In reverseLayout = true, dragging finger down (positive y) scrolls UP to older messages.
+                    if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput && available.y > 4f && !composerFolded) {
+                        composerFolded = true
+                        focusManager.clearFocus()
+                    }
+                    return androidx.compose.ui.geometry.Offset.Zero
+                }
+            }
+        }
         Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .nestedScroll(foldOnScrollUp)
+                    .pointerInput(Unit) {
+                        detectTapGestures {
+                            if (!composerFolded) {
+                                composerFolded = true
+                                focusManager.clearFocus()
+                            }
+                        }
+                    },
+            ) {
                 when {
                     state.loadingHistory && state.items.isEmpty() -> LoadingState()
                     state.items.isEmpty() && !state.running -> EmptyChat(state.connecting, state.sessionId == null && state.error != null, vm::retry)
@@ -187,10 +228,10 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         if (state.running) {
-                            item(key = "status") { WorkingLine(state.status, state.turnStartedAt, Modifier.widthIn(max = 840.dp).animateItem()) }
+                            item(key = "status") { WorkingLine(state.status, state.turnStartedAt, Modifier.widthIn(max = 840.dp)) }
                         }
                         items(reversed, key = { it.key }, contentType = { it::class }) { item ->
-                            val m = Modifier.widthIn(max = 840.dp).animateItem()
+                            val m = Modifier.widthIn(max = 840.dp)
                             when (item) {
                                 is TranscriptItem.Message -> if (item.role == Role.User) UserMessage(item, m, client.chatDensity, client.showMessageMetadata)
                                     else AssistantMessage(item, settings.showReasoning, m, client.showMessageMetadata)
@@ -218,7 +259,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
             Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
                 Composer(
                     text = text,
-                    onTextChange = { text = it },
+                    onTextChange = { vm.updateDraft(it.text, it.selection.start, it.selection.end) },
                     attachments = composer.attachments,
                     attaching = composer.attaching,
                     running = state.running,
@@ -227,7 +268,6 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     modelLabel = state.model?.label,
                     onSend = {
                         vm.send(text.text)
-                        text = TextFieldValue("")
                         scope.launch { listState.animateScrollToItem(0) }
                     },
                     onStop = vm::stop,
@@ -236,11 +276,16 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     onRemoveAttachment = vm::removeAttachment,
                     onOpenModels = { vm.loadModels(); showModels = true },
                     listening = listening,
+                    folded = composerFolded,
+                    onUnfold = { composerFolded = false },
                     voiceInput = {
                         DictationButton(
                             text = text,
-                            onTextChange = { text = it },
-                            onListeningChange = { listening = it },
+                            onTextChange = { vm.updateDraft(it.text, it.selection.start, it.selection.end) },
+                            onListeningChange = {
+                                listening = it
+                                if (it) composerFolded = false
+                            },
                             onError = { scope.launch { snackbar.showSnackbar(it) } },
                         )
                     },

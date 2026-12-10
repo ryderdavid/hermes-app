@@ -13,6 +13,7 @@ import com.ryderdavid.hermes.core.network.friendlyMessage
 import com.ryderdavid.hermes.data.chat.Attachment
 import com.ryderdavid.hermes.data.chat.ChatController
 import com.ryderdavid.hermes.data.chat.ChatState
+import com.ryderdavid.hermes.data.chat.DraftState
 import com.ryderdavid.hermes.data.chat.RequestAnswer
 import com.ryderdavid.hermes.data.workspace.Workspace
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,12 @@ class ChatViewModel(
 ) : ViewModel() {
     val controller: ChatController = chatKey?.let { workspace.chatByKey(it) } ?: workspace.chat(sessionId, projectId)
     val chat: StateFlow<ChatState> = controller.state
+    val draft: StateFlow<DraftState> = controller.draft
+
+    fun updateDraft(text: String, selectionStart: Int = text.length, selectionEnd: Int = text.length) =
+        controller.updateDraft(text, selectionStart, selectionEnd)
+
+    fun initDraftIfEmpty(prefill: String) = controller.initDraftIfEmpty(prefill)
 
     private val _composer = MutableStateFlow(ComposerState())
     val composer: StateFlow<ComposerState> = _composer.asStateFlow()

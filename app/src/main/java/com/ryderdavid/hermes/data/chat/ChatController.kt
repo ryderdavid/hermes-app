@@ -40,6 +40,13 @@ data class ChatState(
 /** What a finished turn reports, for notifications. */
 data class TurnOutcome(val chatKey: String, val sessionId: String?, val title: String?, val preview: String?, val error: String?)
 
+/** Unsent composer draft held in [ChatController] so rotation and navigation never lose it. */
+data class DraftState(
+    val text: String = "",
+    val selectionStart: Int = 0,
+    val selectionEnd: Int = 0,
+)
+
 /**
  * One chat's live state. Lives in the workspace scope, not the screen, so a
  * turn keeps streaming when the person leaves the chat.
@@ -63,6 +70,21 @@ class ChatController(
 ) {
     private val _state = MutableStateFlow(ChatState(sessionId = initialSessionId, canAnswerRequests = supportsRequests))
     val state: StateFlow<ChatState> = _state.asStateFlow()
+
+    private val _draft = MutableStateFlow(DraftState())
+    val draft: StateFlow<DraftState> = _draft.asStateFlow()
+
+    fun updateDraft(text: String, selectionStart: Int = text.length, selectionEnd: Int = text.length) {
+        val start = selectionStart.coerceIn(0, text.length)
+        val end = selectionEnd.coerceIn(0, text.length)
+        _draft.value = DraftState(text, start, end)
+    }
+
+    fun initDraftIfEmpty(prefill: String) {
+        if (prefill.isNotEmpty() && _draft.value.text.isEmpty()) {
+            _draft.value = DraftState(prefill, prefill.length, prefill.length)
+        }
+    }
 
     private val _threadSignals = kotlinx.coroutines.flow.MutableSharedFlow<ChatEvent.ThreadSignal>(extraBufferCapacity = 256)
     /** This chat's thread events (`subagent.*`, `session.info`), for the threads controller. */
@@ -150,6 +172,7 @@ class ChatController(
     fun send(text: String, attachments: List<Attachment> = emptyList()) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() && attachments.isEmpty()) return
+        _draft.value = DraftState()
         val history = _state.value.items.filterIsInstance<TranscriptItem.Message>()
             .filter { it.text.isNotBlank() && !it.failed }
             .map { (if (it.role == Role.User) "user" else "assistant") to it.text }
