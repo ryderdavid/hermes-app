@@ -201,7 +201,7 @@ def sb_list(limit=50, include_closed=True):
     runs = sorted(SB_RUNS.values(), key=lambda r: -r["created_at"])
     if not include_closed: runs = [r for r in runs if r["state"] not in ("promoted", "failed", "abandoned", "rolled_back")]
     for r in runs: r["actions"] = sb_actions(r)
-    return {"runs": runs[:int(limit or 50)], "channels": SB_CHANNELS}
+    return {"runs": runs[:int(limit or 50)], "channels": SB_CHANNELS, "enabled": SB_ENABLED[0]}
 
 async def sb_finish_stable_rollback(target, run):
     """A stable rollback ends later (§8): the app rolls forward to a new release, the gateway swaps back."""

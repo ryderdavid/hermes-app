@@ -48,13 +48,10 @@ gateway's run and channel objects; the app invents no state of its own.
   `GET /api/selfbuild/runs` without a socket (read-only then). `supported` is false until a
   list or an event succeeds, and after "method not found" or a REST 404; while false, the
   mention suggestion, the chips, the page, the More row and the Home card are all absent.
-- **Supported and enabled are separate.** `selfbuild.list` does not say whether the feature
-  switch is on (protocol §8), so after each list over the socket the repository sends
-  `selfbuild.start` with an empty text and the target `none`. The gateway checks the switch
-  before the target, so the answer is always a 5081 refusal that files nothing: "turned off"
-  means disabled, anything else means enabled. `canTag` (supported, enabled, socket) gates the
-  mention, the report offer and "New improvement"; reading stays on `supported`. An `enabled`
-  field in the list would replace the probe.
+- **Supported and enabled are separate.** `selfbuild.list` and the REST list carry
+  `enabled` (protocol §8); a missing field means on. A 5081 "turned off" on any call also
+  turns it off. `canTag` (supported, enabled, socket) gates the mention, the report offer and
+  "New improvement"; reading stays on `supported`.
 - **Refusals.** Error 5081 becomes `SelfBuildRefused` and its message is shown verbatim.
 - **Promote across a restart.** `promote` marks the run promoting at once. A lost socket
   (this app's code -1, or any non-RPC failure) is not an error: the run stays promoting and

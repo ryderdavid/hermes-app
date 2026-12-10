@@ -179,6 +179,24 @@ class ImprovementModelTest {
         assertEquals("Rolling back failed: The release could not be published.", m.detail)
     }
 
+    @Test fun aGatewayBuildWearsAServerMarkNotAPhone() {
+        val build = Build(id = "gateway-dev-3", targetWire = "gateway", channel = "dev", version = "0.14.3-dev.3", gateway = GatewayInfo("https://host:9121", 8652, true))
+        assertEquals(ChipGlyph.ReadyGateway, chip(run("ready", build, target = "gateway"), status = null).glyph)
+        assertEquals(ChipGlyph.Ready, chip(run("ready", app()), InstallStatus.Update).glyph)
+    }
+
+    @Test fun rollBackIsNotOfferedToABuildThatWasItselfRolledBack() {
+        val v17 = app("3.0.0-compose.17", main).copy(id = "app-main-17", channel = "stable")
+        val v18 = app("3.0.0-compose.18", main).copy(id = "app-main-18", channel = "stable")
+        val channel = Channel(current = v18, previous = v17)
+        assertEquals(v17, rollbackTarget(channel, emptyList()))
+        assertEquals(v17, rollbackTarget(channel, listOf(run("promoted", v17))))
+        // After a main rollback the gateway lists the build just taken off as "previous".
+        assertNull(rollbackTarget(channel, listOf(run("rolled_back", v17))))
+        assertNull(rollbackTarget(channel, listOf(run("rolled_back", v17.copy(id = "other")))))
+        assertNull(rollbackTarget(Channel(current = v18), emptyList()))
+    }
+
     @Test fun notesThatOnlyRepeatTheTitleAreLeftOut() {
         assertNull(chipNotes(null, "Model picker flickers"))
         assertNull(chipNotes("  \n", "Model picker flickers"))

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -86,6 +87,7 @@ fun glyphIcon(glyph: ChipGlyph): ImageVector = when (glyph) {
     ChipGlyph.Loading -> Icons.Rounded.SystemUpdate
     ChipGlyph.Question -> Icons.AutoMirrored.Rounded.HelpOutline
     ChipGlyph.Ready -> Icons.Rounded.SystemUpdate
+    ChipGlyph.ReadyGateway -> Icons.Rounded.Dns
     ChipGlyph.OnMain -> Icons.Rounded.CheckCircle
     ChipGlyph.Failed -> Icons.Rounded.ErrorOutline
     ChipGlyph.Stopped -> Icons.Rounded.Block
@@ -146,6 +148,7 @@ fun ImprovementChip(run: Run, actions: ImprovementActions, modifier: Modifier = 
     val busyOp = actions.working[run.id]
     val asking = model.asks
     val fade = effectSpec<Float>()
+    val reviewOnTop = model.primary != null && model.tonal != null && model.secondary?.action == ChipAction.Review
     Surface(
         onClick = { actions.review(run) },
         shape = MaterialTheme.shapes.extraLarge,
@@ -176,6 +179,10 @@ fun ImprovementChip(run: Run, actions: ImprovementActions, modifier: Modifier = 
                         )
                     }
                 }
+                // With two buttons below there is no room for a third on a folded screen: Review sits up here.
+                if (reviewOnTop) model.secondary?.let { button ->
+                    TextButton(onClick = { actions.perform(run, button.action) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(button.label, maxLines = 1) }
+                }
             }
             AnimatedContent(model.detail, transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) }, label = "detail") { detail ->
                 if (detail != null) {
@@ -199,7 +206,7 @@ fun ImprovementChip(run: Run, actions: ImprovementActions, modifier: Modifier = 
                 else LinearWavyProgressIndicator(Modifier.fillMaxWidth())
             }
             if (asking) QuestionAnswers(run, enabled = busyOp == null, onAnswer = { option, text -> actions.answer(run, option, text) })
-            if (model.primary != null || model.tonal != null || model.secondary != null) {
+            if (model.primary != null || model.tonal != null || (model.secondary != null && !reviewOnTop)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     model.primary?.let { button ->
                         val working = busyOp != null && button.action == ChipAction.Retry
@@ -224,8 +231,8 @@ fun ImprovementChip(run: Run, actions: ImprovementActions, modifier: Modifier = 
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(button.label, maxLines = 1) }
                     }
-                    model.secondary?.let { button ->
-                        TextButton(onClick = { actions.perform(run, button.action) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(button.label) }
+                    if (!reviewOnTop) model.secondary?.let { button ->
+                        TextButton(onClick = { actions.perform(run, button.action) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(button.label, maxLines = 1) }
                     }
                 }
             }

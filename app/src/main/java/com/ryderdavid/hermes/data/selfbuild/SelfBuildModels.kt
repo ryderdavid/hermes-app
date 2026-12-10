@@ -156,7 +156,7 @@ data class Channels(val app: ChannelPair = ChannelPair(), val gateway: ChannelPa
 }
 
 /** The body of `selfbuild.list` and `GET /api/selfbuild/runs`. */
-data class RunList(val runs: List<Run>, val channels: Channels?)
+data class RunList(val runs: List<Run>, val channels: Channels?, val enabled: Boolean = true)
 
 object SelfBuildWire {
     const val EVENT = "selfbuild.run"
@@ -175,6 +175,7 @@ object SelfBuildWire {
 
     fun list(element: JsonElement?): RunList {
         val o = element.obj ?: JsonObject(emptyMap())
-        return RunList(o.arrAt("runs")?.mapNotNull(::run).orEmpty(), channels(o["channels"]))
+        val enabled = (o["enabled"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.lowercase() != "false"
+        return RunList(o.arrAt("runs")?.mapNotNull(::run).orEmpty(), channels(o["channels"]), enabled)
     }
 }

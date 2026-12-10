@@ -25,8 +25,9 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class SelfBuildRepositoryTest {
     private fun runJson(run: Run): JsonObject = HermesJson.encodeToJsonElement(Run.serializer(), run).jsonObject
-    private fun listJson(vararg runs: Run, channels: Channels = Channels()): JsonElement = buildJsonObject {
+    private fun listJson(vararg runs: Run, channels: Channels = Channels(), enabled: Boolean? = null): JsonElement = buildJsonObject {
         put("runs", buildJsonArray { runs.forEach { add(runJson(it)) } })
+        enabled?.let { put("enabled", it) }
         put("channels", HermesJson.encodeToJsonElement(Channels.serializer(), channels))
     }
 
@@ -95,8 +96,8 @@ class SelfBuildRepositoryTest {
         assertTrue(h.repo.supported.value)
         assertEquals(listOf("a"), h.repo.runs.value.map { it.id })
         assertEquals("app-dev-0007", h.repo.channels.value.app.dev.current?.id)
-        // The list, then the question the list cannot answer: is the feature switched on?
-        assertEquals(listOf("selfbuild.list", "selfbuild.start"), h.backend.calls)
+        // One call: the list says everything, the feature switch included.
+        assertEquals(listOf("selfbuild.list"), h.backend.calls)
         assertTrue(h.store.supported("c1"))
     }
 
@@ -113,16 +114,9 @@ class SelfBuildRepositoryTest {
 
     private fun refusal(message: String) = RpcException(5081, message)
 
-    @Test fun theFeatureSwitchIsReadFromARefusalThatFilesNothing() = test {
-        var off = true
-        val probes = mutableListOf<JsonObject>()
-        val h = Harness(this, FakeBackend(rpc = { method, params ->
-            if (method == "selfbuild.start") {
-                probes += params
-                throw refusal(if (off) "Self-build is turned off (selfbuild.enabled in config.yaml)." else "target must be app or gateway")
-            }
-            listJson(run("a", "ready"))
-        }))
+    @Test fun theFeatureSwitchTravelsWithTheList() = test {
+        var enabled: Boolean? = false
+        val h = Harness(this, FakeBackend(rpc = { _, _ -> listJson(run("a", "ready"), enabled = enabled) }))
         assertTrue(h.repo.enabled.value)
         h.repo.refresh()
         // Off: the page still lists, and nothing takes a tag as a request.
@@ -130,19 +124,20 @@ class SelfBuildRepositoryTest {
         assertFalse(h.repo.enabled.value)
         assertFalse(h.repo.canTag)
         assertEquals(listOf("a"), h.repo.runs.value.map { it.id })
-        // The probe names a target no gateway accepts, so it can never file a run.
-        assertEquals("\"none\"", probes.single()["target"].toString())
-        off = false
+        enabled = true
         h.repo.refresh()
-        assertTrue(h.repo.enabled.value)
         assertTrue(h.repo.canTag)
+        // A gateway that does not send the field is on.
+        enabled = false; h.repo.refresh(); enabled = null; h.repo.refresh()
+        assertTrue(h.repo.enabled.value)
+        // Listing asks nothing else of the gateway.
+        assertTrue(h.backend.calls.all { it == "selfbuild.list" })
     }
 
     @Test fun aRefusalCarriesTheGatewaysOwnSentence() = test {
         val h = Harness(this, FakeBackend(rpc = { method, params ->
             when {
                 method == "selfbuild.list" -> listJson(run("a", "failed", actions = listOf("retry")))
-                method == "selfbuild.start" && params["target"].toString() == "\"none\"" -> throw refusal("target must be app or gateway")
                 method == "selfbuild.retry" -> throw refusal("Self-build is turned off (selfbuild.enabled in config.yaml).")
                 else -> throw refusal("Only a run with a ready dev build can be promoted.")
             }

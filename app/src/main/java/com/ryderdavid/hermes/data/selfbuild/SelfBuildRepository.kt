@@ -133,11 +133,12 @@ class SelfBuildRepository(
             store.setSupported(connectionId, true)
             _supported.value = true
             _error.value = null
+            // The feature switch travels with the list; a gateway that does not send it is on.
+            _enabled.value = listed.enabled
             listed.channels?.let(::setChannels)
             _runs.update { replaceRuns(it, listed.runs) }
             listedOnce = true
             tellNew()
-            probeEnabled()
         } finally {
             _refreshing.value = false
             refreshLock.unlock()
@@ -181,23 +182,6 @@ class SelfBuildRepository(
         val (target, channel) = key.split(':', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
         val pair = BuildTarget.fromWire(target)?.let(channels::of) ?: return null
         return (if (channel == SelfBuildWire.CHANNEL_STABLE) pair.stable else pair.dev).current?.id
-    }
-
-    /**
-     * Asks whether the feature switch is on. The lists do not say, so this sends a `start`
-     * the gateway must refuse either way: the switch is checked before the target, and a
-     * request with an impossible target files nothing. Only "turned off" means off.
-     */
-    private suspend fun probeEnabled() {
-        if (!backend.hasSocket || !backend.socketReady) return
-        try {
-            backend.rpc("selfbuild.start", buildJsonObject { put("text", ""); put("target", PROBE_TARGET) })
-        } catch (e: RpcException) {
-            if (e.code == REFUSED) _enabled.value = !isTurnedOff(e.message)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-        }
     }
 
     private suspend fun unsupported(): JsonElement? {
@@ -330,7 +314,6 @@ class SelfBuildRepository(
         /** A request the server refuses, with a sentence for the owner (§8). */
         const val REFUSED = 5081
         const val TRANSPORT_LOST = -1
-        internal const val PROBE_TARGET = "none"
 
         internal fun isTurnedOff(message: String?): Boolean = message.orEmpty().contains("turned off", ignoreCase = true)
 

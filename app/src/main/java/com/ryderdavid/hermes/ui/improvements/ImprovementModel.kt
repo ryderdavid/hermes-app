@@ -1,6 +1,8 @@
 package com.ryderdavid.hermes.ui.improvements
 
+import com.ryderdavid.hermes.data.selfbuild.Build
 import com.ryderdavid.hermes.data.selfbuild.BuildTarget
+import com.ryderdavid.hermes.data.selfbuild.Channel
 import com.ryderdavid.hermes.data.selfbuild.Run
 import com.ryderdavid.hermes.data.selfbuild.RunAction
 import com.ryderdavid.hermes.data.selfbuild.RunState
@@ -16,7 +18,7 @@ import com.ryderdavid.hermes.data.update.InstallStatus
 
 enum class ChipTone { Progress, Attention, Ready, Success, Error, Quiet }
 
-enum class ChipGlyph { Loading, Question, Ready, OnMain, Failed, Stopped, RolledBack }
+enum class ChipGlyph { Loading, Question, Ready, ReadyGateway, OnMain, Failed, Stopped, RolledBack }
 
 /** The one-tap actions a chip can carry. */
 enum class ChipAction { Install, Open, AllowInstalls, Review, Retry, Details, Promote, OpenGateway, StopInstall }
@@ -112,7 +114,7 @@ fun chipModel(run: Run, status: InstallStatus?, install: InstallState, selfPacka
             glyph = ChipGlyph.Question,
             asks = run.can(RunAction.ANSWER),
         )
-        RunState.Ready -> withBuild(run, base.copy(detail = chipNotes(build?.notes, base.title), tone = ChipTone.Ready, glyph = ChipGlyph.Ready), status, install, selfPackage)
+        RunState.Ready -> withBuild(run, base.copy(detail = chipNotes(build?.notes, base.title), tone = ChipTone.Ready, glyph = if (run.target == BuildTarget.Gateway) ChipGlyph.ReadyGateway else ChipGlyph.Ready), status, install, selfPackage)
         RunState.Promoted -> {
             // A rollback that could not finish leaves the run on main, with the reason (§8).
             val failed = run.error?.summary?.takeIf { it.isNotBlank() }
@@ -323,6 +325,19 @@ fun homeRuns(runs: List<Run>, nowSeconds: Double, installed: (Run) -> Boolean = 
         (it.state == RunState.Failed && nowSeconds - it.updatedAt < 24 * 3600)
 }.sortedBy {
     when (it.state) { RunState.NeedsInput -> 0; RunState.Ready -> 1; else -> 2 }
+}
+
+/**
+ * The build "Roll back" on [channel] would return to, or null when the control should not show:
+ * nothing earlier, the same as what runs, or the build of a run that was itself rolled back
+ * (after a main rollback the gateway lists the build just taken off as the previous one).
+ */
+fun rollbackTarget(channel: Channel, runs: List<Run>): Build? = channel.rollbackTo?.takeIf { back ->
+    runs.none { run ->
+        run.state == RunState.RolledBack && run.build?.let { b ->
+            b.id == back.id || (b.target == back.target && b.version.isNotBlank() && b.version == back.version)
+        } == true
+    }
 }
 
 /** "12.3 MB" */

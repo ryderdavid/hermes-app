@@ -305,7 +305,8 @@ private fun ChannelRow(name: String, target: BuildTarget, channel: String, state
     val current = state.current
     val rollingBack = "${target.wire}:$channel" in pending
     val rollbackBusy = rollingBack || actions.working[ImprovementActions.rollbackKey(target, channel)] != null
-    val back = state.rollbackTo?.takeIf { actions.canAct }
+    val runs by LocalWorkspace.current.selfBuild.runs.collectAsStateWithLifecycle()
+    val back = rollbackTarget(state, runs)?.takeIf { actions.canAct }
     val note = when {
         rollingBack -> "Rolling back…"
         current == null -> null
