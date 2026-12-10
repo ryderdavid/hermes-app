@@ -215,7 +215,7 @@ private fun Body(entry: SurfaceEntry, env: SurfaceEnv, prefs: SurfacePrefs, enab
         envelope == null && entry.stream != null -> {
             // A card still being written: its parts so far, read-only, never mixed into a committed revision.
             val doc = remember(entry.stream.messages) { runCatching { A2uiDocument.build(entry.stream.messages, strict = false) }.getOrNull() }
-            if (doc?.root != null) A2uiSurface(doc, enabled = false, onAction = { _, _ -> }, openUrl = {})
+            if (doc?.root != null) A2uiSurface(doc, enabled = false, onAction = { _, _ -> }, openUrl = {}, local = env.store.local, surfaceId = entry.surfaceId)
             else Skeleton(entry.stream.sizeHint)
         }
         envelope == null || (!envelope.hasPayload && envelope.renderer != SurfaceRendererId.MCP_APP) -> when {
@@ -239,7 +239,7 @@ private fun RendererBody(entry: SurfaceEntry, envelope: SurfaceEnvelope, env: Su
                 runCatching { A2uiDocument.build(envelope.a2uiMessages ?: throw A2uiProblem("no_messages"), envelope.surfaceId) }
             }
             val doc = built.getOrNull()
-            if (doc == null) FallbackBody(entry, null) else A2uiSurface(doc, enabled, onAction, openUrl)
+            if (doc == null) FallbackBody(entry, null) else A2uiSurface(doc, enabled, onAction, openUrl, local = env.store.local, surfaceId = envelope.surfaceId)
         }
         SurfaceRendererId.VEGA_LITE -> VegaLiteCard(envelope, envelope.sizeHint?.blocks?.firstOrNull { it.kind == SurfaceSizeBlockKind.Chart }?.aspect)
         SurfaceRendererId.CANVAS -> CanvasCard(entry, envelope, env, editable = !envelope.status.isClosed || envelope.status == SurfaceStatus.Unknown)

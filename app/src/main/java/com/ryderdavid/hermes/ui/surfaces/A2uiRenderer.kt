@@ -52,8 +52,8 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,6 +70,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
+import com.ryderdavid.hermes.data.surfaces.SurfaceLocalState
+import com.ryderdavid.hermes.data.surfaces.SurfaceLocalStore
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiComponent
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiDocument
 import com.ryderdavid.hermes.data.surfaces.a2ui.A2uiEval
@@ -90,7 +92,8 @@ import java.time.ZoneOffset
 
 /**
  * Everything an A2UI component needs while drawing: the document, the
- * person's working copy of the data model, and where actions go.
+ * person's working copy of the data model, how they left the card's view
+ * (open tab, sort, step) and where actions go.
  */
 internal class A2uiCtx(
     val doc: A2uiDocument,
@@ -99,7 +102,14 @@ internal class A2uiCtx(
     val enabled: Boolean,
     val onAction: (String, JsonObject) -> Unit,
     val openUrl: (String) -> Unit,
-)
+    private val view: Map<String, String> = emptyMap(),
+    private val setView: (String, String?) -> Unit = { _, _ -> },
+) {
+    /** One piece of [c]'s view state; a template item keeps its own. */
+    fun viewOf(c: A2uiComponent, s: A2uiScope, slot: String): String? = view[SurfaceLocalState.viewKey(c.id, slot + s.basePath.orEmpty())]
+
+    fun setViewOf(c: A2uiComponent, s: A2uiScope, slot: String, value: String?) = setView(SurfaceLocalState.viewKey(c.id, slot + s.basePath.orEmpty()), value)
+}
 
 /** The deepest a component tree is drawn; deeper nesting is a broken payload. */
 private const val MAX_DEPTH = 24
@@ -109,6 +119,11 @@ private const val MAX_DEPTH = 24
  * component of the Hermes catalog has a Compose counterpart, so no A2UI
  * card needs the WebView host. [enabled] is false for a closed card (its
  * inputs show what was answered but take nothing).
+ *
+ * What the person sets on the card (values, open tab) is kept in [local]
+ * under [surfaceId], so it is still there when the card scrolls back into
+ * the transcript or takes a new revision. Without a store the values last
+ * as long as the composition.
  */
 @Composable
 fun A2uiSurface(
@@ -117,9 +132,25 @@ fun A2uiSurface(
     onAction: (String, JsonObject) -> Unit,
     openUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
+    local: SurfaceLocalStore? = null,
+    surfaceId: String? = doc.surfaceId,
 ) {
-    var data by remember(doc) { mutableStateOf(doc.dataModel) }
-    val ctx = A2uiCtx(doc, data, { path, value -> data = JsonPointer.set(data, path, value) }, enabled, onAction, openUrl)
+    val store = local ?: remember { SurfaceLocalStore() }
+    val key = surfaceId.orEmpty()
+    // Held as snapshot state and written through, so a text field sees its own keystroke at once.
+    var state by remember(store, key) { mutableStateOf(store.state(key)) }
+    LaunchedEffect(store, key) { store.states.collect { state = it[key] ?: SurfaceLocalState() } }
+    fun write(next: SurfaceLocalState) {
+        state = next
+        store.update(key) { next }
+    }
+    // A new revision keeps the values whose key it still has with the same type, and drops the rest.
+    LaunchedEffect(store, key, doc) { write(state.rebased(doc.dataModel, doc.components.keys)) }
+    val data = remember(doc.dataModel, state.edits) { state.dataOver(doc.dataModel) }
+    val ctx = A2uiCtx(
+        doc, data, { path, value -> write(state.edited(doc.dataModel, path, value)) }, enabled, onAction, openUrl,
+        view = state.view, setView = { k, v -> write(state.viewed(k, v)) },
+    )
     Column(modifier.fillMaxWidth()) {
         A2uiNode(ctx, "root", A2uiScope(data), 0, emptySet())
     }
@@ -363,12 +394,11 @@ private fun A2List(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, depth: Int, pat
 private fun A2Tabs(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, depth: Int, path: Set<String>, modifier: Modifier) {
     val tabs = (c.props["tabs"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
     if (tabs.isEmpty()) return
-    var selected by remember(c.id) { mutableIntStateOf(0) }
-    val index = selected.coerceIn(0, tabs.lastIndex)
+    val index = (ctx.viewOf(c, s, "tab")?.toIntOrNull() ?: 0).coerceIn(0, tabs.lastIndex)
     Column(modifier.fillMaxWidth()) {
         PrimaryScrollableTabRow(selectedTabIndex = index, edgePadding = 0.dp, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
             tabs.forEachIndexed { i, tab ->
-                Tab(selected = i == index, onClick = { selected = i }, text = { Text(A2uiEval.string(tab["title"], s)) })
+                Tab(selected = i == index, onClick = { ctx.setViewOf(c, s, "tab", i.toString()) }, text = { Text(A2uiEval.string(tab["title"], s)) })
             }
         }
         Spacer(Modifier.height(12.dp))
