@@ -179,6 +179,12 @@ class ChatController(
         }
     }
 
+    /** What this chat (a branch) concluded, worded for its parent [parentSessionId]; null when there is nothing to bring back. */
+    suspend fun conclusionsFor(parentSessionId: String): String? {
+        kotlinx.coroutines.withTimeoutOrNull(20_000) { opened.await() }
+        return assist.mergeBack(parentSessionId)
+    }
+
     /** Sets [model] once the chat has connected, for a chat opened with a draft to edit. */
     fun setModelWhenOpen(model: ModelOption) {
         scope.launch {

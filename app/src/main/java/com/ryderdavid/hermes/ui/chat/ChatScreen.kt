@@ -97,6 +97,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.window.core.layout.WindowSizeClass
 import com.ryderdavid.hermes.core.model.Role
 import com.ryderdavid.hermes.core.model.TranscriptItem
+import com.ryderdavid.hermes.data.chat.toBranchChat
 import com.ryderdavid.hermes.data.prefs.Settings
 import com.ryderdavid.hermes.data.prefs.ChatDensity
 import com.ryderdavid.hermes.data.prefs.ClientPreferences
@@ -198,6 +199,40 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     kickoff = com.ryderdavid.hermes.data.extensions.Kickoffs.put(move.text),
                 ),
             )
+        }
+    }
+    // The branch map: this chat's family, drawn from the links kept on this phone.
+    var branchMapOpen by remember { mutableStateOf(false) }
+    var mergingBack by remember { mutableStateOf(false) }
+    val familyCount = remember(branchLinks, state.sessionId) {
+        com.ryderdavid.hermes.data.chat.branchFamilyCount(branchLinks, workspace.connection.id, state.sessionId)
+    }
+    var familyChats by remember { mutableStateOf<List<com.ryderdavid.hermes.data.chat.BranchChat>?>(null) }
+    LaunchedEffect(branchMapOpen) {
+        if (branchMapOpen) familyChats = runCatching { workspace.api.sessions(offset = 0, limit = 200).sessions.map { it.toBranchChat() } }.getOrNull() ?: familyChats
+    }
+    val mergeBack: (com.ryderdavid.hermes.data.chat.BranchLink) -> Unit = { link ->
+        if (!mergingBack) {
+            mergingBack = true
+            scope.launch {
+                try {
+                    val branch = if (link.childId == state.sessionId) vm.controller else workspace.chat(link.childId)
+                    val text = branch.conclusionsFor(link.parentId)
+                    if (text == null) snackbar.showSnackbar("That branch has nothing to bring back yet.")
+                    else {
+                        container.branchLinks.add(link.copy(mergedBackAt = System.currentTimeMillis()))
+                        val parent = if (link.parentId == state.sessionId) vm.controller else workspace.chat(link.parentId)
+                        val title = link.childTitle?.takeIf { it.isNotBlank() } ?: "a branch"
+                        parent.sendWhenOpen("Conclusions from the branch \"$title\":\n\n$text", judge = false)
+                        if (link.parentId != state.sessionId) onNavigate(com.ryderdavid.hermes.ui.navigation.ChatRoute(sessionId = link.parentId))
+                    }
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    snackbar.showSnackbar(e.message ?: "Could not bring that branch back.")
+                } finally {
+                    mergingBack = false
+                }
+            }
         }
     }
     val branchFrom: (TranscriptItem.Message?, String?) -> Unit = { item, followUp ->
@@ -397,7 +432,10 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                                                 } else null,
                                             )
                                         }
-                                        BranchesFromHere(family.children, item, onNavigate)
+                                        // Branches that left the chat at this reply: a small rail under it.
+                                        family.children.filter { it.excerpt != null && item.text.startsWith(it.excerpt) }.forEach { link ->
+                                            BranchRailMarker(link, onOpen = { onNavigate(com.ryderdavid.hermes.ui.navigation.ChatRoute(sessionId = it)) })
+                                        }
                                     }
                                 is TranscriptItem.BranchOffer -> BranchOfferRow(
                                     item, onAccept = { vm.controller.acceptBranchOffer(item) }, onDismiss = { vm.controller.dismissBranchOffer(item) }, modifier = m,
@@ -498,7 +536,9 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     }
                 },
                 lead = { ChatHeaderTitle(chatTitle, meta, onOpenMenu = { chatMenuOpen = true }) },
-                actions = {},
+                actions = {
+                    if (familyCount > 0) BranchMapButton(familyCount, onClick = { branchMapOpen = true })
+                },
                 trailing = {
                     ChatMarkMenuButton(
                         markId = state.sessionId ?: vm.controller.key,
@@ -609,6 +649,15 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     )
                 }
             } else null,
+        )
+    }
+    if (branchMapOpen) {
+        BranchMapSheet(
+            branchLinks, workspace.connection.id, state.sessionId, familyChats.orEmpty(),
+            onOpen = { id -> if (id != state.sessionId) onNavigate(com.ryderdavid.hermes.ui.navigation.ChatRoute(sessionId = id)) },
+            onDismiss = { branchMapOpen = false },
+            onMergeBack = if (assistAvailable == true) mergeBack else null,
+            chatsComplete = false,
         )
     }
     if (renaming) {
