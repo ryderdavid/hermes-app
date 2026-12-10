@@ -19,7 +19,7 @@ class ExtensionsTest {
     @Test fun `every pack shipped with the app parses`() {
         val dir = listOf("src/main/assets/extensions", "app/src/main/assets/extensions").map(::File).first { it.isDirectory }
         val packs = dir.listFiles { f -> f.name.endsWith(".json") }!!.map { ExtensionParser.parse(it.readText()) }
-        assertEquals(6, packs.size)
+        assertEquals(10, packs.size)
         assertEquals(packs.size, packs.map { it.id }.distinct().size)
         // Every link pattern compiles with the pack's default values.
         packs.forEach { m ->

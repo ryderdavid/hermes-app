@@ -1,0 +1,46 @@
+{
+  "id": "hermes.decide",
+  "name": "Decisions and forms",
+  "version": "1",
+  "author": "Hermes",
+  "icon": "scale",
+  "description": "Choices to tap instead of type, and one form instead of five questions.",
+  "starters": [
+    {
+      "id": "decide",
+      "label": "Give me choices",
+      "icon": "scale",
+      "description": "Options to tap, one recommended",
+      "fields": [
+        {
+          "id": "d",
+          "label": "What needs deciding?",
+          "multiline": true
+        }
+      ],
+      "prompt": "Decide with me: {{d}}\n\nSay which option you would pick and why in two sentences. Then draw an OptionCompare of two to four real options, your pick marked recommended, each with an action I can tap."
+    },
+    {
+      "id": "intake",
+      "label": "Ask me first",
+      "icon": "checklist",
+      "description": "One form before the work starts",
+      "fields": [
+        {
+          "id": "task",
+          "label": "What do you need to do?",
+          "multiline": true
+        }
+      ],
+      "prompt": "{{task}}\n\nBefore starting, ask me what you need in one form: at most five fields, with sensible defaults filled in. Ask only what you cannot find out yourself."
+    }
+  ],
+  "reply_actions": [
+    {
+      "id": "choices",
+      "label": "Offer next steps",
+      "icon": "flag",
+      "prompt": "For your reply that begins \"{{excerpt}}\", draw a DecisionCard with the two to four next steps worth taking, one recommended. A tap only tells you my choice; confirm anything risky as usual."
+    }
+  ]
+}

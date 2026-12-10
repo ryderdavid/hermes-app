@@ -91,3 +91,28 @@ class AssistTest {
         assertFalse(s.mindmapAvailable)
     }
 }
+
+class UltraRouteTest {
+    @Test fun parsesTheUltraRouteAndTimes() {
+        val r = com.ryderdavid.hermes.data.gemini.GeminiRoutesParser.routes(json("""{"antigravity":{},"gemini_api":{},"google_ai_ultra":{
+            "installed":true,"signed_in":true,"email":"a@b.c","expires_at":"2026-12-17T10:00:00Z","default_model":"gemini-4-hydrogen",
+            "models":[{"id":"gemini-4-hydrogen","label":"Gemini 4 Hydrogen","thinking_levels":["low","high"],"default_level":"high"},{"label":"no id"}],
+            "paused_until":null,"pilot_ends":"2027-01-09","unavailable_reason":null}}""")).ultra!!
+        assertTrue(r.signedIn)
+        assertEquals(1, r.models.size)
+        assertEquals(listOf("low", "high"), r.models[0].thinkingLevels)
+        assertNull(r.pausedUntil)
+        assertFalse(r.off)
+        assertNull(com.ryderdavid.hermes.data.gemini.GeminiRoutesParser.routes(json("""{"antigravity":{},"gemini_api":{}}""")).ultra)
+        val t = com.ryderdavid.hermes.data.gemini.friendlyGatewayTime("2027-01-09", java.time.ZoneOffset.UTC, java.util.Locale.UK)
+        assertEquals("9 Jan 2027", t)
+        assertEquals("soon", com.ryderdavid.hermes.data.gemini.friendlyGatewayTime("soon"))
+    }
+
+    @Test fun loopbackTakesOnlyACallback() {
+        val cb = com.ryderdavid.hermes.data.gemini.callbackFromRequestLine("GET /oauth2callback?code=abc&state=s HTTP/1.1", 8085)
+        assertEquals("http://127.0.0.1:8085/oauth2callback?code=abc&state=s", cb)
+        assertNull(com.ryderdavid.hermes.data.gemini.callbackFromRequestLine("GET /favicon.ico HTTP/1.1", 8085))
+        assertNull(com.ryderdavid.hermes.data.gemini.callbackFromRequestLine("POST /x?code=1 HTTP/1.1", 8085))
+    }
+}

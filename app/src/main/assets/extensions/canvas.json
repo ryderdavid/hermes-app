@@ -1,0 +1,41 @@
+{
+  "id": "hermes.canvas",
+  "name": "Canvas and status",
+  "version": "1",
+  "author": "Hermes",
+  "icon": "workers",
+  "description": "Keep a structure on the shared canvas, see live work as one card, and audit the numbers in a reply.",
+  "starters": [
+    {
+      "id": "map",
+      "label": "Map it on the canvas",
+      "icon": "draw",
+      "description": "A structure you can keep editing",
+      "fields": [
+        {
+          "id": "topic",
+          "label": "What should the map hold?",
+          "multiline": true
+        }
+      ],
+      "prompt": "Put this on the shared canvas: {{topic}}\n\nGive every element a stable id, group related parts, and use cards with a ref for anything live. Give the main finding in text."
+    },
+    {
+      "id": "status",
+      "label": "Status board",
+      "icon": "workers",
+      "description": "The state of this chat's work",
+      "send": true,
+      "ongoing": true,
+      "prompt": "Show the state of the work in this chat as one card: a StatusRow for each thread or task, from real state only, with the time it was read. Say in one sentence what needs me."
+    }
+  ],
+  "reply_actions": [
+    {
+      "id": "audit",
+      "label": "Check the numbers",
+      "icon": "search",
+      "prompt": "For every number in your reply that begins \"{{excerpt}}\": say whether it is measured, estimated or illustrative, where it came from and as of when. Correct the card in place if any label was wrong."
+    }
+  ]
+}

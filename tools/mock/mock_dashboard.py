@@ -955,6 +955,23 @@ def merge(dst, src):
         if isinstance(v, dict) and isinstance(dst.get(k), dict): merge(dst[k], v)
         else: dst[k] = v
 
+GEMINI["google_ai_ultra"] = {
+    "labels": ["subscription"], "installed": True, "signed_in": False, "email": None, "expires_at": None,
+    "default_model": "gemini-4-hydrogen", "paused_until": None, "pause_reason": None, "pilot_ends": "2027-01-09", "unavailable_reason": None,
+    "models": [{"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen", "thinking_levels": ["low", "medium", "high", "xhigh"], "default_level": "high"},
+               {"id": "gemini-4-neon", "label": "Gemini 4 Neon", "thinking_levels": ["low", "medium", "high", "xhigh"], "default_level": "medium"},
+               {"id": "gemini-4-carbon", "label": "Gemini 4 Carbon", "thinking_levels": ["low", "medium", "high"], "default_level": "medium"},
+               {"id": "gemini-3.5-flash-lite", "label": "Gemini 3.5 Flash-Lite", "thinking_levels": ["minimal", "low", "medium", "high"], "default_level": "low"}]}
+
+def gemini_ultra(path, data):
+    u = GEMINI["google_ai_ultra"]
+    # The mock "Google" page is the mock itself: it redirects straight to the loopback address.
+    if path.endswith("/signin/start"): return {"auth_url": "https://example.invalid/mock-google", "port": 8085, "state": "mock-state"}
+    if path.endswith("/signin/complete"):
+        u.update(signed_in=True, email="you@example.com", expires_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 7 * 86400)))
+    if path.endswith("/signout"): u.update(signed_in=False, email=None, expires_at=None)
+    return GEMINI
+
 def gemini_put(body):
     api = body.get("gemini_api") or {}
     ref = api.get("key_ref")
@@ -1044,6 +1061,7 @@ def extra_route(method, path, body):
     if p == "/api/fs/write-text" and method == "POST":
         FS[data["path"]] = (data.get("content", "").encode(), "text/plain"); return {"ok": True}
     if p == "/api/gemini/routes": return gemini_put(data) if method == "PUT" else GEMINI
+    if p.startswith("/api/gemini/ultra/") and method == "POST": return gemini_ultra(p, data)
     if p == "/api/gemini/key/test":
         ok = GEMINI["gemini_api"].get("key_ref", "").startswith("op://")
         GEMINI["gemini_api"]["key_state"] = "ok" if ok else "unset"

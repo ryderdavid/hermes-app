@@ -105,7 +105,34 @@ data class GeminiApiRoute(
     val budget: GeminiBudget? = null,
 )
 
-data class GeminiRoutes(val antigravity: AntigravityRoute, val geminiApi: GeminiApiRoute)
+/** One model the Google AI Ultra plan offers, with the thinking levels it accepts. */
+data class UltraModel(val id: String, val label: String, val thinkingLevels: List<String> = emptyList(), val defaultLevel: String = "")
+
+/**
+ * Gemini on the person's Google AI Ultra plan (provider `google-ai-ultra`). Null on a gateway
+ * that does not report it. [unavailableReason] is `off` (the owner has not turned it on) or
+ * `not_installed`. Times are the gateway's own text (ISO or epoch seconds).
+ */
+data class GoogleAiUltraRoute(
+    val labels: List<RouteLabel> = listOf(RouteLabel.Subscription),
+    val installed: Boolean = false,
+    val signedIn: Boolean = false,
+    val email: String? = null,
+    val expiresAt: String? = null,
+    val defaultModel: String = "",
+    val models: List<UltraModel> = emptyList(),
+    val pausedUntil: String? = null,
+    val pauseReason: String? = null,
+    val pilotEnds: String? = null,
+    val unavailableReason: String? = null,
+) {
+    val off get() = unavailableReason == "off"
+}
+
+/** A Google sign-in the gateway has started: open [authUrl]; the redirect lands on 127.0.0.1:[port]. */
+data class UltraSignIn(val authUrl: String, val port: Int, val state: String)
+
+data class GeminiRoutes(val antigravity: AntigravityRoute, val geminiApi: GeminiApiRoute, val ultra: GoogleAiUltraRoute? = null)
 
 data class GeminiKeyTestResult(val ok: Boolean, val state: GeminiKeyState, val message: String)
 
@@ -117,6 +144,10 @@ interface GeminiRoutesSource {
     /** Applies [changes] (a `gemini.routes.set` body) and returns both routes as stored. */
     suspend fun setRoutes(changes: JsonObject): GeminiRoutes
     suspend fun testKey(): GeminiKeyTestResult
+    suspend fun ultraSignInStart(): UltraSignIn = throw GeminiRoutesError("This gateway has no Google AI Ultra sign-in.")
+    /** Hands the gateway the address Google redirected to; returns the routes as they now stand. */
+    suspend fun ultraSignInComplete(callbackUrl: String): GeminiRoutes = throw GeminiRoutesError("This gateway has no Google AI Ultra sign-in.")
+    suspend fun ultraSignOut(revoke: Boolean): GeminiRoutes = throw GeminiRoutesError("This gateway has no Google AI Ultra sign-in.")
 }
 
 /** The dashboard mirror of the `gemini.*` methods. */
@@ -130,6 +161,24 @@ class DashboardGeminiRoutesSource(private val dashboard: DashboardApi) : GeminiR
     }
 
     override suspend fun testKey() = GeminiRoutesParser.keyTest(dashboard.request("POST", "gemini/key/test"))
+
+    private suspend fun <T> ultra(block: suspend () -> T): T = try {
+        block()
+    } catch (e: HttpException) {
+        throw GeminiRoutesError(e.message ?: "HTTP ${e.code}")
+    }
+
+    override suspend fun ultraSignInStart() = ultra { GeminiRoutesParser.signIn(dashboard.request("POST", "gemini/ultra/signin/start")) }
+
+    override suspend fun ultraSignInComplete(callbackUrl: String) = ultra {
+        GeminiRoutesParser.routes(
+            dashboard.request("POST", "gemini/ultra/signin/complete", body = JsonObject(mapOf("callback_url" to JsonPrimitive(callbackUrl)))),
+        )
+    }
+
+    override suspend fun ultraSignOut(revoke: Boolean) = ultra {
+        GeminiRoutesParser.routes(dashboard.request("POST", "gemini/ultra/signout", body = JsonObject(mapOf("revoke" to JsonPrimitive(revoke)))))
+    }
 }
 
 object GeminiRoutesParser {
@@ -141,7 +190,34 @@ object GeminiRoutesParser {
 
     fun routes(json: JsonElement): GeminiRoutes {
         val o = json.obj ?: JsonObject(emptyMap())
-        return GeminiRoutes(antigravity(o.objAt("antigravity")), geminiApi(o.objAt("gemini_api")))
+        return GeminiRoutes(antigravity(o.objAt("antigravity")), geminiApi(o.objAt("gemini_api")), ultra(o.objAt("google_ai_ultra")))
+    }
+
+    fun ultra(raw: JsonObject?): GoogleAiUltraRoute? {
+        val m = raw ?: return null
+        return GoogleAiUltraRoute(
+            labels = RouteLabel.parseAll(m["labels"]).ifEmpty { listOf(RouteLabel.Subscription) },
+            installed = m.bool("installed") == true,
+            signedIn = m.bool("signed_in") == true,
+            email = m.text("email")?.takeIf { it.isNotBlank() },
+            expiresAt = m.text("expires_at")?.takeIf { it.isNotBlank() },
+            defaultModel = m.text("default_model").orEmpty(),
+            models = m.arrAt("models").orEmpty().mapNotNull { e ->
+                val mo = e.obj ?: return@mapNotNull null
+                val id = mo.text("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                UltraModel(id, mo.text("label")?.takeIf { it.isNotBlank() } ?: id, mo.strings("thinking_levels"), mo.text("default_level").orEmpty())
+            },
+            pausedUntil = m.text("paused_until")?.takeIf { it.isNotBlank() },
+            pauseReason = m.text("pause_reason")?.takeIf { it.isNotBlank() },
+            pilotEnds = m.text("pilot_ends")?.takeIf { it.isNotBlank() },
+            unavailableReason = m.text("unavailable_reason")?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    fun signIn(json: JsonElement): UltraSignIn {
+        val o = json.obj ?: JsonObject(emptyMap())
+        val url = o.text("auth_url")?.takeIf { it.startsWith("https://") } ?: throw GeminiRoutesError("The gateway did not return a sign-in address.")
+        return UltraSignIn(url, o.num("port")?.toInt() ?: 0, o.text("state").orEmpty())
     }
 
     fun antigravity(raw: JsonObject?): AntigravityRoute {
@@ -209,6 +285,23 @@ object GeminiRoutesParser {
         val o = json.obj ?: JsonObject(emptyMap())
         return GeminiKeyTestResult(o.bool("ok") == true, GeminiKeyState.parse(o["state"]), o.text("message").orEmpty())
     }
+}
+
+/**
+ * Shows a gateway time (ISO date or date-time, or epoch seconds) in the phone's own format;
+ * the raw text when it is neither.
+ */
+fun friendlyGatewayTime(raw: String, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), locale: java.util.Locale = java.util.Locale.getDefault()): String {
+    val text = raw.trim()
+    val day = java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(locale)
+    val full = java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT).withLocale(locale)
+    runCatching { return java.time.LocalDate.parse(text).format(day) }
+    runCatching { return java.time.OffsetDateTime.parse(text).atZoneSameInstant(zone).format(full) }
+    runCatching { return java.time.Instant.parse(text).atZone(zone).format(full) }
+    text.toDoubleOrNull()?.takeIf { it > 1_000_000_000 }?.let {
+        return java.time.Instant.ofEpochSecond(it.toLong()).atZone(zone).format(full)
+    }
+    return text
 }
 
 /** `op://vault/item/field` (or with a section): the only thing the key field accepts. */

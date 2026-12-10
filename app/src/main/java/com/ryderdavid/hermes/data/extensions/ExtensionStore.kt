@@ -133,7 +133,7 @@ class ExtensionStore(private val context: Context, scope: CoroutineScope) {
         const val MAX_IMPORTED = 24
         /** Built-in packs that are on until the person turns them off: only the one that suits anybody. */
         val DEFAULT_ON = setOf("hermes.thinking")
-        private val BUILT_IN_ORDER = listOf("hermes.thinking", "hermes.unattended", "hermes.fanout", "hermes.beads", "hermes.openspec", "hermes.obsidian")
+        private val BUILT_IN_ORDER = listOf("hermes.thinking", "hermes.visuals", "hermes.decide", "hermes.mocks", "hermes.canvas", "hermes.unattended", "hermes.fanout", "hermes.beads", "hermes.openspec", "hermes.obsidian")
         private val prettyJson = Json { prettyPrint = true; encodeDefaults = false }
     }
 }
