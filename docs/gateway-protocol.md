@@ -73,3 +73,9 @@ if dashboard fields set, `GET {dash}/api/model/info`.
 ## WS-only families
 Projects: `projects.list` → `{projects:[{id,name,description,archived,primary_path}], active_id}` (-32601 = unsupported), `projects.create|update|archive|delete`,
 `projects.project_sessions {project_id}`. Keys: `keys.list` → `{slots:[{id,display_name,owner,kind,status,source,last4}]}`, `keys.test {id}`.
+
+## Self-build ("Improvements")
+
+The `@Hermes` tag, the `selfbuild.*` methods, the `selfbuild.run` event and the
+`/api/selfbuild/*` routes are specified in [self-build-protocol.md](self-build-protocol.md),
+a file shared with `hermes-agent`. Change both copies together.
