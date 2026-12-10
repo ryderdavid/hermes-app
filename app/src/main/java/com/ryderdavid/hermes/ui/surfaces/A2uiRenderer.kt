@@ -2,6 +2,7 @@ package com.ryderdavid.hermes.ui.surfaces
 
 import android.graphics.BitmapFactory
 import android.util.Base64
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -39,11 +40,11 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,7 +53,9 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
@@ -114,7 +118,21 @@ internal class A2uiCtx(
      * line so rows hold their height while the text under them changes.
      */
     val provisional: Boolean = false,
+    /** The surface is drawn inside a container of its host's (the chat's card). */
+    hosted: Boolean = true,
 ) {
+    /**
+     * The Card that would only repeat the host's container: the root, or
+     * the root's only child. It is drawn without a container of its own.
+     */
+    val hostCard: String? = if (!hosted) null else doc.root?.let { root ->
+        when (root.type) {
+            "Card" -> root.id
+            "Column", "Row", "List" -> (root.props["children"] as? JsonArray)?.singleOrNull().str()?.takeIf { doc.components[it]?.type == "Card" }
+            else -> null
+        }
+    }
+
     /** The lines a label may take. */
     val labelLines: Int get() = if (provisional) 1 else Int.MAX_VALUE
 
@@ -132,6 +150,17 @@ internal class A2uiCtx(
 /** The deepest a component tree is drawn; deeper nesting is a broken payload. */
 private const val MAX_DEPTH = 24
 
+/** How many tonal containers the component being drawn already sits in. */
+internal val LocalContainerNesting = compositionLocalOf { 0 }
+
+/**
+ * The colour of a quiet container inside a card: one tone up from what it
+ * sits on, alternating as containers nest, so no outline is ever needed.
+ */
+@Composable
+internal fun quietContainerColor(): Color =
+    if (LocalContainerNesting.current % 2 == 0) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerHighest
+
 /**
  * Draws an A2UI surface natively with Material 3 components: every
  * component of the Hermes catalog has a Compose counterpart, so no A2UI
@@ -142,7 +171,8 @@ private const val MAX_DEPTH = 24
  * under [surfaceId], so it is still there when the card scrolls back into
  * the transcript or takes a new revision. Without a store the values last
  * as long as the composition. [provisional] marks a card still being
- * written: read-only throughout, with one-line labels.
+ * written: read-only throughout, with one-line labels. [hosted] says the
+ * caller already draws a container round the surface (the chat's card).
  */
 @Composable
 fun A2uiSurface(
@@ -154,6 +184,7 @@ fun A2uiSurface(
     local: SurfaceLocalStore? = null,
     surfaceId: String? = doc.surfaceId,
     provisional: Boolean = false,
+    hosted: Boolean = true,
 ) {
     val store = local ?: remember { SurfaceLocalStore() }
     val key = surfaceId.orEmpty()
@@ -172,7 +203,7 @@ fun A2uiSurface(
         doc, data, { path, value -> write(state.edited(doc.dataModel, path, value)) }, enabled && !provisional, onAction, openUrl,
         view = state.view, setView = { k, v -> write(state.viewed(k, v)) },
         diagrams = state.diagrams, setDiagram = { k, p -> write(state.placed(k, p)) },
-        provisional = provisional,
+        provisional = provisional, hosted = hosted,
     )
     Column(modifier.fillMaxWidth()) {
         A2uiNode(ctx, "root", A2uiScope(data), 0, emptySet())
@@ -208,11 +239,7 @@ internal fun A2uiNode(ctx: A2uiCtx, id: String, scope: A2uiScope, depth: Int, pa
         "Row" -> A2Row(ctx, c, s, depth, next, modifier)
         "Column" -> A2Column(ctx, c, s, depth, next, modifier)
         "List" -> A2List(ctx, c, s, depth, next, modifier)
-        "Card" -> OutlinedCard(modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                c.props["child"].str()?.let { A2uiNode(ctx, it, s, depth + 1, next) }
-            }
-        }
+        "Card" -> A2Card(ctx, c, s, depth, next, modifier)
         "Tabs" -> A2Tabs(ctx, c, s, depth, next, modifier)
         "Modal" -> A2Modal(ctx, c, s, depth, next, modifier)
         "Divider" -> if (c.props["axis"].str() == "vertical") VerticalDivider(modifier.height(IntrinsicSize.Min)) else HorizontalDivider(modifier.padding(vertical = 4.dp))
@@ -414,6 +441,28 @@ private fun A2List(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, depth: Int, pat
     }
 }
 
+/**
+ * A Card. The chat already draws every surface in an outlined card, so a
+ * Card at the root uses that container instead of drawing a second border
+ * inside it; a Card deeper in the tree is a quiet tonal container. No
+ * outline is ever stacked on another.
+ */
+@Composable
+private fun A2Card(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, depth: Int, path: Set<String>, modifier: Modifier) {
+    val child = c.props["child"].str()
+    if (c.id == ctx.hostCard) {
+        Column(modifier.fillMaxWidth()) { child?.let { A2uiNode(ctx, it, s, depth + 1, path) } }
+        return
+    }
+    Surface(color = quietContainerColor(), shape = MaterialTheme.shapes.medium, modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            CompositionLocalProvider(LocalContainerNesting provides LocalContainerNesting.current + 1) {
+                child?.let { A2uiNode(ctx, it, s, depth + 1, path) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun A2Tabs(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, depth: Int, path: Set<String>, modifier: Modifier) {
     val tabs = (c.props["tabs"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
@@ -438,9 +487,12 @@ private fun A2Modal(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, depth: Int, pa
     }
     if (open) {
         Dialog(onDismissRequest = { open = false }) {
-            androidx.compose.material3.Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.padding(24.dp)) {
-                    c.props["content"].str()?.let { A2uiNode(ctx, it, s, depth + 1, path) }
+                    // The dialog is itself a container one tone up.
+                    CompositionLocalProvider(LocalContainerNesting provides 1) {
+                        c.props["content"].str()?.let { A2uiNode(ctx, it, s, depth + 1, path) }
+                    }
                     Spacer(Modifier.height(16.dp))
                     TextButton(onClick = { open = false }, modifier = Modifier.align(Alignment.End)) { Text("Close") }
                 }
@@ -676,9 +728,10 @@ private fun A2OptionCompare(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifi
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { o ->
             val recommended = (o["recommended"] as? JsonPrimitive)?.content == "true"
-            OutlinedCard(
-                Modifier.fillMaxWidth(),
-                border = if (recommended) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else androidx.compose.material3.CardDefaults.outlinedCardBorder(),
+            // Quiet tonal containers inside the host's card; only the recommended option is ringed.
+            Surface(
+                color = quietContainerColor(), shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth(),
+                border = if (recommended) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
