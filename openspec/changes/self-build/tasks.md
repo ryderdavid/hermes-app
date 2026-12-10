@@ -49,3 +49,4 @@
 - [ ] 7.4 On the Fold8: the dev app installs a dev build of itself without a prompt; from the main app, installing the dev app shows Android's dialog once (needs-device-check)
 - [ ] 7.5 On the Fold8: a run that becomes ready with the app closed notifies within about 15 minutes, once (needs-device-check)
 - [ ] 7.6 On the Fold8: mention tint and completion do not disturb Gboard dictation or prediction (needs-device-check)
+- [ ] 7.7 On the Fold8: Play Protect may stop the first self-install with "App scan recommended" (seen on the emulator); confirm what the owner sees and that the install finishes after it (needs-device-check)

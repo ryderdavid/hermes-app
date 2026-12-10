@@ -59,7 +59,9 @@ Motion: `MotionScheme.expressive()` springs through `MaterialTheme.motionScheme`
 
 - New: `data/selfbuild/*`, `data/update/ApkInstaller.kt`, `data/update/ApkInstallFlow.kt`,
   `service/ImprovementNotifier.kt`, `service/ImprovementSync.kt`,
-  `service/SelfUpdateReceiver.kt`, `ui/improvements/*`, `ui/chat/Mention.kt`.
+  `service/SelfUpdateReceiver.kt`, `ui/improvements/*`, `ui/chat/Mention.kt`,
+  `ui/chat/ChatImprovements.kt`, `data/selfbuild/SelfBuildWorkspace.kt`. The chat screen,
+  the workspace and the dashboard mock only call into these, to keep merges small.
 - Changed: `data/workspace/Workspace.kt`, `data/chat/ChatController.kt`,
   `core/network/DashboardApi.kt`, `data/prefs/ClientPreferences.kt`, `AppContainer.kt`,
   `MainActivity.kt`, `service/NotificationActionReceiver.kt`, `ui/chat/Composer.kt`,
@@ -70,4 +72,5 @@ Motion: `MotionScheme.expressive()` springs through `MaterialTheme.motionScheme`
 - Build: `-PhermesDevBuild`, `-PhermesDevBead`; `BuildConfig.CHANNEL`, `DEV_BUILD`,
   `DEV_BEAD`; new dependency `androidx.work:work-runtime-ktx`.
 - Protocol: `docs/self-build-protocol.md` (new, shared with the gateway).
-- Mock: `tools/mock/mock_dashboard.py` scripts runs, channels and an APK download.
+- Mock: `tools/mock/mock_selfbuild.py` (new, hooked into `mock_dashboard.py`) scripts runs,
+  channels and an APK download.
