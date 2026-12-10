@@ -113,7 +113,11 @@ data class GeminiUiState(
     val saveError: String? = null,
     val testing: Boolean = false,
     val test: GeminiKeyTestResult? = null,
+    val ultra: UltraUi = UltraUi(),
 )
+
+/** The Google AI Ultra sign-in as the page sees it: asking the gateway, waiting on the browser, or failed. */
+data class UltraUi(val busy: Boolean = false, val waiting: Boolean = false, val error: String? = null)
 
 class GeminiViewModel(private val source: GeminiRoutesSource) : ViewModel() {
     private val _state = MutableStateFlow(GeminiUiState())
@@ -173,6 +177,68 @@ class GeminiViewModel(private val source: GeminiRoutesSource) : ViewModel() {
     }
 
     fun clearTest() = _state.update { it.copy(test = null) }
+
+    private var ultraJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Starts Google's sign-in on the gateway, opens its page with [open], and waits for the
+     * browser to be sent back to this phone. The gateway finishes the sign-in; no token comes here.
+     */
+    fun ultraSignIn(open: (String) -> Unit) {
+        ultraJob?.cancel()
+        _state.update { it.copy(ultra = UltraUi(busy = true)) }
+        ultraJob = viewModelScope.launch {
+            try {
+                val started = source.ultraSignInStart()
+                _state.update { it.copy(ultra = UltraUi(waiting = true)) }
+                open(started.authUrl)
+                val callback = com.ryderdavid.hermes.data.gemini.LoopbackCatcher.await(started.port)
+                if (callback != null) finishUltra(callback)
+                // Nothing caught: the page keeps waiting for a pasted address, or Cancel.
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _state.update { it.copy(ultra = UltraUi(error = e.message ?: e.friendlyMessage())) }
+            }
+        }
+    }
+
+    /** The fallback: the person pasted the address the browser ended on. */
+    fun ultraPaste(callbackUrl: String) {
+        ultraJob?.cancel()
+        ultraJob = viewModelScope.launch {
+            try {
+                finishUltra(callbackUrl.trim())
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _state.update { it.copy(ultra = UltraUi(waiting = true, error = e.message ?: e.friendlyMessage())) }
+            }
+        }
+    }
+
+    private suspend fun finishUltra(callbackUrl: String) {
+        _state.update { it.copy(ultra = UltraUi(busy = true)) }
+        val routes = source.ultraSignInComplete(callbackUrl)
+        _state.update { it.copy(routes = routes, ultra = UltraUi()) }
+    }
+
+    fun ultraCancel() {
+        ultraJob?.cancel()
+        _state.update { it.copy(ultra = UltraUi()) }
+    }
+
+    fun ultraSignOut() {
+        ultraJob?.cancel()
+        _state.update { it.copy(ultra = UltraUi(busy = true)) }
+        ultraJob = viewModelScope.launch {
+            try {
+                val routes = source.ultraSignOut(revoke = false)
+                _state.update { it.copy(routes = routes, ultra = UltraUi()) }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _state.update { it.copy(ultra = UltraUi(error = e.message ?: e.friendlyMessage())) }
+            }
+        }
+    }
 }
 
 /** Settings → Gemini: Antigravity on the subscription and the metered Gemini API (openspec gemini-chat-routes). */
@@ -184,7 +250,7 @@ fun GeminiSettingsScreen(onBack: () -> Unit) {
 
     HermesScaffold(
         title = "Gemini",
-        subtitle = "Antigravity and the Gemini API",
+        subtitle = if (state.routes?.ultra != null) "Google AI Ultra, Antigravity and the Gemini API" else "Antigravity and the Gemini API",
         onBack = onBack,
         collapsible = false,
         actions = { TooltipIconButton(Icons.Rounded.Refresh, "Refresh", vm::load, enabled = !state.loading) },
@@ -202,6 +268,9 @@ fun GeminiSettingsScreen(onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                routes.ultra?.let { ultra ->
+                    item(key = "ultra") { GoogleAiUltraGroup(ultra, state.ultra, vm, Modifier.widthIn(max = ReadableWidth.dp)) }
+                }
                 item(key = "agy") { AntigravityGroup(routes.antigravity, state.saving, vm, Modifier.widthIn(max = ReadableWidth.dp)) }
                 item(key = "api") { GeminiApiGroup(routes.geminiApi, state, vm, Modifier.widthIn(max = ReadableWidth.dp)) }
             }
@@ -249,6 +318,102 @@ private fun AntigravityGroup(route: AntigravityRoute, saving: Boolean, vm: Gemin
         "idle" -> PickDialog("Close an idle session after", listOf(10, 30, 60, 120, 240).map { "$it" to "$it min" }, "$minutes", onDismiss = { picking = null }) { picked ->
             picking = null
             if (picked != "$minutes") vm.setAntigravity { put("idle_timeout_seconds", picked.toInt() * 60) }
+        }
+    }
+}
+
+/**
+ * Gemini on the Google AI Ultra plan: one status row, the models, and one action. Signing in
+ * opens Google's page in the browser; the gateway holds the sign-in, the phone holds nothing.
+ */
+@Composable
+private fun GoogleAiUltraGroup(route: com.ryderdavid.hermes.data.gemini.GoogleAiUltraRoute, ui: UltraUi, vm: GeminiViewModel, modifier: Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val warn = LocalHermesColors.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val time: (String) -> String = { com.ryderdavid.hermes.data.gemini.friendlyGatewayTime(it) }
+    data class Status(val title: String, val detail: String?, val icon: androidx.compose.ui.graphics.vector.ImageVector, val fill: Color, val ink: Color)
+    val status = when {
+        !route.installed -> Status("Not installed", "This gateway does not have the Google AI Ultra provider yet.", Icons.Rounded.Download, scheme.surfaceContainerHighest, scheme.onSurfaceVariant)
+        route.off -> Status(
+            "Turned off on this gateway", "The gateway's owner turns it on. Nothing is sent to Google until then.",
+            Icons.Rounded.HelpOutline, scheme.surfaceContainerHighest, scheme.onSurfaceVariant,
+        )
+        route.signedIn && route.pausedUntil != null -> Status(
+            "Paused until ${time(route.pausedUntil)}",
+            route.pauseReason ?: "This month's allowance is used up. Hermes does not switch to another model on its own.",
+            Icons.Rounded.Timer, warn.warningContainer, warn.onWarningContainer,
+        )
+        route.signedIn -> Status(
+            "Signed in" + (route.email?.let { " as $it" } ?: ""),
+            route.expiresAt?.let { "Sign in again by ${time(it)}" },
+            Icons.Rounded.CheckCircle, scheme.primaryContainer, scheme.onPrimaryContainer,
+        )
+        else -> Status("Not signed in", "Sign in with the Google account that has AI Ultra.", Icons.Rounded.Login, scheme.surfaceContainerHighest, scheme.onSurfaceVariant)
+    }
+    val canSignIn = route.installed && !route.off
+    ListGroup(modifier, title = "Google AI Ultra") {
+        item {
+            LabelsHeader(
+                route.labels,
+                "Gemini on your Google AI Ultra plan, at no extra cost." + (route.pilotEnds?.let { " Google's pilot runs until ${time(it)}." } ?: ""),
+            )
+        }
+        item { StatusRow(status.title, status.detail, status.icon, status.fill, status.ink) }
+        route.models.forEach { m ->
+            item {
+                val levels = m.thinkingLevels.joinToString(" · ") { if (it == m.defaultLevel) "$it (default)" else it }
+                GroupRow(
+                    m.label,
+                    supporting = listOfNotNull("Thinking: $levels".takeIf { m.thinkingLevels.isNotEmpty() }, "Default model".takeIf { m.id == route.defaultModel }).joinToString("\n").ifEmpty { m.id },
+                    icon = Icons.Rounded.SmartToy,
+                )
+            }
+        }
+        if (canSignIn) item {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ui.error?.let { ErrorLine(it) }
+                when {
+                    ui.busy -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.LoadingIndicator(Modifier.size(32.dp))
+                        Spacer(Modifier.size(12.dp))
+                        Text("Talking to the gateway", style = MaterialTheme.typography.bodyLarge)
+                    }
+                    ui.waiting -> {
+                        var pasted by remember { mutableStateOf("") }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.LoadingIndicator(Modifier.size(32.dp))
+                            Spacer(Modifier.size(12.dp))
+                            Text("Finish signing in in the browser. This page updates by itself.", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            androidx.compose.material3.TextButton(onClick = vm::ultraCancel) { Text("Cancel") }
+                        }
+                        androidx.compose.material3.OutlinedTextField(
+                            value = pasted,
+                            onValueChange = { pasted = it },
+                            label = { Text("Or paste the address the browser ended on") },
+                            supportingText = { Text("Only needed if the browser shows an error page after you sign in.") },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (pasted.startsWith("http")) vm.ultraPaste(pasted) }),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    route.signedIn -> androidx.compose.material3.TextButton(onClick = vm::ultraSignOut) { Text("Sign out on the gateway") }
+                    else -> androidx.compose.material3.FilledTonalButton(
+                        onClick = {
+                            vm.ultraSignIn { url ->
+                                runCatching {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }
+                            }
+                        },
+                    ) {
+                        Icon(Icons.Rounded.Login, null, Modifier.size(18.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Text("Sign in with Google")
+                    }
+                }
+            }
         }
     }
 }

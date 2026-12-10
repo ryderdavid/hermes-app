@@ -31,6 +31,16 @@ data class BranchLink(
     val childTitle: String? = null,
     val excerpt: String? = null,
     val createdAt: Long = 0,
+    /** True when the app made the branch itself because the topic moved (auto-branch). */
+    val auto: Boolean = false,
+    /** One line on what the branch is about, shown on the inline marker and in the branch map. */
+    val summary: String? = null,
+    /** The transcript key of the message the branch leaves the parent at, when known. */
+    val anchorKey: String? = null,
+    /** The first words of the person's message that started the branch (auto-branch). */
+    val trigger: String? = null,
+    /** When the branch's conclusions were brought back into the parent, or null. */
+    val mergedBackAt: Long? = null,
 )
 
 /** Where [links] puts a chat: the chat it came from, and the chats branched off it (newest first). */
@@ -86,6 +96,14 @@ class BranchLinks(private val context: Context) {
         context.branchStore.edit { p ->
             val current = p[key]?.let { raw -> runCatching { json.decodeFromString(serializer, raw) }.getOrNull() }.orEmpty()
             p[key] = json.encodeToString(serializer, trimLinks(current.filterNot { it.connectionId == link.connectionId && it.childId == link.childId } + link))
+        }
+    }
+
+    /** Forgets the branch that made [childId] (an auto-branch the person undid). */
+    suspend fun remove(connectionId: String, childId: String) {
+        context.branchStore.edit { p ->
+            val current = p[key]?.let { raw -> runCatching { json.decodeFromString(serializer, raw) }.getOrNull() }.orEmpty()
+            p[key] = json.encodeToString(serializer, current.filterNot { it.connectionId == connectionId && it.childId == childId })
         }
     }
 

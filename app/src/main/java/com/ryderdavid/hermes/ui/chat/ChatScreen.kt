@@ -97,6 +97,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.window.core.layout.WindowSizeClass
 import com.ryderdavid.hermes.core.model.Role
 import com.ryderdavid.hermes.core.model.TranscriptItem
+import com.ryderdavid.hermes.data.chat.toBranchChat
 import com.ryderdavid.hermes.data.prefs.Settings
 import com.ryderdavid.hermes.data.prefs.ChatDensity
 import com.ryderdavid.hermes.data.prefs.ClientPreferences
@@ -167,6 +168,72 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     LaunchedEffect(route.kickoff) {
         route.kickoff?.let { com.ryderdavid.hermes.data.extensions.Kickoffs.take(it) }?.let { k ->
             if (k.send) vm.controller.sendWhenOpen(k.prompt, k.model) else k.model?.let(vm.controller::setModelWhenOpen)
+        }
+    }
+    val assistChoices by container.assistChoices.collectAsStateWithLifecycle()
+    val assistAvailable by workspace.assist.available.collectAsStateWithLifecycle()
+    val assistSettings by workspace.assist.settings.collectAsStateWithLifecycle()
+    val autoRouteOn = assistAvailable == true && assistChoices.autoRoute
+    // A message that left for a chat of its own (the person took the offer, or auto-branch
+    // moved it): remember the link, then open the branch and ask it there.
+    LaunchedEffect(vm.controller) {
+        vm.controller.topicMoves.collect { move ->
+            container.branchLinks.add(
+                com.ryderdavid.hermes.data.chat.BranchLink(
+                    connectionId = workspace.connection.id,
+                    childId = move.childId,
+                    parentId = vm.chat.value.sessionId.orEmpty(),
+                    parentTitle = vm.chat.value.title?.takeIf { it.isNotBlank() }
+                        ?: vm.chat.value.items.firstNotNullOfOrNull { (it as? TranscriptItem.Message)?.takeIf { m -> m.role == Role.User }?.text }?.take(48),
+                    childTitle = move.title,
+                    excerpt = move.excerpt,
+                    createdAt = System.currentTimeMillis(),
+                    auto = move.auto,
+                    summary = move.summary,
+                    trigger = move.text.take(160),
+                ),
+            )
+            onNavigate(
+                com.ryderdavid.hermes.ui.navigation.ChatRoute(
+                    sessionId = move.childId,
+                    kickoff = com.ryderdavid.hermes.data.extensions.Kickoffs.put(move.text),
+                ),
+            )
+        }
+    }
+    // The branch map: this chat's family, drawn from the links kept on this phone.
+    var branchMapOpen by remember { mutableStateOf(false) }
+    var mergingBack by remember { mutableStateOf(false) }
+    var mappingChat by remember { mutableStateOf(false) }
+    val familyCount = remember(branchLinks, state.sessionId) {
+        com.ryderdavid.hermes.data.chat.branchFamilyCount(branchLinks, workspace.connection.id, state.sessionId)
+    }
+    var familyChats by remember { mutableStateOf<List<com.ryderdavid.hermes.data.chat.BranchChat>?>(null) }
+    LaunchedEffect(branchMapOpen) {
+        if (branchMapOpen) familyChats = runCatching { workspace.api.sessions(offset = 0, limit = 200).sessions.map { it.toBranchChat() } }.getOrNull() ?: familyChats
+    }
+    val mergeBack: (com.ryderdavid.hermes.data.chat.BranchLink) -> Unit = { link ->
+        if (!mergingBack) {
+            mergingBack = true
+            scope.launch {
+                try {
+                    val branch = if (link.childId == state.sessionId) vm.controller else workspace.chat(link.childId)
+                    val text = branch.conclusionsFor(link.parentId)
+                    if (text == null) snackbar.showSnackbar("That branch has nothing to bring back yet.")
+                    else {
+                        container.branchLinks.add(link.copy(mergedBackAt = System.currentTimeMillis()))
+                        val parent = if (link.parentId == state.sessionId) vm.controller else workspace.chat(link.parentId)
+                        val title = link.childTitle?.takeIf { it.isNotBlank() } ?: "a branch"
+                        parent.sendWhenOpen("Conclusions from the branch \"$title\":\n\n$text", judge = false)
+                        if (link.parentId != state.sessionId) onNavigate(com.ryderdavid.hermes.ui.navigation.ChatRoute(sessionId = link.parentId))
+                    }
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    snackbar.showSnackbar(e.message ?: "Could not bring that branch back.")
+                } finally {
+                    mergingBack = false
+                }
+            }
         }
     }
     val branchFrom: (TranscriptItem.Message?, String?) -> Unit = { item, followUp ->
@@ -340,7 +407,9 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         if (state.running) {
-                            item(key = "status") { WorkingLine(state.status, state.turnStartedAt, Modifier.widthIn(max = 840.dp)) }
+                            item(key = "status") {
+                                WorkingLine(if (state.triaging) "Choosing a route" else state.status, state.turnStartedAt, Modifier.widthIn(max = 840.dp))
+                            }
                         }
                         items(reversed, key = { it.key }, contentType = { it::class }) { item ->
                             val m = Modifier.widthIn(max = 840.dp)
@@ -354,8 +423,38 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                                             onReplyAction = if (!state.running) { { runReplyAction(item, it) } } else null,
                                         )
                                         improvements.Offer(item)
-                                        BranchesFromHere(family.children, item, onNavigate)
+                                        item.answeredBy?.takeIf { assistChoices.showRouteChip && it.route != null && !item.streaming }?.let { by ->
+                                            RouteLine(
+                                                by, state.model?.label,
+                                                onRedo = if (!state.running) {
+                                                    {
+                                                        // Ask the chat's own model the question this reply answered.
+                                                        val at = state.items.indexOfFirst { it.key == item.key }
+                                                        state.items.take(at.coerceAtLeast(0))
+                                                            .lastOrNull { it is TranscriptItem.Message && it.role == Role.User }
+                                                            ?.let { q ->
+                                                                vm.controller.send((q as TranscriptItem.Message).text, judge = false)
+                                                                scope.launch { listState.animateScrollToItem(0) }
+                                                            }
+                                                    }
+                                                } else null,
+                                            )
+                                        }
+                                        // Branches that left the chat at this reply: a small rail under it.
+                                        family.children.filter { it.excerpt != null && item.text.startsWith(it.excerpt) }.forEach { link ->
+                                            BranchRailMarker(link, onOpen = { onNavigate(com.ryderdavid.hermes.ui.navigation.ChatRoute(sessionId = it)) })
+                                        }
                                     }
+                                is TranscriptItem.BranchOffer -> BranchOfferRow(
+                                    item, onAccept = { vm.controller.acceptBranchOffer(item) }, onDismiss = { vm.controller.dismissBranchOffer(item) }, modifier = m,
+                                )
+                                is TranscriptItem.Capture -> CaptureCard(
+                                    item,
+                                    onSave = { vm.controller.saveCapture(item) },
+                                    onDrop = { vm.controller.dropCaptureNote(item, it) },
+                                    onDismiss = { vm.controller.dismissCapture(item) },
+                                    modifier = m,
+                                )
                                 is TranscriptItem.Tools -> if (settings.showToolActivity) ToolGroup(item, m)
                                 is TranscriptItem.Notice -> NoticeRow(item, m)
                                 is TranscriptItem.Request -> RequestCard(item, state.canAnswerRequests, { a, label -> vm.answer(item, a, label) }, m)
@@ -364,7 +463,26 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                             }
                         }
                         family.parent?.let { link ->
-                            item(key = "branch-origin") { BranchOrigin(link, onNavigate, Modifier.widthIn(max = 840.dp)) }
+                            item(key = "branch-origin") {
+                                val firstAsk = state.items.filterIsInstance<TranscriptItem.Message>().filter { it.role == Role.User }
+                                BranchOrigin(
+                                    link, onNavigate, Modifier.widthIn(max = 840.dp),
+                                    // Undo while the branch holds only the message that started it.
+                                    onUndo = if (link.auto && firstAsk.size <= 1) {
+                                        {
+                                            val ask = firstAsk.firstOrNull()?.text ?: link.trigger
+                                            vm.stop()
+                                            scope.launch {
+                                                container.branchLinks.remove(link.connectionId, link.childId)
+                                                val parent = workspace.chat(link.parentId)
+                                                parent.dismissBranchOffer()
+                                                if (!ask.isNullOrBlank()) parent.sendWhenOpen(ask, judge = false)
+                                                onNavigate(com.ryderdavid.hermes.ui.navigation.ChatRoute(sessionId = link.parentId))
+                                            }
+                                        }
+                                    } else null,
+                                )
+                            }
                         }
                     }
                 }
@@ -416,6 +534,30 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, transcript) }, null))
                 },
                 onInsertFile = { onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute(pickForChat = vm.controller.key, sessionId = state.sessionId)) },
+                onMapChat = state.sessionId?.takeIf { assistAvailable == true && !mappingChat }?.let { id ->
+                    {
+                        mappingChat = true
+                        scope.launch {
+                            try {
+                                val job = launch { snackbar.showSnackbar("Drawing a map of this chat…", duration = androidx.compose.material3.SnackbarDuration.Indefinite) }
+                                val drawn = runCatching { container.mindMapAssist.fromChat(id) }.getOrNull()
+                                job.cancel()
+                                if (drawn == null) snackbar.showSnackbar("Could not draw a map of this chat.")
+                                else {
+                                    val taken = runCatching { container.mindMaps.list().map { it.name } }.getOrDefault(emptyList())
+                                    val name = com.ryderdavid.hermes.data.mindmap.uniqueMindMapName(com.ryderdavid.hermes.data.mindmap.mindMapFileName(drawn.first), taken)
+                                    container.mindMaps.put(name, drawn.second, null)
+                                    onNavigate(com.ryderdavid.hermes.ui.navigation.MindMapRoute(name))
+                                }
+                            } catch (e: Exception) {
+                                if (e is kotlinx.coroutines.CancellationException) throw e
+                                snackbar.showSnackbar(e.message ?: "Could not save the map.")
+                            } finally {
+                                mappingChat = false
+                            }
+                        }
+                    }
+                },
             )
             FloatingHeaderRow(
                 // Narrow: Back. Wide: the chat can take the whole window, and give the list back.
@@ -428,6 +570,9 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                 lead = { ChatHeaderTitle(chatTitle, meta, onOpenMenu = { chatMenuOpen = true }) },
                 actions = {},
                 trailing = {
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    // The chat's family, when it has one: the header is where a branch is found again.
+                    if (familyCount > 0) BranchMapButton(familyCount, onClick = { branchMapOpen = true })
                     ChatMarkMenuButton(
                         markId = state.sessionId ?: vm.controller.key,
                         menu = menu,
@@ -440,6 +585,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         open = chatMenuOpen,
                         onOpenChange = { chatMenuOpen = it },
                     )
+                  }
                 },
                 modifier = Modifier.padding(top = statusTop),
             )
@@ -479,7 +625,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         running = state.running,
                         canSend = text.text.isNotBlank() || composer.attachments.isNotEmpty(),
                         sendOnEnter = settings.sendOnEnter,
-                        modelLabel = state.model?.label,
+                        modelLabel = if (autoRouteOn) "Auto · ${state.model?.label ?: "Default"}" else state.model?.label,
                         onSend = {
                             haptics.confirm()
                             vm.send(text.text)
@@ -528,7 +674,27 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     }
     improvements.Overlays(onNavigate)
     if (showModels) {
-        ModelSheet(models, state.model, onSelect = { vm.selectModel(it); showModels = false }, onDismiss = { showModels = false })
+        ModelSheet(
+            models, state.model, onSelect = { vm.selectModel(it); showModels = false }, onDismiss = { showModels = false },
+            header = if (assistAvailable == true) {
+                {
+                    AutoRouteRow(
+                        checked = assistChoices.autoRoute,
+                        quickLabel = assistSettings.effectiveQuick?.label,
+                        onChange = { on -> scope.launch { container.assistPrefs.setAutoRoute(on) } },
+                    )
+                }
+            } else null,
+        )
+    }
+    if (branchMapOpen) {
+        BranchMapSheet(
+            branchLinks, workspace.connection.id, state.sessionId, familyChats.orEmpty(),
+            onOpen = { id -> if (id != state.sessionId) onNavigate(com.ryderdavid.hermes.ui.navigation.ChatRoute(sessionId = id)) },
+            onDismiss = { branchMapOpen = false },
+            onMergeBack = if (assistAvailable == true) mergeBack else null,
+            chatsComplete = false,
+        )
     }
     if (renaming) {
         RenameDialog(state.title.orEmpty(), onDismiss = { renaming = false }, onConfirm = { vm.rename(it); renaming = false })

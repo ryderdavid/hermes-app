@@ -32,7 +32,7 @@ fun mapGatewayEvent(type: String, p: JsonObject): List<ChatEvent> = when (type) 
     "message.delta" -> p.str("text")?.let { listOf(ChatEvent.TextDelta(it)) }.orEmpty()
     "message.interim" -> listOf(ChatEvent.Interim(p.str("text")))
     "message.complete" -> buildList {
-        add(ChatEvent.MessageComplete(p.str("rendered", "text")))
+        add(ChatEvent.MessageComplete(p.str("rendered", "text"), com.ryderdavid.hermes.data.assist.parseAnsweredBy(p.objAt("answered_by"))))
         usage(p.objAt("usage"))?.let(::add)
         if (p.str("status") in terminalStatuses) add(ChatEvent.TurnError("The turn ended: ${p.str("status")}"))
         else add(ChatEvent.TurnEnd)

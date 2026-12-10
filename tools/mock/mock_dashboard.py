@@ -1,5 +1,5 @@
 """Fake Hermes dashboard + desktop WebSocket gateway (proxied mode, no auth). Test data only."""
-import asyncio, json, sys, time, itertools, http
+import asyncio, hashlib, json, sys, time, itertools, http
 from urllib.parse import urlparse, parse_qs
 import base64, hashlib, struct
 
@@ -384,6 +384,7 @@ def canvas_apply(doc, ops):
 
 def route(method, path):
     u = urlparse(path); p = u.path
+    if p == "/health": return {"status": "ok"}
     if p == "/api/auth/ws-ticket": return {"ticket": "t-%d" % time.time_ns()}
     if p == "/api/cron/jobs": return {"jobs": CRON}
     if p.startswith("/api/cron/jobs/") and p.endswith("/runs"): return {"runs": []}
@@ -531,6 +532,16 @@ async def handler(ws):
         for i in range(0, len(reply), 5):
             await event(sid, "message.delta", {"text": reply[i:i+5]}); await asyncio.sleep(0.04)
         await event(sid, "message.complete", {"text": reply, "usage": {"context_used": 4200, "context_max": 200000}})
+        record(sid, "assistant", reply); RUNNING.discard(stored(sid))
+
+    async def routed_turn(sid, text, how):
+        await asyncio.sleep(0.3)
+        await event(sid, "message.start", {})
+        reply = "Short answer from the quick model: " + (text[:80] or "done") + "."
+        for i in range(0, len(reply), 8):
+            await event(sid, "message.delta", {"text": reply[i:i+8]}); await asyncio.sleep(0.02)
+        by = dict(ASSIST["route"]["candidates"][0], route=how)
+        await event(sid, "message.complete", {"text": reply, "answered_by": by, "usage": {"context_used": 4200, "context_max": 200000}})
         record(sid, "assistant", reply); RUNNING.discard(stored(sid))
 
     async def quiet(sid, typ, payload):
@@ -697,6 +708,11 @@ async def handler(ws):
         elif method == "prompt.submit" and wants_threads(params.get("text")):
             asyncio.create_task(thread_turn(params["session_id"], params.get("text", "")))
             result = {"ok": True}
+        elif method == "prompt.submit" and params.get("route") in ("quick", "delegate"):
+            # Auto-route: this turn alone runs on the quick model, and the reply says so.
+            record(params["session_id"], "user", params.get("text", "")); RUNNING.add(stored(params["session_id"]))
+            asyncio.create_task(routed_turn(params["session_id"], params.get("text", ""), params["route"]))
+            result = {"ok": True}
         elif method == "prompt.submit":
             record(params["session_id"], "user", params.get("text", "")); RUNNING.add(stored(params["session_id"]))
             if "drop" in params.get("text", "").lower():
@@ -721,6 +737,8 @@ async def handler(ws):
                 title = params.get("name") or (rows[0]["content"][:32] + " (branch)")
                 BRANCH_TITLES[f"ws-{n}"] = title
                 result = {"session_id": f"rt-{n}", "stored_session_id": f"ws-{n}", "title": title, "parent": parent, "message_count": len(rows), "info": info, "messages_omitted": True}
+        elif method and method.startswith("assist."):
+            result, error = assist_rpc(method, params, stored(params.get("session_id") or ""), next(counter) if method == "assist.branch" else 0)
         elif method == "projects.list": result = {"projects": PROJECTS}
         elif method == "projects.project_sessions": result = {"project": {"sessions": [{"id": "s1"}]}}
         elif method == "keys.list": result = {"slots": KEYS}
@@ -826,6 +844,75 @@ async def handler(ws):
     SB.SB_CLIENTS.discard(send)
 
 
+# ---- Assist: triage (route + topic), topic branches, wiki capture, notes ----
+# Words in the message steer the mock judge: "quick"/"what is" -> quick model, "delegate" in a
+# routed chat -> helper, "new topic" -> a sure new topic, "by the way" -> a tangent.
+ASSIST = {
+    "route": {"quick_model": None, "judge_model": {"provider": "google-ai-ultra", "id": "gemini-3.5-flash-lite", "label": "Gemini Flash-Lite"},
+              "candidates": [
+                  {"provider": "google-ai-ultra", "id": "gemini-3.5-flash-lite", "label": "Gemini Flash-Lite", "subscription": True, "speed": "fast", "available": True},
+                  {"provider": "anthropic", "id": "claude-haiku-5-5", "label": "Claude Haiku 5.5", "subscription": True, "speed": "fast", "available": True},
+                  {"provider": "openrouter", "id": "small-paid", "label": "Small (pay per use)", "subscription": False, "speed": "fast", "available": True}]},
+    "enrich": {"eagerness": 2},
+    "capture": {"mode": "suggest", "wiki_path": "Resources/Wiki", "available": True},
+    "drift": {"available": True},
+    "mindmap": {"folder": "Mind Maps", "available": True},
+}
+NOTES = {"Launch plan": "---\nhermes-mindmap: 1\n---\n# Launch plan\n- Audience\n  - Early adopters\n  - Teams\n- Channels\n  - Blog\n  - Newsletter\n- Risks\n  - Timing\n"}
+
+def _note_hash(text): return hashlib.sha256(text.encode()).hexdigest()
+
+def assist_rpc(method, params, sid, n):
+    text = (params.get("text") or "").lower()
+    if method == "assist.settings.get": return ASSIST, None
+    if method == "assist.settings.set":
+        for k, v in params.items():
+            if isinstance(v, dict) and k in ASSIST: ASSIST[k].update(v)
+        return ASSIST, None
+    if method == "assist.triage":
+        quick = any(w in text for w in ("quick", "what is", "convert", "rename"))
+        route = {"route": "delegate" if "chore" in text else "quick" if quick else "main", "tier": "simple" if quick else "complex",
+                 "confidence": 0.9, "reason": "mock rules", "source": "rules", "quick_model": ASSIST["route"]["candidates"][0]}
+        label, conf = ("new_topic", 0.97) if "new topic" in text else ("new_topic", 0.88) if "unrelated" in text else ("tangent", 0.8) if "by the way" in text else ("continuation", 0.9)
+        drift = {"label": label, "confidence": conf, "title": (params.get("text") or "")[:40].strip().capitalize() if label != "continuation" else None, "short": False, "source": "judge"}
+        return {"route": route, "drift": drift, "elapsed_ms": 40}, None
+    if method == "assist.branch":
+        title = params.get("title") or (params.get("text") or "New topic")[:40]
+        TRANSCRIPTS[f"ws-{n}"] = []; RT2WS[f"rt-{n}"] = f"ws-{n}"; BRANCH_TITLES[f"ws-{n}"] = title
+        return {"stored_session_id": f"ws-{n}", "title": title, "summary": "Starts from a short summary of the earlier chat."}, None
+    if method == "assist.merge_back":
+        return {"text": "From the branch: we settled on the simpler plan, with two open questions."}, None
+    if method == "assist.capture":
+        return {"items": [
+            {"id": "c1", "title": "Build folder is safe to delete", "kind": "fact", "body_md": "`build/` holds only generated output. Deleting it forces a clean rebuild.", "tags": ["build"], "confidence": 0.9},
+            {"id": "c2", "title": "Prefer the wrapper script", "kind": "decision", "body_md": "Use `./gradlew` rather than a system Gradle so versions match.", "tags": ["build", "tooling"], "confidence": 0.8}],
+            "round_summary": "Cleaned the build folder and agreed how to build."}, None
+    if method == "assist.capture.save":
+        return {"saved": [{"path": "Resources/Wiki/" + i.get("title", "Note") + ".md", "title": i.get("title", "Note")} for i in params.get("items", [])]}, None
+    if method == "assist.wiki.search":
+        return {"hits": [{"path": "Resources/Wiki/Build.md", "title": "Build", "snippet": "How this project builds and what is safe to delete."}]}, None
+    if method == "assist.notes.list":
+        return {"notes": [{"name": n_, "title": t.split("# ", 1)[-1].split("\n", 1)[0] if "# " in t else n_, "modified_at": time.time() - 3600,
+                           "hash": _note_hash(t), "nodes": sum(1 for l in t.splitlines() if l.lstrip().startswith(("- ", "# ")))} for n_, t in NOTES.items()]}, None
+    if method == "assist.notes.get":
+        t = NOTES.get(params.get("name"))
+        return ({"name": params["name"], "content": t, "hash": _note_hash(t)}, None) if t is not None else ({}, {"code": 4004, "message": "no such mind map"})
+    if method == "assist.notes.put":
+        old = NOTES.get(params.get("name"))
+        if old is not None and params.get("base_hash") and params["base_hash"] != _note_hash(old):
+            return {}, {"code": 4090, "message": "the note changed since it was read"}
+        NOTES[params["name"]] = params.get("content", "")
+        return {"name": params["name"], "hash": _note_hash(NOTES[params["name"]])}, None
+    if method == "assist.notes.delete":
+        NOTES.pop(params.get("name"), None); return {}, None
+    if method == "assist.mindmap.expand":
+        topic = (params.get("path") or [params.get("root") or "Idea"])[-1]
+        return {"children": [{"text": topic + ": who it is for"}, {"text": topic + ": first step", "note": "Start small."}, {"text": topic + ": what could go wrong"}]}, None
+    if method == "assist.mindmap.from_chat":
+        return {"title": "Map of this chat", "markdown": "---\nhermes-mindmap: 1\n---\n# Map of this chat\n- Build\n  - Clean the build folder\n  - Use the wrapper\n- Open questions\n  - Release signing\n"}, None
+    return {}, {"code": -32601, "message": "Method not found"}
+
+
 # ---- Extensions: remote files, Gemini routes, stored transcripts, a dropped socket ----
 
 class Raw:
@@ -872,6 +959,23 @@ def merge(dst, src):
     for k, v in src.items():
         if isinstance(v, dict) and isinstance(dst.get(k), dict): merge(dst[k], v)
         else: dst[k] = v
+
+GEMINI["google_ai_ultra"] = {
+    "labels": ["subscription"], "installed": True, "signed_in": False, "email": None, "expires_at": None,
+    "default_model": "gemini-4-hydrogen", "paused_until": None, "pause_reason": None, "pilot_ends": "2027-01-09", "unavailable_reason": None,
+    "models": [{"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen", "thinking_levels": ["low", "medium", "high", "xhigh"], "default_level": "high"},
+               {"id": "gemini-4-neon", "label": "Gemini 4 Neon", "thinking_levels": ["low", "medium", "high", "xhigh"], "default_level": "medium"},
+               {"id": "gemini-4-carbon", "label": "Gemini 4 Carbon", "thinking_levels": ["low", "medium", "high"], "default_level": "medium"},
+               {"id": "gemini-3.5-flash-lite", "label": "Gemini 3.5 Flash-Lite", "thinking_levels": ["minimal", "low", "medium", "high"], "default_level": "low"}]}
+
+def gemini_ultra(path, data):
+    u = GEMINI["google_ai_ultra"]
+    # The mock "Google" page is the mock itself: it redirects straight to the loopback address.
+    if path.endswith("/signin/start"): return {"auth_url": "https://example.invalid/mock-google", "port": 8085, "state": "mock-state"}
+    if path.endswith("/signin/complete"):
+        u.update(signed_in=True, email="you@example.com", expires_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 7 * 86400)))
+    if path.endswith("/signout"): u.update(signed_in=False, email=None, expires_at=None)
+    return GEMINI
 
 def gemini_put(body):
     api = body.get("gemini_api") or {}
@@ -964,6 +1068,7 @@ def extra_route(method, path, body):
     if p == "/api/fs/write-text" and method == "POST":
         FS[data["path"]] = (data.get("content", "").encode(), "text/plain"); return {"ok": True}
     if p == "/api/gemini/routes": return gemini_put(data) if method == "PUT" else GEMINI
+    if p.startswith("/api/gemini/ultra/") and method == "POST": return gemini_ultra(p, data)
     if p == "/api/gemini/key/test":
         ok = GEMINI["gemini_api"].get("key_ref", "").startswith("op://")
         GEMINI["gemini_api"]["key_state"] = "ok" if ok else "unset"

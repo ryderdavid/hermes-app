@@ -49,9 +49,14 @@ sealed interface TopLevel : NavKey
 /** How one epic-run card was worked: picked up, worked, handed off, verified, landed, closed. */
 @Serializable data class ProjectExecutionRoute(val projectId: String, val runId: String, val issueId: String, val title: String? = null) : NavKey
 @Serializable data object SurfacesSettingsRoute : NavKey
+@Serializable data object IntelligenceRoute : NavKey
 @Serializable data object McpAppsRoute : NavKey
 /** Packs of starters, reply actions and links. */
 @Serializable data object ExtensionsRoute : NavKey
 @Serializable data class ExtensionRoute(val id: String) : NavKey
 /** Hermes improving itself: channels, runs and their actions. [runId] opens that run; [op] is a notification's request (install, rollback_main). */
 @Serializable data class ImprovementsRoute(val runId: String? = null, val op: String? = null) : NavKey
+/** The list of mind maps. */
+@Serializable data object MindMapsRoute : NavKey
+/** One mind map, by its name in the store. A name the store does not have opens a new, empty map. */
+@Serializable data class MindMapRoute(val name: String) : NavKey

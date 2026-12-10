@@ -1,0 +1,66 @@
+{
+  "id": "hermes.visuals",
+  "name": "Visual replies",
+  "version": "1",
+  "author": "Hermes",
+  "icon": "draw",
+  "description": "Ask for a card, a calculator or a walkthrough, and turn a plain reply into one.",
+  "starters": [
+    {
+      "id": "whatif",
+      "label": "What-if calculator",
+      "icon": "bolt",
+      "description": "Sliders for the inputs that matter",
+      "fields": [
+        {
+          "id": "q",
+          "label": "What should I be able to vary?",
+          "multiline": true
+        }
+      ],
+      "prompt": "{{q}}\n\nState the answer for the likely case in one sentence first. Then draw one card with sliders for the inputs that matter, recomputing on the device, with the result as a Metric marked estimated."
+    },
+    {
+      "id": "walk",
+      "label": "Walk me through",
+      "icon": "book",
+      "description": "A flow, one step at a time",
+      "fields": [
+        {
+          "id": "flow",
+          "label": "Which flow or protocol?",
+          "multiline": true
+        }
+      ],
+      "prompt": "Walk me through: {{flow}}\n\nUse a Sequence if it is ordered in time between parties, else a Diagram. Add frames, one per step, each with a one-line note. Give the conclusion in text first."
+    },
+    {
+      "id": "chart",
+      "label": "Chart it",
+      "icon": "summary",
+      "description": "Numbers as an honest chart",
+      "fields": [
+        {
+          "id": "data",
+          "label": "Which numbers?",
+          "multiline": true
+        }
+      ],
+      "prompt": "Chart this: {{data}}\n\nUse only numbers you have or can read. Mark provenance honestly, give intervals where you have them, and put the finding in one sentence above the chart. If it fits no chart, use a Table and say why."
+    }
+  ],
+  "reply_actions": [
+    {
+      "id": "card",
+      "label": "Show as a card",
+      "icon": "draw",
+      "prompt": "Redraw your reply that begins \"{{excerpt}}\" in the form that fits it best: a Table, OptionCompare, Chart, Diagram or Sequence. One card, with one sentence saying what it shows."
+    },
+    {
+      "id": "adjust",
+      "label": "Make it adjustable",
+      "icon": "bolt",
+      "prompt": "Turn the numbers in your reply that begins \"{{excerpt}}\" into a small calculator: sliders for the assumptions, recomputed on the device. Update the existing card if there is one."
+    }
+  ]
+}

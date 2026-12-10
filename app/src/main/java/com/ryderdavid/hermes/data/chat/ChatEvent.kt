@@ -9,7 +9,7 @@ sealed interface ChatEvent {
     data class TextDelta(val text: String) : ChatEvent
     /** Seals the current bubble; [text] is its final content if given. */
     data class Interim(val text: String?) : ChatEvent
-    data class MessageComplete(val text: String?) : ChatEvent
+    data class MessageComplete(val text: String?, val answeredBy: com.ryderdavid.hermes.core.model.AnsweredBy? = null) : ChatEvent
     data object TurnEnd : ChatEvent
     data class TurnError(val message: String) : ChatEvent
     data class Status(val text: String?) : ChatEvent
@@ -62,12 +62,17 @@ interface ChatTransport {
     /** Binds to [storedSessionId] (or a new chat) and returns the durable id, if known yet. */
     suspend fun bind(storedSessionId: String?, model: String?, projectId: String? = null): String?
     suspend fun send(text: String, history: List<Pair<String, String>>, attachments: List<Attachment>, model: String?)
+    /** [route] is `quick` or `delegate` for a turn auto-route sends elsewhere; transports without routing ignore it. */
+    suspend fun send(text: String, history: List<Pair<String, String>>, attachments: List<Attachment>, model: String?, route: String?) =
+        send(text, history, attachments, model)
     suspend fun interrupt()
     suspend fun answer(request: PendingRequest, answer: RequestAnswer)
     suspend fun setModel(provider: String?, model: String)
     fun events(): kotlinx.coroutines.flow.Flow<ChatEvent>
     /** A session-scoped gateway call (`session_id` added); null when the transport has none (SSE). */
     suspend fun rpc(method: String, params: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonElement? = null
+    /** As [rpc], waiting up to [timeoutMs] for calls that run a model. */
+    suspend fun rpc(method: String, params: kotlinx.serialization.json.JsonObject, timeoutMs: Long): kotlinx.serialization.json.JsonElement? = rpc(method, params)
     /** True when the transport can copy a chat into a new one (`session.branch`). */
     val supportsBranching: Boolean get() = false
     fun close()
