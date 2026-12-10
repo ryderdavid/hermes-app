@@ -474,6 +474,7 @@ async def handler(ws):
     async def send(o): await ws.send(json.dumps(o))
     async def event(sid, typ, payload): await send({"jsonrpc": "2.0", "method": "event", "params": {"type": typ, "session_id": sid, "payload": payload}})
     pending = {}
+    SB.SB_CLIENTS.add(send)   # self-build runs are told to every open socket
     await event(None, "gateway.ready", {"version": "mock"})
 
     async def say(sid, reply):
@@ -691,6 +692,8 @@ async def handler(ws):
             RT2WS[f"rt-{n}"] = f"ws-{n}"
         elif method == "session.resume":
             result = {"session_id": params["session_id"], "stored_session_id": params["session_id"], "running": stored(params["session_id"]) in RUNNING, "info": info}
+        elif SB.handles(method, params):   # a tagged prompt, or a selfbuild.* call
+            result, error = await SB.rpc(method, params)
         elif method == "prompt.submit" and wants_threads(params.get("text")):
             asyncio.create_task(thread_turn(params["session_id"], params.get("text", "")))
             result = {"ok": True}
@@ -820,6 +823,7 @@ async def handler(ws):
         if error is not None:
             await send({"jsonrpc": "2.0", "id": mid, "error": error}); continue
         await send({"jsonrpc": "2.0", "id": mid, "result": result})
+    SB.SB_CLIENTS.discard(send)
 
 
 # ---- Extensions: remote files, Gemini routes, stored transcripts, a dropped socket ----
@@ -930,6 +934,8 @@ def add_project_folder(params):
 def extra_route(method, path, body):
     u = urlparse(path); p = u.path; q = {k: v[0] for k, v in parse_qs(u.query).items()}
     data = json.loads(body) if body else {}
+    sb = SB.sb_route(method, p, q)
+    if sb is not None: return sb
     if p == "/api/fs/default-cwd": return {"cwd": ROOT, "branch": "main"}
     if p == "/api/fs/list":
         target = q.get("path", ROOT).rstrip("/") or "/"
@@ -976,8 +982,13 @@ def extra_route(method, path, body):
                             "message_count": len(rows), "started_at": rows[0]["timestamp"] if rows else now}}
     return None
 
+# Self-build ("Improvements") lives in mock_selfbuild.py. `python3 -I` leaves this folder off the path.
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import mock_selfbuild as SB
+SB.init(globals())
+
 async def main(port):
     server = await asyncio.start_server(conn, "0.0.0.0", port)
     async with server: await server.serve_forever()
 
-asyncio.run(main(int(sys.argv[1]) if len(sys.argv) > 1 else 18778))
+asyncio.run(main(next((int(a) for a in sys.argv[1:] if a.isdigit()), 18778)))
