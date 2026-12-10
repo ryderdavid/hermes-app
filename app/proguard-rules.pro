@@ -6,3 +6,8 @@
 }
 -keepattributes *Annotation*, InnerClasses
 -dontwarn org.slf4j.**
+
+# WorkManager (added for self-build, hc-9d4) opens its Room database by reflection on
+# WorkDatabase_Impl's no-argument constructor. R8 removed it in compose.19, so the release
+# build crashed at startup in androidx.startup.InitializationProvider. Keep it.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
