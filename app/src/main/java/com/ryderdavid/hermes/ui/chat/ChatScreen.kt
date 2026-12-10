@@ -75,7 +75,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -120,13 +119,14 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     LaunchedEffect(route.prefill) {
         route.prefill?.let(vm::initDraftIfEmpty)
     }
-    val text = TextFieldValue(
-        text = draft.text,
-        selection = TextRange(
-            draft.selectionStart.coerceIn(0, draft.text.length),
-            draft.selectionEnd.coerceIn(0, draft.text.length),
-        ),
-    )
+    // The field keeps its own value (with the keyboard's composing range); the
+    // draft only stores text and cursor. See syncDraftField (hc-qsv).
+    var text by remember(vm) { mutableStateOf(draft.toFieldValue()) }
+    LaunchedEffect(draft) { text = syncDraftField(text, draft) }
+    val onTextChange: (TextFieldValue) -> Unit = {
+        text = it
+        vm.updateDraft(it.text, it.selection.start, it.selection.end)
+    }
     var composerFolded by rememberSaveable { mutableStateOf(false) }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var showModels by remember { mutableStateOf(false) }
@@ -302,7 +302,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                 Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), contentAlignment = Alignment.Center) {
                     Composer(
                         text = text,
-                        onTextChange = { vm.updateDraft(it.text, it.selection.start, it.selection.end) },
+                        onTextChange = onTextChange,
                         attachments = composer.attachments,
                         attaching = composer.attaching,
                         running = state.running,
@@ -324,7 +324,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         voiceInput = {
                             DictationButton(
                                 text = text,
-                                onTextChange = { vm.updateDraft(it.text, it.selection.start, it.selection.end) },
+                                onTextChange = onTextChange,
                                 onListeningChange = {
                                     listening = it
                                     if (it) composerFolded = false
