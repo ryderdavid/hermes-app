@@ -172,7 +172,7 @@ internal fun A2Badge(label: String, tone: String?, modifier: Modifier = Modifier
 }
 
 @Composable
-internal fun A2Metric(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
+internal fun A2Metric(c: A2uiComponent, s: A2uiScope, modifier: Modifier, labelLines: Int = Int.MAX_VALUE) {
     val trend = c.props["trend"].str()
     val honesty = Honesty.of(c)
     val bounds = Bounds.parse(c.props["interval"])
@@ -190,7 +190,7 @@ internal fun A2Metric(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
         honesty.spoken(withUnit = false),
     ).joinToString(". ") + "."
     Column(modifier.widthIn(min = 120.dp).clearAndSetSemantics { contentDescription = spoken }) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = labelLines, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.Bottom) {
             Text(value, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
             if (honesty.unit != null) {
@@ -214,14 +214,14 @@ internal fun A2Metric(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
                 Text(it, style = MaterialTheme.typography.labelLarge, color = color)
             }
         }
-        caption?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        caption?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = labelLines, overflow = TextOverflow.Ellipsis) }
         bounds?.let { Text("Range ${honesty.shown(it)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         HonestyLabel(honesty, withUnit = false)
     }
 }
 
 @Composable
-internal fun A2StatusRow(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
+internal fun A2StatusRow(c: A2uiComponent, s: A2uiScope, modifier: Modifier, labelLines: Int = Int.MAX_VALUE) {
     val status = c.props["status"].str()
     val h = LocalHermesColors.current
     val (icon, tint, word) = when (status) {
@@ -236,21 +236,21 @@ internal fun A2StatusRow(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
         Icon(icon, word, tint = tint, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(A2uiEval.string(c.props["label"], s), style = MaterialTheme.typography.bodyLarge)
-            A2uiEval.stringOrNull(c.props["detail"], s)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Text(A2uiEval.string(c.props["label"], s), style = MaterialTheme.typography.bodyLarge, maxLines = labelLines, overflow = TextOverflow.Ellipsis)
+            A2uiEval.stringOrNull(c.props["detail"], s)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = labelLines, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
 
 @Composable
-internal fun A2Progress(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
+internal fun A2Progress(c: A2uiComponent, s: A2uiScope, modifier: Modifier, labelLines: Int = Int.MAX_VALUE) {
     val value = A2uiEval.number(c.props["value"], s)
     val max = c.props["max"].num()?.takeIf { it > 0 } ?: 1.0
     val label = A2uiEval.stringOrNull(c.props["label"], s)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (label != null || value != null) {
             Row(Modifier.fillMaxWidth()) {
-                Text(label.orEmpty(), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                Text(label.orEmpty(), style = MaterialTheme.typography.labelLarge, maxLines = labelLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (value != null) Text("${Math.round(value / max * 100)}%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -305,7 +305,7 @@ internal fun DataTable(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, columns: Li
                     val mine = sort?.takeIf { it.key == col.key }
                     Row(
                         Modifier.width(120.dp).heightIn(min = 48.dp).clip(MaterialTheme.shapes.small)
-                            .clickable(onClickLabel = "Sort by ${col.label}", role = Role.Button) { ctx.setViewOf(c, s, "sort", TableSort.next(sort, col.key)?.kept) }
+                            .clickable(enabled = !ctx.provisional, onClickLabel = "Sort by ${col.label}", role = Role.Button) { ctx.setViewOf(c, s, "sort", TableSort.next(sort, col.key)?.kept) }
                             // Read with the heading, and read again when a tap changes it.
                             .semantics { stateDescription = mine?.spoken ?: TableSort.NOT_SORTED }
                             .padding(horizontal = 6.dp),
@@ -373,7 +373,7 @@ internal fun A2BarList(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
 }
 
 @Composable
-internal fun A2CodeBlock(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
+internal fun A2CodeBlock(c: A2uiComponent, s: A2uiScope, modifier: Modifier, live: Boolean = true) {
     val code = A2uiEval.string(c.props["code"], s)
     val wrap = (c.props["wrap"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
     val clipboard = LocalClipboardManager.current
@@ -381,7 +381,7 @@ internal fun A2CodeBlock(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
         Column {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(c.props["language"].str().orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                TooltipIconButton(Icons.Rounded.ContentCopy, "Copy code", { clipboard.setText(AnnotatedString(code)) })
+                TooltipIconButton(Icons.Rounded.ContentCopy, "Copy code", { clipboard.setText(AnnotatedString(code)) }, enabled = live)
             }
             val text = @Composable { Text(code, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, softWrap = wrap, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) }
             if (wrap) text() else Box(Modifier.horizontalScroll(rememberScrollState())) { text() }
@@ -390,13 +390,13 @@ internal fun A2CodeBlock(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
 }
 
 @Composable
-internal fun A2FileRef(c: A2uiComponent, s: A2uiScope, modifier: Modifier) {
+internal fun A2FileRef(c: A2uiComponent, s: A2uiScope, modifier: Modifier, live: Boolean = true) {
     val path = c.props["path"].str().orEmpty()
     val label = A2uiEval.stringOrNull(c.props["label"], s) ?: path.substringAfterLast('/')
     val clipboard = LocalClipboardManager.current
     Row(
         modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
-            .clickable(onClickLabel = "Copy path") { clipboard.setText(AnnotatedString(path)) }
+            .clickable(enabled = live, onClickLabel = "Copy path") { clipboard.setText(AnnotatedString(path)) }
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

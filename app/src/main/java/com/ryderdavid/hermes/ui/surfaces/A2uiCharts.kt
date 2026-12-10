@@ -495,10 +495,10 @@ internal fun A2Diagram(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: M
                 }
             }
         }
-        if (frames.isNotEmpty()) FrameStepper(frames, step, enabled = true, onStep = { ctx.setViewOf(c, s, "frame", it.toString()) })
+        if (frames.isNotEmpty()) FrameStepper(frames, step, enabled = !ctx.provisional, onStep = { ctx.setViewOf(c, s, "frame", it.toString()) })
         // Offered only once the drawing has grown away from what a fresh layout would be.
         if (placement != tidy) {
-            TextButton(onClick = { ctx.setPlacementOf(c, s, tidy) }, modifier = Modifier.align(Alignment.End)) { Text("Tidy up") }
+            TextButton(onClick = { ctx.setPlacementOf(c, s, tidy) }, enabled = !ctx.provisional, modifier = Modifier.align(Alignment.End)) { Text("Tidy up") }
         }
     }
 }
@@ -543,7 +543,7 @@ private fun DiagramOutlineCard(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, nod
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                TextButton(onClick = { ctx.setViewOf(c, s, "outline", if (all) null else "all") }, modifier = Modifier.align(Alignment.End)) {
+                TextButton(onClick = { ctx.setViewOf(c, s, "outline", if (all) null else "all") }, enabled = !ctx.provisional, modifier = Modifier.align(Alignment.End)) {
                     Text(if (all) "Show fewer" else "Show all ${rows.size}")
                 }
             }
@@ -641,6 +641,6 @@ internal fun A2Sequence(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: 
                 }
             }
         }
-        if (frames.isNotEmpty()) FrameStepper(frames, step, enabled = true, onStep = { ctx.setViewOf(c, s, "frame", it.toString()) })
+        if (frames.isNotEmpty()) FrameStepper(frames, step, enabled = !ctx.provisional, onStep = { ctx.setViewOf(c, s, "frame", it.toString()) })
     }
 }

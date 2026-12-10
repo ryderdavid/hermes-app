@@ -42,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -215,8 +216,15 @@ private fun Body(entry: SurfaceEntry, env: SurfaceEnv, prefs: SurfacePrefs, enab
         envelope == null && entry.stream != null -> {
             // A card still being written: its parts so far, read-only, never mixed into a committed revision.
             val doc = remember(entry.stream.messages) { runCatching { A2uiDocument.build(entry.stream.messages, strict = false) }.getOrNull() }
-            if (doc?.root != null) A2uiSurface(doc, enabled = false, onAction = { _, _ -> }, openUrl = {}, local = env.store.local, surfaceId = entry.surfaceId)
-            else Skeleton(entry.stream.sizeHint)
+            val drawn = doc?.root != null
+            // The size hint's placeholders stay under the card as its least height until it commits,
+            // so a card that arrives in parts only grows, never shrinks first.
+            Box {
+                Skeleton(entry.stream.sizeHint, Modifier.alpha(if (drawn) 0f else 1f))
+                if (doc != null && drawn) {
+                    A2uiSurface(doc, enabled = false, onAction = { _, _ -> }, openUrl = {}, local = env.store.local, surfaceId = entry.surfaceId, provisional = true)
+                }
+            }
         }
         envelope == null || (!envelope.hasPayload && envelope.renderer != SurfaceRendererId.MCP_APP) -> when {
             entry.failure != null -> FallbackBody(
@@ -260,10 +268,10 @@ private fun FallbackBody(entry: SurfaceEntry, reason: String?, retry: (() -> Uni
 
 /** Placeholders shaped like the card to come (its `size_hint`), so the transcript does not jump. */
 @Composable
-private fun Skeleton(hint: SurfaceSizeHint?) {
+private fun Skeleton(hint: SurfaceSizeHint?, modifier: Modifier = Modifier) {
     val color = MaterialTheme.colorScheme.surfaceContainerHighest
     val blocks = hint?.blocks?.take(8) ?: listOf(com.ryderdavid.hermes.data.surfaces.SurfaceSizeBlock(SurfaceSizeBlockKind.Text, amount = 3))
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         blocks.forEach { b ->
             when (b.kind) {
                 SurfaceSizeBlockKind.Text -> repeat(b.amount.coerceIn(1, 6)) { i ->
