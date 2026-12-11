@@ -59,15 +59,17 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Git authority (owner's standing instruction, 2026-12-09)
 
-This repository opts in to the **Team-maintainer** profile. It overrides the
-"Conservative (default)" wording in the Beads block.
+This folder is the Android app inside the Hermes repository (`~/Code/hermes-agent`,
+`origin` under `github.com/ryderdavid/`). Work on it opts in to the **Team-maintainer**
+profile, which overrides the "Conservative (default)" wording in the Beads block.
 
-Inside the owner's repository (`origin`, `ryderdavid/hermes-compose`), once
-the repository's checks pass, agents may do the following without asking:
+Once the app's checks pass, agents may do the following without asking:
 
 - commit, and push branches;
-- merge into `main` when the work calls for it. Use merge commits. Do not
-  squash and do not rebase away history, so any change can be rolled back;
+- merge into `local/epic-runner`, the repository's working branch, when the work calls
+  for it. (`main` there follows upstream NousResearch and takes no commits of ours.) Use
+  merge commits. Do not squash and do not rebase away history, so any change can be
+  rolled back;
 - tag and publish a release, following the release steps in this file.
 
 Tag every build that goes onto a device or into production, so there is
@@ -84,17 +86,33 @@ the failure.
 
 ## Build & Test
 
-The native Jetpack Compose client for a Hermes Agent gateway. It started as
-`compose/` in `ryderdavid/hermes-android` (the Flutter app, `~/Code/hermes-material`)
-and moved here with its history on 2026-12-09.
+The native Jetpack Compose client for the Hermes gateway in this same repository. It
+started as `compose/` in `ryderdavid/hermes-android` (the Flutter app,
+`~/Code/hermes-material`), became `ryderdavid/hermes-compose` on 2026-12-09, and moved
+here as `apps/android/` with its history on 2026-12-10. Old commit ids map to new ones in
+`~/Code/handoffs/hermes-monorepo-commit-map.txt`.
+
+Every path in this file is relative to `apps/android/` unless it says "repository root".
+Run Gradle from `apps/android/`:
 
 ```bash
+cd apps/android
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug   # the checks
 ./gradlew :app:assembleRelease   # release APK; signs itself via `hermes apk sign` (app-release-unsigned-signed.apk)
 ```
 
-- `local.properties` (gitignored) holds `sdk.dir`.
+- `local.properties` (gitignored) holds `sdk.dir`. A fresh worktree has none: write
+  `sdk.dir=<home>/Library/Android/sdk` into it, or set `ANDROID_HOME`.
+- A change to anything the app and the gateway exchange (a method, an event, a reply
+  shape) changes both halves in one commit, with the contract document at the repository
+  root (`docs/self-build-protocol.md`, `docs/push-protocol.md`, `docs/assist-protocol.md`).
+  Code comments here that name those three files, or `docs/self-build.md`, mean the
+  repository root's `docs/`.
+- The gateway's Python lint (ruff, code health) skips this folder. The app's checks are
+  the three Gradle tasks above.
+- The repository root ignores folders named `data/`; `.gitignore` here re-includes them.
+  After adding a file under a `data` package, check that `git status` shows it.
 - Release signing goes through Hermes, not Gradle (since 2026-12-09). The key lives
   outside every repository, its passwords in the macOS Keychain. Build the release,
   then sign `app-release-unsigned.apk`. Outside Hermes chats `assembleRelease` does it
@@ -117,11 +135,15 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 
 - Version: `versionName = "3.0.0-compose.N"`, `versionCode = N` in
   `app/build.gradle.kts`, bumped in a `chore(compose): version ...` commit.
-- Tag `v3.0.0-compose.N` here, on the commit the APK was built from.
+- Before anything else, run `tools/release/check-free.sh N`. It refuses when version N
+  is already taken: a tag here or on `origin`, a release on `ryderdavid/hermes-android`,
+  or an APK file in the releases folder. Two workers once both built version 20; this is
+  the guard against that.
+- Tag `v3.0.0-compose.N` in this repository, on the commit the APK was built from.
 - The in-app update check reads GitHub's public API without signing in, so it
-  cannot see this private repository. The APK is published as a pre-release on
+  cannot see a private repository. The APK is published as a pre-release on
   `ryderdavid/hermes-android` (the public fork; the app keeps only `-compose.`
-  tags from that list) and archived in a release here.
+  tags from that list) and archived in a release on this repository.
 - The APK is also copied to `~/Code/hermes-material-releases/hermes-compose-<version>.apk`.
 - Release notes: changes since the last build, source commit, APK SHA-256 and
   signer SHA-256.
@@ -130,7 +152,7 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
   `versionName` `<base>-dev.<n>` and the constant `versionCode` 30000000, so any dev
   build installs over any other. `BuildConfig.CHANNEL` is `dev` for debug and lab,
   `main` for release. They are published by the gateway to the dev channel only,
-  never as a release here.
+  never as a release.
 
 ## Architecture Overview
 
@@ -141,17 +163,20 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
   - `service/`: notifications, keep-alive foreground service, turn notifier.
   - `ui/`: screens by feature; `ui/theme` is the only place colours, type,
     shapes and motion are decided; `ui/components` holds shared widgets.
-- `docs/gateway-protocol.md`: the gateway protocol this client speaks.
+- `docs/gateway-protocol.md`: the gateway protocol this client speaks. The wire
+  contracts shared with the gateway are at the repository root (see Build & Test).
 - `tools/mock`: HTML mocks.
 
 ## Conventions & Patterns
 
-- New UI defaults to Material 3 Expressive (`openspec/specs/material-expressive-design`):
+- New UI defaults to Material 3 Expressive (`openspec/specs/material-expressive-design`
+  at the repository root, where all OpenSpec specs and changes now live):
   Compose Material 3 Expressive components, theme tokens, `MotionScheme.expressive()`;
   record any deviation and its reason.
 - Colours come from `MaterialTheme.colorScheme`; never hardcode colours outside `ui/theme`.
 - OpenSpec owns requirements; Beads owns coordination. Any change to what a
   person sees or does goes through an OpenSpec change. Close a bead with
-  `--reason "... spec: <change or requirement>"`, or `spec: none - <why>`.
+  `--reason "... spec: <change or requirement>"`, or `spec: none - <why>`. There is one
+  Beads board for the whole repository; the app's older beads keep their `hc-` ids.
   Label checks that need a phone `needs-device-check`.
 - The Fold8 is the test device (adb over Tailscale).
