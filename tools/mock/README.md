@@ -141,6 +141,7 @@ and `GET /api/selfbuild/runs` serves the list for polling.
 | `MOCK_SELFBUILD=0` | Answer as a gateway without self-build: method not found, REST 404. The app then hides the feature. |
 | `MOCK_SELFBUILD_ENABLED=0` | The feature switch is off: a tagged message is an ordinary one, `start` and `retry` answer 5081 "turned off", reading still works. `GET /api/selfbuild/mock?enabled=0\|1` changes it while the mock runs. |
 | `MOCK_SELFBUILD_APK=<path>` | The APK every app dev build serves at `/api/selfbuild/builds/<id>/apk`. Without it the download is a 404. |
+| `MOCK_SELFBUILD_SCREENSHOT=<png>` | The test device's screenshot served at `/api/selfbuild/builds/<id>/device.png` for a build that was opened on the device (default: a small generated picture). Every new dev build carries `device_check` "opened: connected"; a request with the word `locked` gives "not tried: the device is locked". The seeded main builds carry none, as from an older gateway. |
 | `MOCK_SELFBUILD_VERSION=<name>` | That APK's `versionName` (default `3.0.0-compose.16-dev.2`). |
 | `MOCK_SELFBUILD_SPEED=<n>`, `--fast` | Run n times faster (`--fast` is 4). `GET /api/selfbuild/mock?speed=<n>` changes it while the mock runs. |
 

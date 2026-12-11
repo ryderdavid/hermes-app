@@ -219,6 +219,17 @@ class ImprovementActions(
     }
 }
 
+/**
+ * What the promote dialog says: what promoting does, whether this phone has run the build, and
+ * what happened on the test device. Promoting a build nobody has run is allowed, and said out loud.
+ */
+internal fun promoteMessage(consequence: String, untried: Boolean, check: com.ryderdavid.hermes.data.selfbuild.DeviceCheck?): String =
+    listOfNotNull(
+        "$consequence You can roll back.",
+        if (untried) "This phone has not run this build yet." else null,
+        com.ryderdavid.hermes.data.selfbuild.DeviceCheck.lineOf(check),
+    ).joinToString(" ")
+
 @Composable
 fun rememberImprovementActions(snackbar: SnackbarHostState): ImprovementActions {
     val workspace = LocalWorkspace.current
@@ -244,15 +255,7 @@ fun ImprovementOverlays(actions: ImprovementActions, onNavigate: (NavKey) -> Uni
             AlertDialog(
                 onDismissRequest = { actions.confirm = null },
                 title = { Text("Promote “${c.run.displayTitle}” to main?") },
-                text = {
-                    Text(
-                        listOfNotNull(
-                            "$consequence You can roll back.",
-                            // Promoting a build nobody has run is allowed, and said out loud.
-                            if (c.untried) "This phone has not run this build yet." else null,
-                        ).joinToString(" "),
-                    )
-                },
+                text = { Text(promoteMessage(consequence, c.untried, c.run.build?.deviceCheck)) },
                 confirmButton = { Button(onClick = { actions.confirm = null; actions.promote(c.run) }) { Text("Promote") } },
                 dismissButton = { TextButton(onClick = { actions.confirm = null }) { Text("Cancel") } },
             )

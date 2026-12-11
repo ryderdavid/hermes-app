@@ -203,6 +203,7 @@ private fun SheetBody(run: Run, actions: ImprovementActions, onNavigate: (NavKey
         }
 
         if (build != null) {
+            Section("On the test device") { DeviceCheckLine(build) }
             Section("Build") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Fact("Version", build.version)
