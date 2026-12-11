@@ -1,0 +1,2361 @@
+{
+ "pack": "android-m3e",
+ "targets": [
+  "android-m3e"
+ ],
+ "tree": [
+  {
+   "tag": "header",
+   "attrs": {
+    "class": "pk-chrome"
+   },
+   "children": [
+    {
+     "tag": "button",
+     "attrs": {
+      "aria-label": "Back",
+      "class": "pk-icon-button"
+     },
+     "children": [
+      {
+       "tag": "i",
+       "attrs": {
+        "data-icon": "arrow_back",
+        "aria-hidden": "true",
+        "class": "pk-icon"
+       }
+      }
+     ]
+    },
+    {
+     "tag": "div",
+     "attrs": {
+      "class": "ttl"
+     },
+     "children": [
+      {
+       "tag": "h1",
+       "children": [
+        "hermes-compose"
+       ]
+      },
+      {
+       "tag": "small",
+       "children": [
+        "Project"
+       ]
+      }
+     ]
+    },
+    {
+     "tag": "button",
+     "attrs": {
+      "aria-label": "Project files",
+      "class": "pk-icon-button"
+     },
+     "children": [
+      {
+       "tag": "i",
+       "attrs": {
+        "data-icon": "folder",
+        "aria-hidden": "true",
+        "class": "pk-icon"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "tag": "main",
+   "attrs": {
+    "class": "pk-list-detail page"
+   },
+   "children": [
+    {
+     "tag": "section",
+     "attrs": {
+      "aria-label": "Chats",
+      "class": "pane chats"
+     },
+     "children": [
+      {
+       "tag": "div",
+       "attrs": {
+        "data-mid": "chats-head",
+        "class": "shead"
+       },
+       "children": [
+        {
+         "tag": "div",
+         "attrs": {
+          "class": "stext"
+         },
+         "children": [
+          {
+           "tag": "h2",
+           "children": [
+            "Chats"
+           ]
+          },
+          {
+           "tag": "small",
+           "children": [
+            "11 in this project"
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "tag": "div",
+       "attrs": {
+        "data-state": "populated"
+       },
+       "children": [
+        {
+         "tag": "ul",
+         "attrs": {
+          "aria-label": "Chats",
+          "class": "pk-list"
+         },
+         "children": [
+          {
+           "tag": "li",
+           "attrs": {
+            "class": "pk-row crow"
+           },
+           "children": [
+            {
+             "tag": "span",
+             "attrs": {
+              "aria-hidden": "true",
+              "class": "cmark busy"
+             },
+             "children": [
+              "P"
+             ]
+            },
+            {
+             "tag": "div",
+             "attrs": {
+              "class": "ctext"
+             },
+             "children": [
+              {
+               "tag": "span",
+               "attrs": {
+                "class": "ctitle"
+               },
+               "children": [
+                "Pinned models in the picker"
+               ]
+              },
+              {
+               "tag": "small",
+               "attrs": {
+                "class": "csub"
+               },
+               "children": [
+                "Working \u00b7 claude-opus-5-5"
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "time",
+             "attrs": {
+              "class": "cwhen"
+             },
+             "children": [
+              "now"
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "li",
+           "attrs": {
+            "class": "pk-row crow"
+           },
+           "children": [
+            {
+             "tag": "span",
+             "attrs": {
+              "aria-hidden": "true",
+              "class": "cmark"
+             },
+             "children": [
+              "B"
+             ]
+            },
+            {
+             "tag": "div",
+             "attrs": {
+              "class": "ctext"
+             },
+             "children": [
+              {
+               "tag": "span",
+               "attrs": {
+                "class": "ctitle"
+               },
+               "children": [
+                "Board always-on layout"
+               ]
+              },
+              {
+               "tag": "small",
+               "attrs": {
+                "class": "csub"
+               },
+               "children": [
+                "You: chats above the board"
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "time",
+             "attrs": {
+              "class": "cwhen"
+             },
+             "children": [
+              "12m"
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "li",
+           "attrs": {
+            "class": "pk-row crow"
+           },
+           "children": [
+            {
+             "tag": "span",
+             "attrs": {
+              "aria-hidden": "true",
+              "class": "cmark"
+             },
+             "children": [
+              "v"
+             ]
+            },
+            {
+             "tag": "div",
+             "attrs": {
+              "class": "ctext"
+             },
+             "children": [
+              {
+               "tag": "span",
+               "attrs": {
+                "class": "ctitle"
+               },
+               "children": [
+                "versionCode 6 release"
+               ]
+              },
+              {
+               "tag": "small",
+               "attrs": {
+                "class": "csub"
+               },
+               "children": [
+                "Signed APK verified"
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "time",
+             "attrs": {
+              "class": "cwhen"
+             },
+             "children": [
+              "2h"
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "li",
+           "attrs": {
+            "class": "pk-row crow"
+           },
+           "children": [
+            {
+             "tag": "span",
+             "attrs": {
+              "aria-hidden": "true",
+              "class": "cmark"
+             },
+             "children": [
+              "C"
+             ]
+            },
+            {
+             "tag": "div",
+             "attrs": {
+              "class": "ctext"
+             },
+             "children": [
+              {
+               "tag": "span",
+               "attrs": {
+                "class": "ctitle"
+               },
+               "children": [
+                "Composer fold regression"
+               ]
+              },
+              {
+               "tag": "small",
+               "attrs": {
+                "class": "csub"
+               },
+               "children": [
+                "Fixed in 3.0.0-compose.5"
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "time",
+             "attrs": {
+              "class": "cwhen"
+             },
+             "children": [
+              "Yesterday"
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "tag": "button",
+         "attrs": {
+          "data-mid": "show-all-chats",
+          "class": "morechats"
+         },
+         "children": [
+          {
+           "tag": "span",
+           "children": [
+            "Show all 11 chats"
+           ]
+          },
+          {
+           "tag": "i",
+           "attrs": {
+            "data-icon": "expand_more",
+            "aria-hidden": "true",
+            "class": "pk-icon"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "tag": "div",
+       "attrs": {
+        "data-state": "empty",
+        "class": "inlinempty"
+       },
+       "children": [
+        {
+         "tag": "i",
+         "attrs": {
+          "data-icon": "forum",
+          "aria-hidden": "true",
+          "class": "pk-icon"
+         }
+        },
+        {
+         "tag": "p",
+         "children": [
+          "No chats in this project yet. Start one and it lands here, above the board."
+         ]
+        }
+       ]
+      },
+      {
+       "tag": "div",
+       "attrs": {
+        "data-state": "error"
+       },
+       "children": [
+        {
+         "tag": "ul",
+         "attrs": {
+          "class": "pk-list"
+         },
+         "children": [
+          {
+           "tag": "li",
+           "attrs": {
+            "class": "pk-row crow"
+           },
+           "children": [
+            {
+             "tag": "span",
+             "attrs": {
+              "aria-hidden": "true",
+              "class": "cmark busy"
+             },
+             "children": [
+              "P"
+             ]
+            },
+            {
+             "tag": "div",
+             "attrs": {
+              "class": "ctext"
+             },
+             "children": [
+              {
+               "tag": "span",
+               "attrs": {
+                "class": "ctitle"
+               },
+               "children": [
+                "Pinned models in the picker"
+               ]
+              },
+              {
+               "tag": "small",
+               "attrs": {
+                "class": "csub"
+               },
+               "children": [
+                "Working \u00b7 claude-opus-5-5"
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "time",
+             "attrs": {
+              "class": "cwhen"
+             },
+             "children": [
+              "now"
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "li",
+           "attrs": {
+            "class": "pk-row crow"
+           },
+           "children": [
+            {
+             "tag": "span",
+             "attrs": {
+              "aria-hidden": "true",
+              "class": "cmark"
+             },
+             "children": [
+              "B"
+             ]
+            },
+            {
+             "tag": "div",
+             "attrs": {
+              "class": "ctext"
+             },
+             "children": [
+              {
+               "tag": "span",
+               "attrs": {
+                "class": "ctitle"
+               },
+               "children": [
+                "Board always-on layout"
+               ]
+              },
+              {
+               "tag": "small",
+               "attrs": {
+                "class": "csub"
+               },
+               "children": [
+                "You: chats above the board"
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "time",
+             "attrs": {
+              "class": "cwhen"
+             },
+             "children": [
+              "12m"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "tag": "section",
+     "attrs": {
+      "aria-label": "Board",
+      "class": "pane board"
+     },
+     "children": [
+      {
+       "tag": "div",
+       "attrs": {
+        "data-mid": "board-head",
+        "class": "shead"
+       },
+       "children": [
+        {
+         "tag": "div",
+         "attrs": {
+          "class": "stext"
+         },
+         "children": [
+          {
+           "tag": "h2",
+           "children": [
+            "Board"
+           ]
+          },
+          {
+           "tag": "small",
+           "children": [
+            "14 open \u00b7 updated 2 min ago"
+           ]
+          }
+         ]
+        },
+        {
+         "tag": "button",
+         "attrs": {
+          "aria-label": "Refresh board",
+          "class": "pk-icon-button"
+         },
+         "children": [
+          {
+           "tag": "i",
+           "attrs": {
+            "data-icon": "refresh",
+            "aria-hidden": "true",
+            "class": "pk-icon"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "tag": "div",
+       "attrs": {
+        "data-state": "populated"
+       },
+       "children": [
+        {
+         "tag": "button",
+         "attrs": {
+          "data-mid": "run-strip",
+          "aria-pressed": "false",
+          "class": "runstrip"
+         },
+         "children": [
+          {
+           "tag": "i",
+           "attrs": {
+            "data-icon": "play_arrow",
+            "aria-hidden": "true",
+            "class": "pk-icon pk-status-info"
+           }
+          },
+          {
+           "tag": "div",
+           "attrs": {
+            "class": "rtext"
+           },
+           "children": [
+            {
+             "tag": "span",
+             "children": [
+              "Epic run \u00b7 Project page refresh"
+             ]
+            },
+            {
+             "tag": "small",
+             "children": [
+              "2 of 5 issues done \u00b7 1 worker running"
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "progress",
+           "attrs": {
+            "value": "40",
+            "max": "100",
+            "aria-label": "Run progress"
+           }
+          }
+         ]
+        },
+        {
+         "tag": "div",
+         "attrs": {
+          "role": "tablist",
+          "aria-label": "Board columns",
+          "data-mid": "column-chips",
+          "class": "filters"
+         },
+         "children": [
+          {
+           "tag": "button",
+           "attrs": {
+            "role": "tab",
+            "aria-selected": "true",
+            "class": "pk-chip"
+           },
+           "children": [
+            "In progress",
+            {
+             "tag": "span",
+             "attrs": {
+              "class": "cnt"
+             },
+             "children": [
+              "2"
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "button",
+           "attrs": {
+            "role": "tab",
+            "aria-selected": "false",
+            "class": "pk-chip"
+           },
+           "children": [
+            "Ready",
+            {
+             "tag": "span",
+             "attrs": {
+              "class": "cnt"
+             },
+             "children": [
+              "6"
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "button",
+           "attrs": {
+            "role": "tab",
+            "aria-selected": "false",
+            "class": "pk-chip"
+           },
+           "children": [
+            "Blocked",
+            {
+             "tag": "span",
+             "attrs": {
+              "class": "cnt"
+             },
+             "children": [
+              "1"
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "button",
+           "attrs": {
+            "role": "tab",
+            "aria-selected": "false",
+            "class": "pk-chip"
+           },
+           "children": [
+            "Other open",
+            {
+             "tag": "span",
+             "attrs": {
+              "class": "cnt"
+             },
+             "children": [
+              "2"
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "button",
+           "attrs": {
+            "role": "tab",
+            "aria-selected": "false",
+            "class": "pk-chip"
+           },
+           "children": [
+            "Done",
+            {
+             "tag": "span",
+             "attrs": {
+              "class": "cnt"
+             },
+             "children": [
+              "18"
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "tag": "div",
+         "attrs": {
+          "class": "phonecards"
+         },
+         "children": [
+          {
+           "tag": "article",
+           "attrs": {
+            "class": "pk-card issue"
+           },
+           "children": [
+            {
+             "tag": "div",
+             "attrs": {
+              "class": "imeta"
+             },
+             "children": [
+              {
+               "tag": "span",
+               "attrs": {
+                "class": "iid"
+               },
+               "children": [
+                "hmc-41"
+               ]
+              },
+              {
+               "tag": "span",
+               "attrs": {
+                "class": "chipmini"
+               },
+               "children": [
+                "P1"
+               ]
+              },
+              {
+               "tag": "span",
+               "attrs": {
+                "class": "chipmini"
+               },
+               "children": [
+                "feature"
+               ]
+              },
+              {
+               "tag": "span",
+               "attrs": {
+                "class": "chipmini epic"
+               },
+               "children": [
+                "hmc-40"
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "p",
+             "attrs": {
+              "class": "ititle"
+             },
+             "children": [
+              "Pinned section in the model picker"
+             ]
+            },
+            {
+             "tag": "div",
+             "attrs": {
+              "class": "iworker"
+             },
+             "children": [
+              {
+               "tag": "span",
+               "attrs": {
+                "aria-hidden": "true",
+                "class": "dot"
+               }
+              },
+              {
+               "tag": "small",
+               "children": [
+                "Worker \u00b7 claude-opus-5-5 \u00b7 6 min"
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "article",
+           "attrs": {
+            "class": "pk-card issue"
+           },
+           "children": [
+            {
+             "tag": "div",
+             "attrs": {
+              "class": "imeta"
+             },
+             "children": [
+              {
+               "tag": "span",
+               "attrs": {
+                "class": "iid"
+               },
+               "children": [
+                "hmc-43"
+               ]
+              },
+              {
+               "tag": "span",
+               "attrs": {
+                "class": "chipmini"
+               },
+               "children": [
+                "P1"
+               ]
+              },
+              {
+               "tag": "span",
+               "attrs": {
+                "class": "chipmini"
+               },
+               "children": [
+                "feature"
+               ]
+              },
+              {
+               "tag": "span",
+               "attrs": {
+                "class": "chipmini epic"
+               },
+               "children": [
+                "hmc-40"
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "p",
+             "attrs": {
+              "class": "ititle"
+             },
+             "children": [
+              "Project page: chats above an always-on board"
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "tag": "div",
+         "attrs": {
+          "class": "lanes"
+         },
+         "children": [
+          {
+           "tag": "section",
+           "attrs": {
+            "aria-label": "In progress",
+            "class": "lane"
+           },
+           "children": [
+            {
+             "tag": "div",
+             "attrs": {
+              "class": "lhead"
+             },
+             "children": [
+              {
+               "tag": "h3",
+               "children": [
+                "In progress"
+               ]
+              },
+              {
+               "tag": "span",
+               "attrs": {
+                "class": "badge"
+               },
+               "children": [
+                "2"
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "article",
+             "attrs": {
+              "class": "pk-card issue"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "imeta"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "iid"
+                 },
+                 "children": [
+                  "hmc-41"
+                 ]
+                },
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "chipmini"
+                 },
+                 "children": [
+                  "P1"
+                 ]
+                },
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "chipmini"
+                 },
+                 "children": [
+                  "feature"
+                 ]
+                },
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "chipmini epic"
+                 },
+                 "children": [
+                  "hmc-40"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "p",
+               "attrs": {
+                "class": "ititle"
+               },
+               "children": [
+                "Pinned section in the model picker"
+               ]
+              },
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "iworker"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "aria-hidden": "true",
+                  "class": "dot"
+                 }
+                },
+                {
+                 "tag": "small",
+                 "children": [
+                  "Worker \u00b7 6 min"
+                 ]
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "article",
+             "attrs": {
+              "class": "pk-card issue"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "imeta"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "iid"
+                 },
+                 "children": [
+                  "hmc-43"
+                 ]
+                },
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "chipmini"
+                 },
+                 "children": [
+                  "P1"
+                 ]
+                },
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "chipmini"
+                 },
+                 "children": [
+                  "feature"
+                 ]
+                },
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "chipmini epic"
+                 },
+                 "children": [
+                  "hmc-40"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "p",
+               "attrs": {
+                "class": "ititle"
+               },
+               "children": [
+                "Chats above an always-on board"
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "section",
+           "attrs": {
+            "aria-label": "Ready",
+            "class": "lane"
+           },
+           "children": [
+            {
+             "tag": "div",
+             "attrs": {
+              "class": "lhead"
+             },
+             "children": [
+              {
+               "tag": "h3",
+               "children": [
+                "Ready"
+               ]
+              },
+              {
+               "tag": "span",
+               "attrs": {
+                "class": "badge"
+               },
+               "children": [
+                "6"
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "article",
+             "attrs": {
+              "class": "pk-card issue"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "imeta"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "iid"
+                 },
+                 "children": [
+                  "hmc-44"
+                 ]
+                },
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "chipmini"
+                 },
+                 "children": [
+                  "P2"
+                 ]
+                },
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "chipmini"
+                 },
+                 "children": [
+                  "task"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "p",
+               "attrs": {
+                "class": "ititle"
+               },
+               "children": [
+                "Persist pins per device"
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "article",
+             "attrs": {
+              "class": "pk-card issue"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "imeta"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "iid"
+                 },
+                 "children": [
+                  "hmc-45"
+                 ]
+                },
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "chipmini"
+                 },
+                 "children": [
+                  "P2"
+                 ]
+                },
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "chipmini"
+                 },
+                 "children": [
+                  "task"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "p",
+               "attrs": {
+                "class": "ititle"
+               },
+               "children": [
+                "Board section empty and no-Beads states"
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "section",
+           "attrs": {
+            "aria-label": "Blocked",
+            "class": "lane"
+           },
+           "children": [
+            {
+             "tag": "div",
+             "attrs": {
+              "class": "lhead"
+             },
+             "children": [
+              {
+               "tag": "h3",
+               "children": [
+                "Blocked"
+               ]
+              },
+              {
+               "tag": "span",
+               "attrs": {
+                "class": "badge"
+               },
+               "children": [
+                "1"
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "article",
+             "attrs": {
+              "class": "pk-card issue"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "imeta"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "iid"
+                 },
+                 "children": [
+                  "hmc-39"
+                 ]
+                },
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "chipmini"
+                 },
+                 "children": [
+                  "P3"
+                 ]
+                },
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "chipmini"
+                 },
+                 "children": [
+                  "feature"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "p",
+               "attrs": {
+                "class": "ititle"
+               },
+               "children": [
+                "Drag to reorder pins"
+               ]
+              },
+              {
+               "tag": "small",
+               "attrs": {
+                "class": "istatus warn"
+               },
+               "children": [
+                "Waiting on hmc-41"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "tag": "div",
+       "attrs": {
+        "data-state": "empty"
+       },
+       "children": [
+        {
+         "tag": "div",
+         "attrs": {
+          "class": "inlinempty"
+         },
+         "children": [
+          {
+           "tag": "i",
+           "attrs": {
+            "data-icon": "checklist",
+            "aria-hidden": "true",
+            "class": "pk-icon"
+           }
+          },
+          {
+           "tag": "p",
+           "children": [
+            "No Beads in this project's folder yet."
+           ]
+          },
+          {
+           "tag": "button",
+           "attrs": {
+            "class": "pk-button tonal"
+           },
+           "children": [
+            "Ask Hermes to set up Beads"
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "tag": "div",
+       "attrs": {
+        "data-state": "error"
+       },
+       "children": [
+        {
+         "tag": "div",
+         "attrs": {
+          "class": "inlinempty err"
+         },
+         "children": [
+          {
+           "tag": "i",
+           "attrs": {
+            "data-icon": "error",
+            "aria-hidden": "true",
+            "class": "pk-icon pk-status-error"
+           }
+          },
+          {
+           "tag": "p",
+           "children": [
+            "Couldn't read the board. Chats above still work."
+           ]
+          },
+          {
+           "tag": "button",
+           "attrs": {
+            "class": "pk-button tonal"
+           },
+           "children": [
+            {
+             "tag": "i",
+             "attrs": {
+              "data-icon": "refresh",
+              "aria-hidden": "true",
+              "class": "pk-icon"
+             }
+            },
+            "Retry"
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "tag": "button",
+   "attrs": {
+    "aria-label": "New chat",
+    "data-mid": "new-chat",
+    "class": "pk-fab xfab"
+   },
+   "children": [
+    {
+     "tag": "i",
+     "attrs": {
+      "data-icon": "add",
+      "aria-hidden": "true",
+      "class": "pk-icon"
+     }
+    },
+    {
+     "tag": "span",
+     "children": [
+      "New chat"
+     ]
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "selector": ".pk-chrome .ttl",
+   "declarations": [
+    [
+     "flex",
+     "1"
+    ],
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "flex-direction",
+     "column"
+    ],
+    [
+     "min-width",
+     "0"
+    ]
+   ]
+  },
+  {
+   "selector": ".pk-chrome .ttl h1",
+   "declarations": [
+    [
+     "font",
+     "var(--pk-type-title-large)"
+    ]
+   ]
+  },
+  {
+   "selector": ".pk-chrome .ttl small",
+   "declarations": [
+    [
+     "color",
+     "var(--pk-on-surface-variant)"
+    ],
+    [
+     "font",
+     "var(--pk-type-caption)"
+    ]
+   ]
+  },
+  {
+   "selector": ".page",
+   "declarations": [
+    [
+     "padding",
+     "0 16px 88px"
+    ]
+   ]
+  },
+  {
+   "selector": ".shead",
+   "declarations": [
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "align-items",
+     "center"
+    ],
+    [
+     "gap",
+     "8px"
+    ],
+    [
+     "padding",
+     "16px 4px 8px"
+    ]
+   ]
+  },
+  {
+   "selector": ".stext",
+   "declarations": [
+    [
+     "flex",
+     "1"
+    ],
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "flex-direction",
+     "column"
+    ]
+   ]
+  },
+  {
+   "selector": ".stext h2",
+   "declarations": [
+    [
+     "font",
+     "var(--pk-type-title)"
+    ],
+    [
+     "font-size",
+     "18px"
+    ]
+   ]
+  },
+  {
+   "selector": ".stext small",
+   "declarations": [
+    [
+     "color",
+     "var(--pk-on-surface-variant)"
+    ],
+    [
+     "font",
+     "var(--pk-type-caption)"
+    ]
+   ]
+  },
+  {
+   "selector": ".crow",
+   "declarations": [
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "align-items",
+     "center"
+    ]
+   ]
+  },
+  {
+   "selector": ".cmark",
+   "declarations": [
+    [
+     "display",
+     "inline-flex"
+    ],
+    [
+     "align-items",
+     "center"
+    ],
+    [
+     "justify-content",
+     "center"
+    ],
+    [
+     "flex",
+     "none"
+    ],
+    [
+     "width",
+     "40px"
+    ],
+    [
+     "height",
+     "40px"
+    ],
+    [
+     "border-radius",
+     "14px"
+    ],
+    [
+     "background-color",
+     "var(--pk-secondary-container)"
+    ],
+    [
+     "color",
+     "var(--pk-on-secondary-container)"
+    ],
+    [
+     "font",
+     "var(--pk-type-title)"
+    ]
+   ]
+  },
+  {
+   "selector": ".cmark.busy",
+   "declarations": [
+    [
+     "background-color",
+     "var(--pk-primary-container)"
+    ],
+    [
+     "color",
+     "var(--pk-on-primary-container)"
+    ],
+    [
+     "border-radius",
+     "50% 40% 50% 40%"
+    ],
+    [
+     "outline",
+     "2px solid var(--pk-primary)"
+    ],
+    [
+     "outline-offset",
+     "2px"
+    ]
+   ]
+  },
+  {
+   "selector": ".ctext",
+   "declarations": [
+    [
+     "flex",
+     "1"
+    ],
+    [
+     "min-width",
+     "0"
+    ],
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "flex-direction",
+     "column"
+    ]
+   ]
+  },
+  {
+   "selector": ".ctitle",
+   "declarations": [
+    [
+     "white-space",
+     "nowrap"
+    ],
+    [
+     "overflow",
+     "hidden"
+    ],
+    [
+     "text-overflow",
+     "ellipsis"
+    ]
+   ]
+  },
+  {
+   "selector": ".csub",
+   "declarations": [
+    [
+     "color",
+     "var(--pk-on-surface-variant)"
+    ],
+    [
+     "font",
+     "var(--pk-type-body-small)"
+    ],
+    [
+     "white-space",
+     "nowrap"
+    ],
+    [
+     "overflow",
+     "hidden"
+    ],
+    [
+     "text-overflow",
+     "ellipsis"
+    ]
+   ]
+  },
+  {
+   "selector": ".cwhen",
+   "declarations": [
+    [
+     "color",
+     "var(--pk-on-surface-variant)"
+    ],
+    [
+     "font",
+     "var(--pk-type-caption)"
+    ]
+   ]
+  },
+  {
+   "selector": ".morechats",
+   "declarations": [
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "align-items",
+     "center"
+    ],
+    [
+     "justify-content",
+     "center"
+    ],
+    [
+     "gap",
+     "4px"
+    ],
+    [
+     "width",
+     "100%"
+    ],
+    [
+     "min-height",
+     "48px"
+    ],
+    [
+     "margin-top",
+     "4px"
+    ],
+    [
+     "border",
+     "0"
+    ],
+    [
+     "background",
+     "transparent"
+    ],
+    [
+     "color",
+     "var(--pk-primary)"
+    ],
+    [
+     "font",
+     "var(--pk-type-label)"
+    ]
+   ]
+  },
+  {
+   "selector": ".inlinempty",
+   "declarations": [
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "flex-direction",
+     "column"
+    ],
+    [
+     "align-items",
+     "center"
+    ],
+    [
+     "gap",
+     "8px"
+    ],
+    [
+     "padding",
+     "24px 16px"
+    ],
+    [
+     "text-align",
+     "center"
+    ],
+    [
+     "border-radius",
+     "16px"
+    ],
+    [
+     "background-color",
+     "var(--pk-surface-container-low)"
+    ],
+    [
+     "color",
+     "var(--pk-on-surface-variant)"
+    ],
+    [
+     "font",
+     "var(--pk-type-body-small)"
+    ]
+   ]
+  },
+  {
+   "selector": ".inlinempty.err",
+   "declarations": [
+    [
+     "background-color",
+     "var(--pk-error-container)"
+    ]
+   ]
+  },
+  {
+   "selector": ".pk-button.tonal",
+   "declarations": [
+    [
+     "background-color",
+     "var(--pk-secondary-container)"
+    ],
+    [
+     "color",
+     "var(--pk-on-secondary-container)"
+    ]
+   ]
+  },
+  {
+   "selector": ".board",
+   "declarations": [
+    [
+     "border-top",
+     "1px solid var(--pk-outline-variant)"
+    ],
+    [
+     "margin-top",
+     "12px"
+    ]
+   ]
+  },
+  {
+   "selector": ".runstrip",
+   "declarations": [
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "flex-wrap",
+     "wrap"
+    ],
+    [
+     "align-items",
+     "center"
+    ],
+    [
+     "gap",
+     "8px 12px"
+    ],
+    [
+     "width",
+     "100%"
+    ],
+    [
+     "padding",
+     "12px 16px"
+    ],
+    [
+     "margin-bottom",
+     "8px"
+    ],
+    [
+     "border",
+     "0"
+    ],
+    [
+     "border-radius",
+     "16px"
+    ],
+    [
+     "background-color",
+     "var(--pk-surface-container-high)"
+    ],
+    [
+     "color",
+     "inherit"
+    ],
+    [
+     "text-align",
+     "left"
+    ]
+   ]
+  },
+  {
+   "selector": ".rtext",
+   "declarations": [
+    [
+     "flex",
+     "1"
+    ],
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "flex-direction",
+     "column"
+    ],
+    [
+     "font",
+     "var(--pk-type-label)"
+    ]
+   ]
+  },
+  {
+   "selector": ".rtext small",
+   "declarations": [
+    [
+     "color",
+     "var(--pk-on-surface-variant)"
+    ],
+    [
+     "font",
+     "var(--pk-type-caption)"
+    ]
+   ]
+  },
+  {
+   "selector": ".runstrip progress",
+   "declarations": [
+    [
+     "flex",
+     "1 0 100%"
+    ],
+    [
+     "height",
+     "4px"
+    ],
+    [
+     "accent-color",
+     "var(--pk-primary)"
+    ]
+   ]
+  },
+  {
+   "selector": ".filters",
+   "declarations": [
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "gap",
+     "8px"
+    ],
+    [
+     "overflow-x",
+     "auto"
+    ],
+    [
+     "padding",
+     "4px 0 12px"
+    ],
+    [
+     "scrollbar-width",
+     "none"
+    ]
+   ]
+  },
+  {
+   "selector": ".cnt",
+   "declarations": [
+    [
+     "font",
+     "var(--pk-type-caption)"
+    ],
+    [
+     "opacity",
+     "0.8"
+    ]
+   ]
+  },
+  {
+   "selector": ".phonecards",
+   "declarations": [
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "flex-direction",
+     "column"
+    ],
+    [
+     "gap",
+     "8px"
+    ]
+   ]
+  },
+  {
+   "selector": ".issue",
+   "declarations": [
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "flex-direction",
+     "column"
+    ],
+    [
+     "gap",
+     "6px"
+    ],
+    [
+     "background-color",
+     "var(--pk-surface-container)"
+    ],
+    [
+     "border-radius",
+     "16px"
+    ]
+   ]
+  },
+  {
+   "selector": ".imeta",
+   "declarations": [
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "flex-wrap",
+     "wrap"
+    ],
+    [
+     "gap",
+     "6px"
+    ],
+    [
+     "align-items",
+     "center"
+    ]
+   ]
+  },
+  {
+   "selector": ".iid",
+   "declarations": [
+    [
+     "font",
+     "var(--pk-type-caption)"
+    ],
+    [
+     "color",
+     "var(--pk-on-surface-variant)"
+    ],
+    [
+     "font-family",
+     "ui-monospace, monospace"
+    ]
+   ]
+  },
+  {
+   "selector": ".chipmini",
+   "declarations": [
+    [
+     "font",
+     "var(--pk-type-caption)"
+    ],
+    [
+     "padding",
+     "0 8px"
+    ],
+    [
+     "border-radius",
+     "8px"
+    ],
+    [
+     "background-color",
+     "var(--pk-surface-container-highest)"
+    ],
+    [
+     "color",
+     "var(--pk-on-surface-variant)"
+    ]
+   ]
+  },
+  {
+   "selector": ".chipmini.epic",
+   "declarations": [
+    [
+     "background-color",
+     "var(--pk-primary-container)"
+    ],
+    [
+     "color",
+     "var(--pk-on-primary-container)"
+    ]
+   ]
+  },
+  {
+   "selector": ".ititle",
+   "declarations": [
+    [
+     "font",
+     "var(--pk-type-body)"
+    ]
+   ]
+  },
+  {
+   "selector": ".iworker",
+   "declarations": [
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "align-items",
+     "center"
+    ],
+    [
+     "gap",
+     "6px"
+    ],
+    [
+     "color",
+     "var(--pk-on-surface-variant)"
+    ],
+    [
+     "font",
+     "var(--pk-type-caption)"
+    ]
+   ]
+  },
+  {
+   "selector": ".dot",
+   "declarations": [
+    [
+     "width",
+     "8px"
+    ],
+    [
+     "height",
+     "8px"
+    ],
+    [
+     "border-radius",
+     "50%"
+    ],
+    [
+     "background-color",
+     "var(--pk-status-info)"
+    ]
+   ]
+  },
+  {
+   "selector": ".istatus.warn",
+   "declarations": [
+    [
+     "color",
+     "var(--pk-status-warning)"
+    ],
+    [
+     "font",
+     "var(--pk-type-caption)"
+    ]
+   ]
+  },
+  {
+   "selector": ".lanes",
+   "declarations": [
+    [
+     "display",
+     "none"
+    ]
+   ]
+  },
+  {
+   "selector": ".badge",
+   "declarations": [
+    [
+     "font",
+     "var(--pk-type-caption)"
+    ],
+    [
+     "padding",
+     "0 8px"
+    ],
+    [
+     "border-radius",
+     "10px"
+    ],
+    [
+     "background-color",
+     "var(--pk-surface-container-highest)"
+    ]
+   ]
+  },
+  {
+   "selector": ".xfab",
+   "declarations": [
+    [
+     "width",
+     "auto"
+    ],
+    [
+     "gap",
+     "12px"
+    ],
+    [
+     "padding",
+     "0 20px"
+    ],
+    [
+     "font",
+     "var(--pk-type-label)"
+    ]
+   ]
+  },
+  {
+   "selector": ".pk-root[data-width-class=\"expanded\"]",
+   "declarations": [
+    [
+     "padding-left",
+     "0"
+    ]
+   ]
+  },
+  {
+   "selector": ".pk-root[data-width-class=\"expanded\"] > .xfab",
+   "declarations": [
+    [
+     "position",
+     "absolute"
+    ],
+    [
+     "top",
+     "auto"
+    ],
+    [
+     "left",
+     "auto"
+    ],
+    [
+     "right",
+     "24px"
+    ],
+    [
+     "bottom",
+     "24px"
+    ]
+   ]
+  },
+  {
+   "selector": ".pk-root[data-width-class=\"expanded\"] .page",
+   "declarations": [
+    [
+     "padding-bottom",
+     "96px"
+    ]
+   ]
+  },
+  {
+   "selector": ".pk-root[data-width-class=\"expanded\"] .pk-list-detail > :first-child",
+   "declarations": [
+    [
+     "flex",
+     "0 0 320px"
+    ]
+   ]
+  },
+  {
+   "selector": ".pk-root[data-width-class=\"expanded\"] .board",
+   "declarations": [
+    [
+     "border-top",
+     "0"
+    ],
+    [
+     "margin-top",
+     "0"
+    ]
+   ]
+  },
+  {
+   "selector": ".pk-root[data-width-class=\"expanded\"] .filters, .pk-root[data-width-class=\"expanded\"] .phonecards",
+   "declarations": [
+    [
+     "display",
+     "none"
+    ]
+   ]
+  },
+  {
+   "selector": ".pk-root[data-width-class=\"expanded\"] .lanes",
+   "declarations": [
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "gap",
+     "12px"
+    ],
+    [
+     "align-items",
+     "flex-start"
+    ]
+   ]
+  },
+  {
+   "selector": ".lane",
+   "declarations": [
+    [
+     "flex",
+     "1 1 0"
+    ],
+    [
+     "min-width",
+     "0"
+    ],
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "flex-direction",
+     "column"
+    ],
+    [
+     "gap",
+     "8px"
+    ],
+    [
+     "padding",
+     "12px"
+    ],
+    [
+     "border-radius",
+     "28px"
+    ],
+    [
+     "background-color",
+     "var(--pk-surface-container-low)"
+    ]
+   ]
+  },
+  {
+   "selector": ".lhead",
+   "declarations": [
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "align-items",
+     "center"
+    ],
+    [
+     "gap",
+     "8px"
+    ],
+    [
+     "padding",
+     "4px 8px"
+    ]
+   ]
+  },
+  {
+   "selector": ".lhead h3",
+   "declarations": [
+    [
+     "flex",
+     "1"
+    ],
+    [
+     "white-space",
+     "nowrap"
+    ],
+    [
+     "overflow",
+     "hidden"
+    ],
+    [
+     "text-overflow",
+     "ellipsis"
+    ]
+   ]
+  }
+ ]
+}
