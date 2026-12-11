@@ -60,6 +60,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -321,6 +322,12 @@ private fun Fact(label: String, value: String) {
     }
 }
 
+/**
+ * One height for every pill under the title. The pills sit side by side in one row, so a plain
+ * label ("App") shorter than the tappable ones beside it looks like a mistake.
+ */
+internal val PILL_MIN_HEIGHT: Dp = 40.dp
+
 @Composable
 private fun Pill(
     text: String,
@@ -336,7 +343,7 @@ private fun Pill(
             if (onClick != null) Modifier.clickable(onClickLabel = label, role = Role.Button, onClick = onClick) else Modifier,
         ),
     ) {
-        Row(Modifier.heightIn(min = if (onClick != null) 40.dp else 32.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = PILL_MIN_HEIGHT).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
             if (trailing != null) {
                 Spacer(Modifier.width(6.dp))
