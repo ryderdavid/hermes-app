@@ -177,6 +177,9 @@ internal fun appLiveLine(status: ReleaseStatus): String {
  * yet; improvements ready to promote; roll back; and health with its repairs. It shows the same
  * object `hermes release status` prints.
  */
+/** Every gateway deploy from this section waits until Hermes is idle; the labels say so. */
+internal const val DEPLOY_WHEN_IDLE = "Deploy when idle"
+
 fun LazyListScope.releaseSection(
     status: ReleaseStatus,
     channels: Channels,
@@ -202,7 +205,7 @@ fun LazyListScope.releaseSection(
                     Modifier.padding(bottom = 8.dp),
                     detail = trouble.text,
                     isError = !trouble.held,
-                    actionLabel = if (trouble.held && deploy) "Deploy when idle" else null,
+                    actionLabel = if (trouble.held && deploy) DEPLOY_WHEN_IDLE else null,
                     onAction = { ui.start(trouble.kind, whenIdle = true) },
                 )
             }
@@ -221,7 +224,7 @@ fun LazyListScope.releaseSection(
             waitingCount = status.gateway.waitingCount,
             waitingNoun = "waiting for a deploy",
             nothing = "Live is up to date.",
-            button = "Deploy…",
+            button = DEPLOY_WHEN_IDLE,
             enabled = !busy && status.gateway.waitingCount > 0 && status.gateway.problem == null,
             onClick = { ui.confirm = ReleaseConfirm.Deploy(status.gateway.waitingCount) },
             modifier = Modifier.padding(bottom = 8.dp),
@@ -474,7 +477,7 @@ fun ReleaseOverlays(ui: ReleaseUi) {
             onDismissRequest = dismiss,
             title = { Text("Deploy ${ReleaseStatus.countOf(confirm.count, "change")} to the live gateway?") },
             text = { Text("The gateway and the dashboard restart, and chats reconnect on their own. If a chat or an improvement is working, the deploy waits until it is done. You can roll back.") },
-            confirmButton = { Button(onClick = { dismiss(); ui.start(ReleaseAction.DEPLOY_GATEWAY, whenIdle = true) }) { Text("Deploy when idle") } },
+            confirmButton = { Button(onClick = { dismiss(); ui.start(ReleaseAction.DEPLOY_GATEWAY, whenIdle = true) }) { Text(DEPLOY_WHEN_IDLE) } },
             dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } },
         )
         is ReleaseConfirm.ReleaseApp -> AlertDialog(
