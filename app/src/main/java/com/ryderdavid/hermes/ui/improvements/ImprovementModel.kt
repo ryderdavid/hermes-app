@@ -126,6 +126,8 @@ fun chipModel(run: Run, status: InstallStatus?, install: InstallState, selfPacka
                 run,
                 base.copy(
                     detail = failed?.let { "Rolling back failed: $it" } ?: rolling ?: chipNotes(build?.notes, base.title),
+                    // What the test device saw of the released build; a rollback's own news comes first.
+                    deviceLine = build?.deviceCheck?.line?.takeIf { failed == null && rolling == null },
                     tone = if (failed != null) ChipTone.Error else ChipTone.Success, glyph = ChipGlyph.OnMain,
                 ),
                 status, install, selfPackage,
