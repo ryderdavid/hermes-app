@@ -179,6 +179,7 @@ internal fun appLiveLine(status: ReleaseStatus): String {
  */
 /** Every gateway deploy from this section waits until Hermes is idle; the labels say so. */
 internal const val DEPLOY_WHEN_IDLE = "Deploy when idle"
+internal const val NOT_MERGED_HEADING = "Not merged"
 
 fun LazyListScope.releaseSection(
     status: ReleaseStatus,
@@ -247,7 +248,7 @@ fun LazyListScope.releaseSection(
     }
     if (status.notMerged.branches.isNotEmpty()) {
         item(key = "release-branches-head", contentType = "subheader") {
-            SubHeader("Not merged yet", ReleaseStatus.countOf(status.notMerged.count, "branch").replace("branchs", "branches"))
+            SubHeader(NOT_MERGED_HEADING, ReleaseStatus.countOf(status.notMerged.count, "branch").replace("branchs", "branches"))
         }
         items(status.notMerged.branches.size, key = { "release-branch-${status.notMerged.branches[it].branch}" }, contentType = { "branch" }) { index ->
             BranchRow(status.notMerged.branches[index], busy, ui, Modifier.padding(bottom = 8.dp))
