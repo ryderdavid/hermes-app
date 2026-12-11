@@ -133,20 +133,36 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 
 ## Releases
 
-- Version: `versionName = "3.0.0-compose.N"`, `versionCode = N` in
-  `app/build.gradle.kts`, bumped in a `chore(compose): version ...` commit.
-- Before anything else, run `tools/release/check-free.sh N`. It refuses when version N
-  is already taken: a tag here or on `origin`, a release on `ryderdavid/hermes-android`,
-  or an APK file in the releases folder. Two workers once both built version 20; this is
-  the guard against that.
-- Tag `v3.0.0-compose.N` in this repository, on the commit the APK was built from.
-- The in-app update check reads GitHub's public API without signing in, so it
-  cannot see a private repository. The APK is published as a pre-release on
-  `ryderdavid/hermes-android` (the public fork; the app keeps only `-compose.`
-  tags from that list) and archived in a release on this repository.
-- The APK is also copied to `~/Code/hermes-material-releases/hermes-compose-<version>.apk`.
-- Release notes: changes since the last build, source commit, APK SHA-256 and
-  signer SHA-256.
+Version N is `versionName = "3.0.0-compose.N"`, `versionCode = N` in `app/build.gradle.kts`.
+Run every command from `apps/android/`. The steps, in order:
+
+1. **Is N free?** `tools/release/check-free.sh N` must pass. It refuses when N already has a
+   tag here or on `origin`, a release on `ryderdavid/hermes-android`, or an APK in the releases
+   folder. Two workers once both built version 20; this is the guard against that.
+2. **Bump** `versionName` and `versionCode`; commit as `chore(compose): version 3.0.0-compose.N`.
+3. **Checks:** `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`.
+4. **Build and sign:** `./gradlew :app:assembleRelease`. The signed APK is
+   `app/build/outputs/apk/release/app-release-unsigned-signed.apk` (see Build & Test for signing).
+5. **Check the APK** with the SDK's build-tools: `apksigner verify --print-certs <apk>` must show
+   signer SHA-256 `e0d6ddb5d4098972dcf88dfd23df5e01552874614762413ee00bb98fa405bb24`, and
+   `aapt2 dump badging <apk>` the package `com.ryderdavid.hermes_you.compose` and version N.
+6. **Try it on the Fold8:** `adb install -r <apk>`, then
+   `adb shell am start -n com.ryderdavid.hermes_you.compose/com.ryderdavid.hermes.MainActivity`
+   (never `monkey`). It must open, connect and list chats. Do not publish a build that was not
+   launched: compose.19 and compose.20 crashed at launch.
+7. **Tag** `v3.0.0-compose.N` (annotated) on the commit the APK was built from, and push the tag.
+8. **File the APK:** copy it to `~/Code/hermes-material-releases/hermes-compose-<version>.apk`.
+9. **Publish for the in-app update check:** a pre-release named
+   `3.0.0-compose.N (Compose rewrite, pre-release)` on `ryderdavid/hermes-android`, with the APK.
+   The update check reads GitHub's public API without signing in, so it cannot see this private
+   repository; the app keeps only `-compose.` tags from that list.
+10. **Archive:** a release with the same APK and notes on this repository (`origin`).
+
+- Release notes: changes since the last published build, source commit, APK SHA-256 and signer
+  SHA-256.
+- Self-build's promote (`gateway/selfbuild/release.py`) does steps 1 to 5, 7 and 8 itself, with
+  its own form of the guard. It does not install on a phone and it publishes nothing unless
+  `selfbuild.repos.app.publish_command` is set, so steps 6, 9 and 10 are still to do after it.
 - Dev-channel builds (self-build, `docs/self-build-protocol.md`): a debug build made with
   `./gradlew :app:assembleDebug -PhermesDevBuild=<n> -PhermesDevBead=<bead>` has
   `versionName` `<base>-dev.<n>` and the constant `versionCode` 30000000, so any dev
