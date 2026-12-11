@@ -59,6 +59,32 @@ class ImprovementModelTest {
         assertNull(chip(run("working", build = app().copy(deviceCheck = opened))).deviceLine)
     }
 
+    @Test fun aPromotedCardSaysWhatTheTestDeviceSawOfTheReleasedBuild() {
+        val opened = DeviceCheck(state = "passed", seen = "connected", device = "KFONWI", android = "9", screenshot = "device.png")
+        val released = app("3.0.0-compose.17", main).copy(deviceCheck = opened)
+        val promoted = chip(run("promoted", released), InstallStatus.Installed, self = main)
+        assertEquals("Opened on KFONWI (Android 9): connected.", promoted.deviceLine)
+        assertEquals(ChipTone.Success, promoted.tone)
+        // A gateway build carries the line the same way.
+        val gateway = Build(id = "gw-1", targetWire = "gateway", channel = "stable", version = "3.0.0-compose.17", deviceCheck = opened)
+        assertEquals("Opened on KFONWI (Android 9): connected.", chip(run("promoted", gateway, target = "gateway")).deviceLine)
+    }
+
+    @Test fun aPromotedCardWithoutACheckOrMidRollbackKeepsItsLine() {
+        val opened = DeviceCheck(state = "passed", seen = "connected", device = "KFONWI", android = "9", screenshot = "device.png")
+        val released = app("3.0.0-compose.17", main).copy(deviceCheck = opened)
+        // No device check: the card stays as it was.
+        assertNull(chip(run("promoted", app("3.0.0-compose.17", main)), InstallStatus.Installed, self = main).deviceLine)
+        // A rollback that failed: the reason is the news, not the device.
+        val failed = chip(run("promoted", released, listOf("rollback"), error = RunError("rollback", "The release could not be published.")), InstallStatus.Update)
+        assertNull(failed.deviceLine)
+        assertEquals("Rolling back failed: The release could not be published.", failed.detail)
+        // A rollback under way: the phase text says so, and the device line waits.
+        val rolling = chip(run("promoted", released, phase = "Rolling back to 3.0.0-compose.16"), InstallStatus.Update)
+        assertNull(rolling.deviceLine)
+        assertEquals("Rolling back to 3.0.0-compose.16", rolling.detail)
+    }
+
     @Test fun metaNamesTheBeadTheTargetAndLaterAttempts() {
         assertEquals("hc-a1b · App", chip(run("working")).meta)
         assertEquals("hc-a1b · Gateway · Attempt 2", chip(run("working", target = "gateway", attempt = 2)).meta)
