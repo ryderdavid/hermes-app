@@ -95,6 +95,8 @@ class ChatController(
     private val isSelfBuildTag: (String) -> Boolean = { false },
     /** Auto-route, auto-branch and wiki capture; off unless the workspace says otherwise. */
     private val assistOptions: () -> AssistOptions = { AssistOptions() },
+    /** Where the unsent composer text is kept across navigation and process death; null keeps it in memory only. */
+    private val drafts: DraftStore? = null,
 ) {
     /** The assist calls that need this chat's session. */
     val assist = com.ryderdavid.hermes.data.assist.ChatAssist { method, params, timeoutMs -> transport.rpc(method, params, timeoutMs) }
@@ -108,20 +110,45 @@ class ChatController(
     private val _state = MutableStateFlow(ChatState(sessionId = initialSessionId, canAnswerRequests = supportsRequests))
     val state: StateFlow<ChatState> = _state.asStateFlow()
 
-    private val _draft = MutableStateFlow(DraftState())
+    /** True once this controller has sent a message; a new chat's draft then belongs to its session. */
+    private var sentOnce = false
+    private val openedWithSession = initialSessionId != null
+
+    /**
+     * Where the draft is stored: an existing chat's session, or the new-chat slot for its
+     * project until the first message goes out. Null (memory only) while a just-sent new
+     * chat has no session yet, so its text never bleeds into the next new chat.
+     */
+    private fun draftKey(): String? {
+        val sid = _state.value.sessionId
+        return when {
+            openedWithSession && sid != null -> Drafts.chatKey(connectionId, sid)
+            !sentOnce -> Drafts.newChatKey(connectionId, projectId)
+            sid != null -> Drafts.chatKey(connectionId, sid)
+            else -> null
+        }
+    }
+
+    private val _draft = MutableStateFlow(draftKey()?.let { drafts?.load(it) } ?: DraftState())
     val draft: StateFlow<DraftState> = _draft.asStateFlow()
+
+    private fun setDraft(value: DraftState) {
+        _draft.value = value
+        draftKey()?.let { drafts?.save(it, value) }
+    }
 
     fun updateDraft(text: String, selectionStart: Int = text.length, selectionEnd: Int = text.length) {
         val start = selectionStart.coerceIn(0, text.length)
         val end = selectionEnd.coerceIn(0, text.length)
-        _draft.value = DraftState(text, start, end)
+        setDraft(DraftState(text, start, end))
     }
 
     fun initDraftIfEmpty(prefill: String) {
         if (prefill.isNotEmpty() && _draft.value.text.isEmpty()) {
-            _draft.value = DraftState(prefill, prefill.length, prefill.length)
+            setDraft(DraftState(prefill, prefill.length, prefill.length))
         }
     }
+
 
     private val _threadSignals = kotlinx.coroutines.flow.MutableSharedFlow<ChatEvent.ThreadSignal>(extraBufferCapacity = 256)
     /** This chat's thread events (`subagent.*`, `session.info`), for the threads controller. */
@@ -251,7 +278,8 @@ class ChatController(
     fun send(text: String, attachments: List<Attachment> = emptyList(), judge: Boolean = true) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() && attachments.isEmpty()) return
-        _draft.value = DraftState()
+        setDraft(DraftState())
+        sentOnce = true
         val steering = _state.value.running
         val history = _state.value.items.filterIsInstance<TranscriptItem.Message>()
             .filter { it.text.isNotBlank() && !it.failed }

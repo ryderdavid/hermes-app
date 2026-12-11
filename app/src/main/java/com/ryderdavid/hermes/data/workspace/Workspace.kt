@@ -151,6 +151,7 @@ class Workspace(
             // A tagged message is filed, not answered: no turn starts in this chat.
             isSelfBuildTag = { text -> selfBuild.canTag && com.ryderdavid.hermes.data.selfbuild.SelfBuildTag.isTag(text) },
             assistOptions = ::assistOptions,
+            drafts = com.ryderdavid.hermes.data.chat.Drafts.installed,
         )
         chats[key] = controller
         _chatList.update { it + controller }
@@ -175,6 +176,19 @@ class Workspace(
     // Models: dashboard first, then the gateway's own copy.
     suspend fun modelProviders(): List<ModelProvider> = runCatching { dashboard.modelOptions() }
         .getOrElse { DashboardApi.parseModelOptions(api.modelOptions()) }
+
+    private val _defaultModel = MutableStateFlow<com.ryderdavid.hermes.core.model.CurrentModel?>(null)
+    /** The profile's default model, which a chat without its own pick uses; null until read (or unreadable). */
+    val defaultModel: StateFlow<com.ryderdavid.hermes.core.model.CurrentModel?> = _defaultModel.asStateFlow()
+    private var defaultModelJob: kotlinx.coroutines.Job? = null
+
+    /** Reads [defaultModel] once per connection; [force] reads it again (after Settings changed it). */
+    fun loadDefaultModel(force: Boolean = false) {
+        if (!force && (_defaultModel.value != null || defaultModelJob?.isActive == true)) return
+        defaultModelJob = scope.launch {
+            runCatching { dashboard.modelInfo() }.onSuccess { if (!it.model.isNullOrBlank()) _defaultModel.value = it }
+        }
+    }
 
     // Projects live only on the socket.
     suspend fun projects(): List<Project>? {
@@ -202,6 +216,13 @@ class Workspace(
         val s = socket ?: return
         s.awaitReady()
         s.call("projects.create", buildJsonObject { put("name", name); description?.let { put("description", it) } })
+    }
+
+    /** Removes the project from the list. Its folder on the server and its chats stay. */
+    suspend fun deleteProject(id: String) {
+        val s = socket ?: throw RpcException(-32601, "Projects need the desktop gateway")
+        s.awaitReady()
+        s.call("projects.delete", buildJsonObject { put("id", id) })
     }
 
     suspend fun archiveProject(id: String, restore: Boolean) {
