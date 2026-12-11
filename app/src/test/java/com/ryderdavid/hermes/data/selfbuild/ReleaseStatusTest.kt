@@ -170,6 +170,14 @@ class ReleaseStatusTest {
         assertFalse("cut off" in status()!!.needsYou(readyRuns = 0, withCutOff = false)!!)
     }
 
+    @Test fun `a failed run shows the gateway's reason only when it adds something`() {
+        val told = HermesJson.decodeFromString(RunError.serializer(), """{"phase":"checking","summary":"A check failed (exit 1)","reason":"e: Foo.kt:1 Unresolved reference","next":"Retry."}""")
+        assert(told.plainReason == "e: Foo.kt:1 Unresolved reference" && told.next == "Retry.")
+        assertNull(RunError(summary = "It stopped", reason = "It stopped").plainReason)
+        assertNull(RunError(summary = "From an older gateway").plainReason)
+        assertEquals("unknown", ReleaseHealth().buildReady)
+    }
+
     @Test fun `a dev build names its number and commit`() {
         assertEquals("Dev 7 · 2b8b0fa", devMarkerLabel(7, "2b8b0fa830"))
         assertEquals("Dev", devMarkerLabel(0, ""))
