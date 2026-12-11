@@ -22,3 +22,9 @@ google-services.json
 .beads-credential-key
 .beads/proxieddb/
 __pycache__/
+
+# In the monorepo, the repository root ignores every folder named `data/` or `.codex/`.
+# The app's code lives in packages named `data`, so a new file there would be silently
+# left out of commits. Re-include both here.
+!data/
+!.codex/
