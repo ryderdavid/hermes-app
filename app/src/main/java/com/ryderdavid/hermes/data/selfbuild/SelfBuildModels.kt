@@ -72,6 +72,46 @@ data class ApkInfo(val sha256: String = "", val size: Long = 0, @SerialName("pac
 @Serializable
 data class GatewayInfo(val url: String? = null, @SerialName("api_port") val apiPort: Int? = null, val healthy: Boolean? = null)
 
+/**
+ * What happened when the gateway installed and started a build on the owner's test device before
+ * offering it (protocol §2, `build.device_check`). Absent on builds from an older gateway, which
+ * reads as "not tried". "Not tried" is never worded as a pass.
+ */
+@Serializable
+data class DeviceCheck(
+    val state: String = STATE_NOT_TRIED,
+    val seen: String = "",
+    val device: String = "",
+    val android: String = "",
+    val screenshot: String = "",
+    val reason: String = "",
+    val fix: String = "",
+) {
+    val passed: Boolean get() = state == STATE_PASSED
+    val failed: Boolean get() = state == STATE_FAILED
+    val hasScreenshot: Boolean get() = screenshot.isNotBlank()
+
+    /** One plain sentence for the run's card and the promote dialog. */
+    val line: String get() {
+        val where = device.ifBlank { "the test device" } + if (android.isBlank()) "" else " (Android $android)"
+        return when {
+            passed -> "Opened on $where: ${SEEN[seen] ?: "a screen that was not recognised"}."
+            failed -> "Did not open on $where: ${reason.ifBlank { "no reason recorded" }}."
+            else -> notTried(reason)
+        }
+    }
+
+    companion object {
+        const val STATE_PASSED = "passed"
+        const val STATE_FAILED = "failed"
+        const val STATE_NOT_TRIED = "not_tried"
+        private val SEEN = mapOf("connected" to "connected", "first_run" to "the first-run screen", "main" to "the main screen")
+        fun notTried(reason: String?): String = "Not tried on a device: ${reason?.trim()?.ifEmpty { null } ?: "no test device is set"}."
+        /** The sentence for a build's check, which may be absent. */
+        fun lineOf(check: DeviceCheck?): String = check?.line ?: notTried(null)
+    }
+}
+
 @Serializable
 data class Build(
     val id: String = "",
@@ -84,6 +124,7 @@ data class Build(
     @SerialName("created_at") val createdAt: Double? = null,
     val apk: ApkInfo? = null,
     val gateway: GatewayInfo? = null,
+    @SerialName("device_check") val deviceCheck: DeviceCheck? = null,
 ) {
     val target: BuildTarget? get() = BuildTarget.fromWire(targetWire)
     /** An app build this phone can download and install. */
