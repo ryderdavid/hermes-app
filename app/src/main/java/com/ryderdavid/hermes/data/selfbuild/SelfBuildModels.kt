@@ -86,6 +86,10 @@ data class DeviceCheck(
     val screenshot: String = "",
     val reason: String = "",
     val fix: String = "",
+    /** When the check ran, seconds since 1970. Absent or zero (older gateways) means unknown. */
+    val at: Double? = null,
+    /** How long the check took. Absent or zero (older gateways) means unknown. */
+    val seconds: Double? = null,
 ) {
     val passed: Boolean get() = state == STATE_PASSED
     val failed: Boolean get() = state == STATE_FAILED
@@ -109,6 +113,38 @@ data class DeviceCheck(
         fun notTried(reason: String?): String = "Not tried on a device: ${reason?.trim()?.ifEmpty { null } ?: "no test device is set"}."
         /** The sentence for a build's check, which may be absent. */
         fun lineOf(check: DeviceCheck?): String = check?.line ?: notTried(null)
+
+        /**
+         * "Checked 11:01, took 22 s." for the improvement's page: only the parts that are known, and
+         * null when neither is. The day is added when the check did not run today.
+         */
+        fun timingOf(
+            check: DeviceCheck?,
+            now: Long = System.currentTimeMillis(),
+            zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+        ): String? {
+            val at = check?.at?.takeIf { it > 0 }?.let { java.time.Instant.ofEpochMilli((it * 1000).toLong()).atZone(zone) }
+            val took = check?.seconds?.takeIf { it > 0 }?.let { durationOf(it) }
+            val checked = at?.let {
+                val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+                val pattern = if (it.toLocalDate() == today) "HH:mm" else "d MMM, HH:mm"
+                "Checked " + it.format(java.time.format.DateTimeFormatter.ofPattern(pattern, java.util.Locale.getDefault()))
+            }
+            return when {
+                checked != null && took != null -> "$checked, took $took."
+                checked != null -> "$checked."
+                took != null -> "Took $took."
+                else -> null
+            }
+        }
+
+        private fun durationOf(seconds: Double): String {
+            val whole = kotlin.math.round(seconds).toLong().coerceAtLeast(1)
+            if (whole < 60) return "$whole s"
+            val minutes = whole / 60
+            val rest = whole % 60
+            return if (rest == 0L) "$minutes min" else "$minutes min $rest s"
+        }
     }
 }
 
