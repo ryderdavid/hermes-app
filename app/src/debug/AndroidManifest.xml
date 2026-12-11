@@ -16,5 +16,11 @@
             android:label="Branch map preview"
             android:theme="@style/Theme.Hermes"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode" />
+        <!-- Debug builds only: lets self-build's test device be given the dev gateway with nothing typed
+             (debug/TestDeviceLink.kt). Not exported; it serves no data. -->
+        <provider
+            android:name="com.ryderdavid.hermes.debug.TestDeviceProvider"
+            android:authorities="${applicationId}.testdevice"
+            android:exported="false" />
     </application>
 </manifest>
