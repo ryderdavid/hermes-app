@@ -158,12 +158,14 @@ fun ThreadScreen(route: ThreadRoute, onBack: () -> Unit) {
                         placeholder = "Steer this thread…",
                         actionLabel = "Send steer",
                         note = steer?.let { steerNote(it.status) },
+                        draftKey = com.ryderdavid.hermes.data.chat.Drafts.key(workspace.connection.id, "thread:${route.chatKey}:${t.id}:steer"),
                         onSend = vm::steer,
                     )
                     t.state.isFinished && support.continueThreads && !t.id.startsWith("failed:") -> InputBar(
                         placeholder = "Send a follow-up…",
                         actionLabel = "Send follow-up",
                         note = null,
+                        draftKey = com.ryderdavid.hermes.data.chat.Drafts.key(workspace.connection.id, "thread:${route.chatKey}:${t.id}:follow-up"),
                         onSend = vm::continueThread,
                     )
                 }
@@ -225,12 +227,13 @@ private fun TaskDisclosure(goal: String, modifier: Modifier) {
 }
 
 @Composable
-private fun InputBar(placeholder: String, actionLabel: String, note: String?, onSend: (String) -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
+private fun InputBar(placeholder: String, actionLabel: String, note: String?, draftKey: String, onSend: (String) -> Unit) {
+    var field by com.ryderdavid.hermes.ui.components.rememberPersistedDraft(draftKey)
+    val text = field.text
     val send = {
         if (text.isNotBlank()) {
             onSend(text.trim())
-            text = ""
+            field = androidx.compose.ui.text.input.TextFieldValue()
         }
     }
     Column(
@@ -239,8 +242,8 @@ private fun InputBar(placeholder: String, actionLabel: String, note: String?, on
     ) {
         if (note != null) Text(note, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
         OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
+            value = field,
+            onValueChange = { field = it },
             placeholder = { Text(placeholder) },
             shape = MaterialTheme.shapes.extraLarge,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),

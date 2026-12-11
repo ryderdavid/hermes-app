@@ -285,13 +285,22 @@ fun Composer(
                     Row(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.size(6.dp))
-                        Text(
-                            modelLabel ?: "Default model",
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = if (onOpenStarters != null) 132.dp else 180.dp),
-                        )
+                        // "<model> (default)": a long name ellipsizes, the "(default)" mark stays.
+                        val label = modelLabel ?: "Default model"
+                        val mark = " (default)"
+                        val name = label.removeSuffix(mark)
+                        Row(Modifier.widthIn(max = if (onOpenStarters != null) 132.dp else 180.dp)) {
+                            Text(
+                                name,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (name != label) {
+                                Text(mark, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            }
+                        }
                         Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
                     }
                 }

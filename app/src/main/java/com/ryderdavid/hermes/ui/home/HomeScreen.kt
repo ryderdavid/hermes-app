@@ -148,7 +148,9 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
         if (running.isEmpty() && hadRunning) vm.refresh()
         hadRunning = running.isNotEmpty()
     }
-    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    var text by com.ryderdavid.hermes.ui.components.rememberPersistedDraft(
+        com.ryderdavid.hermes.data.chat.Drafts.key(workspace.connection.id, "home"),
+    )
     var composerFolded by rememberSaveable { mutableStateOf(true) }
     var listening by remember { mutableStateOf(false) }
     var startersOpen by remember { mutableStateOf(false) }
@@ -157,6 +159,8 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
     var model by remember(workspace.connection.id) { mutableStateOf<ModelOption?>(null) }
     var models by remember(workspace.connection.id) { mutableStateOf(com.ryderdavid.hermes.ui.chat.ModelsState()) }
     var showModels by remember { mutableStateOf(false) }
+    LaunchedEffect(workspace) { workspace.loadDefaultModel() }
+    val defaultModel by workspace.defaultModel.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
     // A new chat that sends [prompt] as it opens, or holds it in its chat box to edit.
     val start: (String, Boolean) -> Unit = { prompt, send ->
@@ -331,7 +335,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     canSend = text.text.isNotBlank(),
                     mentions = improvements && improvementsOn && workspace.selfBuild.canAct,
                     sendOnEnter = false,
-                    modelLabel = model?.label,
+                    modelLabel = com.ryderdavid.hermes.data.models.ModelPicker.pillLabel(model, com.ryderdavid.hermes.data.models.ModelPicker.defaultName(defaultModel, models.providers)),
                     onSend = {
                         val prompt = text.text.trim()
                         if (prompt.isNotEmpty()) {
