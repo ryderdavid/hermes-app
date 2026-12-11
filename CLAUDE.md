@@ -127,7 +127,10 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
   `app/google-services.json` exists (gitignored; never commit or print it). Without the
   file the APK has no Firebase code. `-PhermesFcm=false` leaves it out, `-PhermesFcm=true`
   fails if the file is missing; its own tests are `:push-fcm:testDebugUnitTest`. See
-  `docs/self-build.md`, "Notifications".
+  `docs/self-build.md`, "Notifications". The file lives in the main checkout only
+  (`~/Code/hermes-agent/apps/android/app/google-services.json`). In any other worktree, name
+  it: `-PhermesFcmConfig=<that path>`. A release must carry the module: check that the APK is
+  about 7.3 MB, not 7.0 MB, or that `./gradlew -q projects` lists `:push-fcm`.
 - Debug installs as `com.ryderdavid.hermes_you.compose.dev`, release as
   `com.ryderdavid.hermes_you.compose`, beside the Flutter app.
 
