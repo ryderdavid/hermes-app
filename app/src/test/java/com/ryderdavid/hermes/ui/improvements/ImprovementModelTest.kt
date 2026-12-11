@@ -2,6 +2,7 @@ package com.ryderdavid.hermes.ui.improvements
 
 import com.ryderdavid.hermes.data.selfbuild.ApkInfo
 import com.ryderdavid.hermes.data.selfbuild.Build
+import com.ryderdavid.hermes.data.selfbuild.DeviceCheck
 import com.ryderdavid.hermes.data.selfbuild.Channel
 import com.ryderdavid.hermes.data.selfbuild.ChannelPair
 import com.ryderdavid.hermes.data.selfbuild.Channels
@@ -44,6 +45,18 @@ class ImprovementModelTest {
         assertEquals("Working on it", chip(run("working")).headline)
         assertEquals("Running checks", chip(run("checking")).headline)
         assertEquals("Writing up the issue", chip(run("filing")).detail)
+    }
+
+    @Test fun aReadyCardSaysWhatTheTestDeviceSaw() {
+        val opened = DeviceCheck(state = "passed", seen = "connected", device = "KFONWI", android = "9", screenshot = "device.png")
+        val ready = chip(run("ready", build = app().copy(deviceCheck = opened), actions = listOf("promote")))
+        assertEquals("Opened on KFONWI (Android 9): connected.", ready.deviceLine)
+        val locked = DeviceCheck(state = "not_tried", reason = "the device is locked")
+        assertEquals("Not tried on a device: the device is locked.", chip(run("ready", build = app().copy(deviceCheck = locked))).deviceLine)
+        // A gateway from before the device check sends none: the card stays as it was.
+        assertNull(chip(run("ready", build = app())).deviceLine)
+        // The line belongs to a build that is offered, not to work in progress.
+        assertNull(chip(run("working", build = app().copy(deviceCheck = opened))).deviceLine)
     }
 
     @Test fun metaNamesTheBeadTheTargetAndLaterAttempts() {
