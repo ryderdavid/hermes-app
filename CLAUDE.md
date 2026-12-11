@@ -182,6 +182,13 @@ Run every command from `apps/android/`. The steps, in order:
   build installs over any other. `BuildConfig.CHANNEL` is `dev` for debug and lab,
   `main` for release. They are published by the gateway to the dev channel only,
   never as a release.
+- Self-build opens every build on a test device before it offers it (`docs/self-build.md`,
+  "The test device"). The debug source set has the part that makes this work with nothing
+  typed: `app/src/debug/.../debug/TestDeviceLink.kt` reads `files/provision.json` (written by
+  the gateway through `adb shell run-as`), opens that server and keeps
+  `files/device-status.json` current. It must stay in `src/debug` and be started only from the
+  debug manifest: a release APK that contains it is refused by the release step. A change that
+  makes the app crash at launch, or stops it connecting, is caught there.
 
 ## Architecture Overview
 
