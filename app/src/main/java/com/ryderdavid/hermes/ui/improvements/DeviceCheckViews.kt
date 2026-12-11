@@ -54,6 +54,9 @@ internal fun DeviceCheckLine(build: Build) {
             // "Not tried" is not a pass: it is said in the quieter colour, never the confirming one.
             color = if (check?.passed == true) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        DeviceCheck.timingOf(check)?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         check?.fix?.takeIf { it.isNotBlank() && !check.passed }?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
