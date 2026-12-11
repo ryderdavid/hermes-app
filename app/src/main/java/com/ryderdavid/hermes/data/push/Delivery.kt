@@ -57,4 +57,19 @@ object PushMessages {
     val known = setOf("selfbuild.run")
 
     fun isSyncNow(data: Map<String, String>): Boolean = data[TYPE] in known
+
+    /**
+     * A notice about the server itself (§4.2): its words travel in the message, because the app
+     * may not be able to ask the gateway (the notice may be that the dashboard is down). Null
+     * for any other message, and for a notice with nothing to say.
+     */
+    fun serverNotice(data: Map<String, String>): ServerNotice? {
+        if (data[TYPE] != "server.notice") return null
+        val title = data["title"]?.trim().orEmpty()
+        if (title.isEmpty()) return null
+        return ServerNotice(data["key"]?.trim().orEmpty().ifEmpty { "server" }, title, data["body"]?.trim().orEmpty())
+    }
 }
+
+/** One notification per [key]: a newer notice with the same key replaces the older one. */
+data class ServerNotice(val key: String, val title: String, val body: String)

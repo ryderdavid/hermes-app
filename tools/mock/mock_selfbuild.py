@@ -221,9 +221,86 @@ async def sb_finish_stable_rollback(target, run):
     SB_LOGS[run["id"]].append(f"[{hms(time.time())}] rolled back: main is now {ch['current']['version']}")
     await sb_tell(run)
 
+# Release status (protocol §9): the Release section of the project whose folder is REL_REPO.
+# A command runs for about 6 s, then what waited is live. Words in MOCK_RELEASE steer it:
+# "held" makes a deploy without "when idle" stop as held; "cutoff" lists a chat cut off by a restart;
+# "down" reports the dashboard as not answering; "paused" pauses self-build.
+REL_REPO = "/Users/mock/Code/hermes-agent"
+REL_MODE = os.environ.get("MOCK_RELEASE", "held cutoff")
+REL_ACTIONS = []       # newest first
+REL_IDS = itertools.count(1)
+def _commit(i, subject, age): return {"commit": f"{i:040x}", "short": f"{i:010x}", "at": int(time.time() - age), "subject": subject}
+REL = {
+    "gateway_live": {"commit": "02fcaf34ca" + "0" * 30, "short": "02fcaf34ca", "tags": ["live/20261210-2112"], "subject": "Merge feat/release-control", "deployed_at": int(time.time() - 5400)},
+    "gateway_waiting": [_commit(0xa1, "feat(release): deploy, release, land and roll back as one command each", 1500),
+                        _commit(0xa2, "feat(release): the status call clients read", 2600),
+                        _commit(0xa3, "fix(selfbuild): a failed commit gets a repair round", 4000)],
+    "app_version": "3.0.0-compose.25",
+    "app_waiting": [_commit(0xb1, "feat(compose): Release section on the project page", 900),
+                    _commit(0xb2, "feat(compose): a dev build opens connected", 1200)],
+    "branches": [
+        {"branch": "fix/kanban-worker-cwd-shadow", "commit": "5416711cae" + "0" * 30, "short": "5416711cae", "at": int(time.time() - 20000),
+         "subject": "fix(kanban): start workers with python -P so a workspace can't shadow the install", "ahead": 1, "halves": ["gateway"], "pushed": "yes", "worktree": None, "run": None},
+        {"branch": "feat/compose-voice-notes", "commit": "77aa11bb22" + "0" * 30, "short": "77aa11bb22", "at": int(time.time() - 90000),
+         "subject": "feat(compose): hold to record a voice note", "ahead": 4, "halves": ["app"], "pushed": "no", "worktree": None, "run": None}],
+}
+def rel_status():
+    running = any(a["state"] == "running" for a in REL_ACTIONS)
+    status = {
+        "generated_at": time.time(), "enabled": SB_ENABLED[0],
+        "gateway": {"branch": "local/epic-runner", "live": REL["gateway_live"], "waiting": REL["gateway_waiting"], "waiting_count": len(REL["gateway_waiting"]), "problem": None},
+        "app": {"branch": "local/epic-runner", "latest_release": {"version": REL["app_version"], "tag": "v" + REL["app_version"], "short": "ec32d0108e", "at": int(time.time() - 7000)},
+                "waiting": REL["app_waiting"], "waiting_count": len(REL["app_waiting"]), "devices": [], "dev_build": None, "runner_knows": True, "problem": None},
+        "not_merged": {"count": len(REL["branches"]), "shown": len(REL["branches"]), "branches": REL["branches"]},
+        "runs": {"working": [], "needs_input": [], "ready": [], "failed": []},
+        "health": {"gateway": "ok", "dashboard": "not answering on port 9119" if "down" in REL_MODE else "ok", "dev_gateway": "not running"},
+        "main_checkout": {"path": REL_REPO, "branch": "local/epic-runner", "expected": "local/epic-runner", "dirty": 0, "ok": True},
+        "cut_off": [{"session_id": "s1", "at": time.time() - 1800, "reason": "shutdown"}] if "cutoff" in REL_MODE and not running else [],
+        "deploy_waiting": None, "paused": {"since": time.time() - 60, "reason": "Paused by Ryder"} if "paused" in REL_MODE else None,
+        "actions": REL_ACTIONS[:5],
+    }
+    status["headline"] = f"Gateway: {len(REL['gateway_waiting'])} change(s) waiting. App: {len(REL['app_waiting'])} change(s) waiting."
+    status["text"] = status["headline"]
+    return status
+
+async def rel_run(action, params):
+    kind = action["kind"]
+    steps = {"deploy_gateway": ["Pushing local/epic-runner", "Running the deploy", "Waiting for the gateway to answer"],
+             "release_app": ["Running the checks", "Building and signing 3.0.0-compose.26", "Publishing"],
+             "land": ["Running the checks on the merge", "Merging " + str(params.get("branch")), "Pushing"]}.get(kind, ["Working"])
+    for text in steps:
+        action["text"] = text
+        await asyncio.sleep(2 / SB_SPEED[0])
+    if kind == "deploy_gateway":
+        if REL["gateway_waiting"]:
+            REL["gateway_live"] = {**REL["gateway_waiting"][0], "tags": ["live/mock"], "deployed_at": int(time.time())}
+        REL["gateway_waiting"] = []; action["text"] = "Deployed. The gateway answers."
+    elif kind == "release_app":
+        REL["app_version"] = "3.0.0-compose.26"; REL["app_waiting"] = []; action["text"] = "Released 3.0.0-compose.26."
+    elif kind == "land":
+        REL["branches"] = [b for b in REL["branches"] if b["branch"] != params.get("branch")]; action["text"] = "Merged " + str(params.get("branch")) + "."
+    else:
+        action["text"] = "Done."
+    action["state"] = "done"
+
+def rel_action(params):
+    kind = params.get("kind")
+    if kind not in ("deploy_gateway", "rollback_gateway", "release_app", "rollback_app", "land", "record", "restart_dashboard", "start_dev_gateway"):
+        return refused("Unknown release command.")
+    if any(a["state"] == "running" for a in REL_ACTIONS): return refused("Another release command is running. Wait for it to finish.")
+    action = {"id": f"act_{next(REL_IDS)}", "kind": kind, "state": "running", "text": "", "started_at": time.time(), "when_idle": bool(params.get("when_idle"))}
+    REL_ACTIONS.insert(0, action)
+    if kind == "deploy_gateway" and "held" in REL_MODE and not params.get("when_idle") and not params.get("force"):
+        action.update(state="held", text="Not deployed: 1 chat is working (“Fold layout”). Nothing was changed.")
+    else:
+        asyncio.ensure_future(rel_run(action, params))
+    return {"action": action}, None
+
 async def sb_rpc(method, params):
     """(result, error) for a selfbuild.* call."""
     if not SB_ON: return None, {"code": -32601, "message": "Method not found"}
+    if method == "selfbuild.release_status": return rel_status(), None
+    if method == "selfbuild.release_action": return rel_action(params)
     if method == "selfbuild.list": return sb_list(params.get("limit", 50), params.get("include_closed", True)), None
     if method == "selfbuild.start":
         # The switch is checked before anything else, as on the gateway: the app probes with a bad target.

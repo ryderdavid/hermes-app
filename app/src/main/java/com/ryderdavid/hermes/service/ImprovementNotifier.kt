@@ -329,6 +329,20 @@ class ImprovementNotifier(private val context: Context, private val container: A
         show(INSTALL_PROGRESS_ID, builder.build())
     }
 
+    /** What the gateway says about the server itself (docs/push-protocol.md §4.2), in its own words. */
+    fun postServerNotice(notice: com.ryderdavid.hermes.data.push.ServerNotice) {
+        if (!mayPost()) return
+        val id = ("server:" + notice.key).hashCode()
+        val builder = NotificationCompat.Builder(context, CHANNEL_UPDATES)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(notice.title)
+            .setContentText(notice.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(notice.body))
+            .setContentIntent(openIntent(id, 0, null, null))
+            .setAutoCancel(true)
+        show(id, builder.build())
+    }
+
     companion object {
         const val CHANNEL_UPDATES = "hermes_updates"
         const val ACTION_OPEN_IMPROVEMENT = "com.ryderdavid.hermes.OPEN_IMPROVEMENT"
