@@ -146,7 +146,8 @@ Run every command from `apps/android/`. The steps, in order:
 3. **Checks:** `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`.
 4. **Build and sign:** `./gradlew :app:assembleRelease`. The signed APK is
    `app/build/outputs/apk/release/app-release-unsigned-signed.apk` (see Build & Test for signing).
-5. **Check the APK** with the SDK's build-tools: `apksigner verify --print-certs <apk>` must show
+5. **Check the APK** with the SDK's build-tools (`apksigner` needs `java` on the `PATH`: add
+   `$JAVA_HOME/bin`): `apksigner verify --print-certs <apk>` must show
    signer SHA-256 `e0d6ddb5d4098972dcf88dfd23df5e01552874614762413ee00bb98fa405bb24`, and
    `aapt2 dump badging <apk>` the package `com.ryderdavid.hermes_you.compose` and version N.
 6. **Try it on the Fold8:** `adb install -r <apk>`, then
