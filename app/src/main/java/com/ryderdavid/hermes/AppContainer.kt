@@ -33,6 +33,7 @@ class AppContainer(val context: Context) {
     init { com.ryderdavid.hermes.data.chat.TurnJournals.installed = com.ryderdavid.hermes.data.chat.DataStoreTurnJournal(context) }
     init { com.ryderdavid.hermes.data.chat.Drafts.installed = com.ryderdavid.hermes.data.chat.SharedPrefsDraftStore(context) }
     init { com.ryderdavid.hermes.data.models.ModelPins.installed = com.ryderdavid.hermes.data.models.SharedPrefsModelPinStore(context) }
+    init { com.ryderdavid.hermes.data.projects.ProjectFavorites.installed = com.ryderdavid.hermes.data.projects.SharedPrefsProjectFavoriteStore(context) }
     /** Chats branched on this phone: which chat each came from. */
     val branchLinks = com.ryderdavid.hermes.data.chat.BranchLinks(context)
     /** Packs of starters, reply actions and link rules, and which of them are on. */

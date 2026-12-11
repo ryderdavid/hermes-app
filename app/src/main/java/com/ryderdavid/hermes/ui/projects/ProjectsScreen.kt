@@ -3,6 +3,14 @@ package com.ryderdavid.hermes.ui.projects
 import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items as rowItems
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
+import com.ryderdavid.hermes.data.projects.MemoryProjectFavoriteStore
+import com.ryderdavid.hermes.data.projects.ProjectFavorites
+import com.ryderdavid.hermes.data.projects.ProjectSections
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -116,6 +124,11 @@ fun ProjectsScreen(onNavigate: (NavKey) -> Unit) {
     var creating by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Project?>(null) }
     val supported = workspace.usesSocket && state.data != null
+    // Archived projects stay folded until asked for (hermes-agent-bs1).
+    var showArchived by rememberSaveable { mutableStateOf(false) }
+    val favoriteStore = remember { ProjectFavorites.installed ?: MemoryProjectFavoriteStore() }
+    val allFavorites by favoriteStore.favorites.collectAsStateWithLifecycle()
+    val favoriteIds = allFavorites[workspace.connection.id].orEmpty()
 
     HermesScaffold(
         title = "Projects",
@@ -156,14 +169,28 @@ fun ProjectsScreen(onNavigate: (NavKey) -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    val active = list.filterNot { it.archived }
-                    val archived = list.filter { it.archived }
-                    items(active, key = { it.id }) { p -> ProjectCard(p, onArchive = { vm.mutate { workspace.archiveProject(p.id, restore = false) } }, onRemove = { removing = p }) { onNavigate(ProjectRoute(p.id, p.name)) } }
-                    if (archived.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text("Archived", style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, start = 4.dp))
+                    val sections = ProjectSections.of(list, favoriteIds)
+                    val actionsFor = { p: Project ->
+                        ProjectActions(
+                            favorite = p.id in favoriteIds,
+                            onFavorite = { favoriteStore.toggle(workspace.connection.id, p.id) },
+                            onArchive = { vm.mutate { workspace.archiveProject(p.id, restore = p.archived) } },
+                            onRemove = { removing = p },
+                        )
+                    }
+                    if (sections.favorites.isNotEmpty()) {
+                        item(key = "favorites", span = { GridItemSpan(maxLineSpan) }) {
+                            FavoritesRow(sections.favorites, actionsFor) { p -> onNavigate(ProjectRoute(p.id, p.name)) }
                         }
-                        items(archived, key = { it.id }) { p -> ProjectCard(p, onArchive = { vm.mutate { workspace.archiveProject(p.id, restore = true) } }, onRemove = { removing = p }) { onNavigate(ProjectRoute(p.id, p.name)) } }
+                    }
+                    items(sections.active, key = { it.id }) { p -> ProjectCard(p, actionsFor(p)) { onNavigate(ProjectRoute(p.id, p.name)) } }
+                    if (sections.archived.isNotEmpty()) {
+                        item(key = "archived-head", span = { GridItemSpan(maxLineSpan) }) {
+                            ArchivedHeader(sections.archived.size, showArchived) { showArchived = !showArchived }
+                        }
+                        if (showArchived) {
+                            items(sections.archived, key = { it.id }) { p -> ProjectCard(p, actionsFor(p)) { onNavigate(ProjectRoute(p.id, p.name)) } }
+                        }
                     }
                 }
             }
@@ -197,10 +224,102 @@ private val projectShapes = listOf(
     MaterialShapes.SoftBurst, MaterialShapes.Pill, MaterialShapes.Gem, MaterialShapes.Arch,
 )
 
+/** What a project's long-press and ⋮ menu can do. */
+private class ProjectActions(val favorite: Boolean, val onFavorite: () -> Unit, val onArchive: () -> Unit, val onRemove: () -> Unit)
+
+/** Label of the menu item that adds a project to Favorites or takes it out. */
+internal fun favoriteActionLabel(favorite: Boolean) = if (favorite) "Remove from favorites" else "Add to favorites"
+
+/** The Archived heading, which folds and unfolds the archived projects. */
+internal fun archivedHeading(count: Int) = "Archived ($count)"
+
+@Composable
+private fun ProjectMenu(project: Project, actions: ProjectActions, expanded: Boolean, onDismiss: () -> Unit) {
+    androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        if (!project.archived) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(favoriteActionLabel(actions.favorite)) },
+                leadingIcon = { Icon(if (actions.favorite) Icons.Rounded.StarOutline else Icons.Rounded.Star, null) },
+                onClick = { onDismiss(); actions.onFavorite() },
+            )
+        }
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Text(if (project.archived) "Restore" else "Archive") },
+            leadingIcon = { Icon(if (project.archived) Icons.Rounded.Unarchive else Icons.Rounded.Archive, null) },
+            onClick = { onDismiss(); actions.onArchive() },
+        )
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Text("Remove from list") },
+            leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+            onClick = { onDismiss(); actions.onRemove() },
+        )
+    }
+}
+
+/** The project's initial in its stable M3E shape. */
+@Composable
+private fun ProjectAvatar(project: Project, size: androidx.compose.ui.unit.Dp) {
+    val shape = projectShapes[(project.id.hashCode() and 0x7fffffff) % projectShapes.size]
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = shape.toShape(), modifier = Modifier.size(size)) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(project.name.take(1).uppercase(), style = MaterialTheme.typography.titleLargeEmphasized, color = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+    }
+}
+
+/** Favorites: rounded square cards in a row, name below, like pinned chats in Google Messages. */
+@Composable
+private fun FavoritesRow(favorites: List<Project>, actionsFor: (Project) -> ProjectActions, onOpen: (Project) -> Unit) {
+    Column {
+        Text("Favorites", style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            rowItems(favorites, key = { it.id }) { p -> FavoriteCard(p, actionsFor(p)) { onOpen(p) } }
+        }
+    }
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ProjectCard(project: Project, onArchive: () -> Unit, onRemove: () -> Unit, onClick: () -> Unit) {
-    val shape = projectShapes[(project.id.hashCode() and 0x7fffffff) % projectShapes.size]
+private fun FavoriteCard(project: Project, actions: ProjectActions, onClick: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(FAVORITE_CARD)) {
+        Box {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = MaterialTheme.shapes.extraLarge,
+                modifier = Modifier
+                    .size(FAVORITE_CARD)
+                    .clip(MaterialTheme.shapes.extraLarge)
+                    .combinedClickable(onClick = onClick, onLongClick = { menu = true }, onLongClickLabel = "Project actions"),
+            ) {
+                Box(contentAlignment = Alignment.Center) { ProjectAvatar(project, 56.dp) }
+            }
+            ProjectMenu(project, actions, menu) { menu = false }
+        }
+        Text(
+            project.name,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+private val FAVORITE_CARD = 104.dp
+
+@Composable
+private fun ArchivedHeader(count: Int, expanded: Boolean, onToggle: () -> Unit) {
+    TextButton(onClick = onToggle, modifier = Modifier.padding(top = 4.dp)) {
+        Text(archivedHeading(count), style = MaterialTheme.typography.labelLargeEmphasized)
+        Spacer(Modifier.size(8.dp))
+        Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (expanded) "Hide archived" else "Show archived", Modifier.size(18.dp))
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun ProjectCard(project: Project, actions: ProjectActions, onClick: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -212,26 +331,11 @@ private fun ProjectCard(project: Project, onArchive: () -> Unit, onRemove: () ->
     ) {
         Column(Modifier.padding(start = 20.dp, top = 20.dp, end = 8.dp, bottom = 20.dp)) {
             androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.Top) {
-                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = shape.toShape(), modifier = Modifier.size(48.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(project.name.take(1).uppercase(), style = MaterialTheme.typography.titleLargeEmphasized, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                    }
-                }
+                ProjectAvatar(project, 48.dp)
                 Spacer(Modifier.weight(1f))
                 Box {
                     TooltipIconButton(Icons.Rounded.MoreVert, "More for ${project.name}", { menu = true })
-                    androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text(if (project.archived) "Restore" else "Archive") },
-                            leadingIcon = { Icon(if (project.archived) Icons.Rounded.Unarchive else Icons.Rounded.Archive, null) },
-                            onClick = { menu = false; onArchive() },
-                        )
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("Remove from list") },
-                            leadingIcon = { Icon(Icons.Rounded.Delete, null) },
-                            onClick = { menu = false; onRemove() },
-                        )
-                    }
+                    ProjectMenu(project, actions, menu) { menu = false }
                 }
             }
             Spacer(Modifier.height(16.dp))
