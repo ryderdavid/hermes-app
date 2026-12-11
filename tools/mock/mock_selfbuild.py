@@ -28,6 +28,8 @@ async def rpc(method, params):
 #                               a tagged message is an ordinary one; also GET /api/selfbuild/mock?enabled=0|1
 #   MOCK_SELFBUILD=0            answer as a gateway without self-build (method not found, REST 404)
 #   MOCK_SELFBUILD_APK=<path>   the APK every app dev build serves (else its download is a 404)
+#   MOCK_SELFBUILD_SCREENSHOT=<png>  the test device's screenshot served for a build that was opened on it
+#                               (else a small generated picture). A request with the word "locked" is "not tried".
 #   MOCK_SELFBUILD_VERSION=<v>  that APK's versionName (default 3.0.0-compose.16-dev.2)
 #   MOCK_PUSH=0                 answer as a gateway without /api/push (404)
 #   MOCK_PUSH_FCM=1             /api/push says Firebase is available; else registering is a 409
@@ -58,10 +60,27 @@ def sb_apk_facts():
         return hashlib.sha256(data).hexdigest(), len(data)
     return "0" * 64, 14_200_000
 
-def sb_build(target, channel, version, n, notes, bead="hc-m00", attempt=1, age=0):
+SB_SHOT = os.environ.get("MOCK_SELFBUILD_SCREENSHOT")
+
+def sb_device(state="passed", seen="connected", reason="", fix=""):
+    """build.device_check (protocol §2): what the test device said about the build."""
+    return {"state": state, "seen": seen if state == "passed" else "", "device": "KFONWI", "android": "9", "serial_hint": "…6300WL",
+            "screenshot": "device.png" if state == "passed" else "", "reason": reason, "fix": fix, "at": time.time(), "seconds": 28}
+
+SB_LOCKED = ("not_tried", "", "the device is locked", "Unlock it; self-build types nothing on a device.")
+
+def sb_shot():
+    if SB_SHOT and os.path.exists(SB_SHOT): return open(SB_SHOT, "rb").read()
+    import struct, zlib   # a 90x160 two-tone picture, so the dialog has something with a shape to show
+    rows = b"".join(b"\x00" + (bytes((0x2e, 0x7d, 0x6b)) if y < 24 else bytes((0xf4, 0xf1, 0xea))) * 90 for y in range(160))
+    def chunk(kind, data): return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 90, 160, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+def sb_build(target, channel, version, n, notes, bead="hc-m00", attempt=1, age=0, device=None):
     b = {"id": f"{target}-{'dev' if channel == 'dev' else 'main'}-{n:04d}", "target": target, "channel": channel, "version": version,
          "tag": f"dev/{bead}-{attempt}" if channel == "dev" else f"v{version}", "commit": hashlib.sha1(f"{target}{n}".encode()).hexdigest(),
          "notes": notes, "created_at": time.time() - age, "apk": None, "gateway": None}
+    if device is not None: b["device_check"] = sb_device(*device)   # absent on the older builds, as from an older gateway
     if target == "app":
         sha, size = sb_apk_facts()
         b["apk"] = {"sha256": sha, "size": size, "package": DEV_PKG if channel == "dev" else MAIN_PKG}
@@ -70,7 +89,7 @@ def sb_build(target, channel, version, n, notes, bead="hc-m00", attempt=1, age=0
     return b
 
 SB_CHANNELS = {
-    "app": {"dev": {"current": sb_build("app", "dev", "3.0.0-compose.16-dev.6", 6, "- The chat list keeps its place after a refresh.", "hc-k2p", age=86400), "previous": None},
+    "app": {"dev": {"current": sb_build("app", "dev", "3.0.0-compose.16-dev.6", 6, "- The chat list keeps its place after a refresh.", "hc-k2p", age=86400, device=("passed", "connected")), "previous": None},
             "stable": {"current": sb_build("app", "stable", "3.0.0-compose.16", 16, "- Home shows running chats.", age=3 * 86400),
                        "previous": sb_build("app", "stable", "3.0.0-compose.15", 15, "- Faster reconnect.", age=9 * 86400)}},
     "gateway": {"dev": {"current": None, "previous": None},
@@ -162,7 +181,8 @@ async def sb_walk(run, fresh=True):
         await sb_step(run, "building", "Building the dev APK" if app else "Starting the dev gateway", 2.5)
         n = next(SB_BUILD_IDS)
         version = (SB_APK_VERSION if SB_APK else f"3.0.0-compose.16-dev.{n}") if app else f"0.14.3-dev.{n}"
-        build = sb_build(run["target"], "dev", version, n, "- " + run["title"] + ".\n- Covered by a new test.", run["bead_id"], run["attempt"])
+        build = sb_build(run["target"], "dev", version, n, "- " + run["title"] + ".\n- Covered by a new test.", run["bead_id"], run["attempt"],
+                         device=SB_LOCKED if "locked" in low else ("passed", "connected"))
         ch = SB_CHANNELS[run["target"]]["dev"]; ch["previous"], ch["current"] = ch["current"], build
         run["build"] = build; run["error"] = None; run["state"] = "ready"; run["phase_text"] = None
         SB_LOGS[rid].append(f"[{hms(time.time())}] ready: published {build['id']} ({build['version']}), tag {build['tag']}")
@@ -194,7 +214,8 @@ async def sb_promote(run):
         run["state"] = "failed"; run["phase_text"] = None; await sb_tell(run); return
     n = next(SB_BUILD_IDS)
     version = "3.0.0-compose.17" if target == "app" else "0.14.3"
-    build = sb_build(target, "stable", version, n, run["build"]["notes"], run["bead_id"], run["attempt"])
+    build = sb_build(target, "stable", version, n, run["build"]["notes"], run["bead_id"], run["attempt"],
+                     device=("passed", "main") if target == "app" else None)
     ch = SB_CHANNELS[target]["stable"]; ch["previous"], ch["current"] = ch["current"], build
     run["build"] = build; run["error"] = None; run["state"] = "promoted"; run["phase_text"] = None
     SB_LOGS[rid].append(f"[{hms(time.time())}] promoted: {build['version']} is on main")
@@ -375,6 +396,12 @@ def sb_route(method, p, q):
     m = _re.match(r"/api/selfbuild/builds/([^/]+)/apk$", p)
     if m and m.group(1).startswith("app-") and SB_APK and os.path.exists(SB_APK):
         return Raw(open(SB_APK, "rb").read(), "application/vnd.android.package-archive")
+    shot = _re.match(r"/api/selfbuild/builds/([^/]+)/device\.png$", p)
+    if shot:
+        builds = [r.get("build") for r in SB_RUNS.values()] + [slot[k] for half in SB_CHANNELS.values() for slot in half.values() for k in ("current", "previous")]
+        if any(b and b["id"] == shot.group(1) and (b.get("device_check") or {}).get("screenshot") for b in builds):
+            return Raw(sb_shot(), "image/png")
+        return Raw(b'{"detail": "This build has no screenshot from the test device"}', "application/json", 404)
     return Raw(b'{"detail": "this build has no APK"}', "application/json", 404)
 
 

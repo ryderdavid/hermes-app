@@ -1,6 +1,7 @@
 package com.ryderdavid.hermes.data.selfbuild
 
 import com.ryderdavid.hermes.core.json.HermesJson
+import com.ryderdavid.hermes.ui.improvements.promoteMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -39,6 +40,19 @@ class DeviceCheckTest {
         assertEquals("Not tried on a device: the device is locked.", check.line)
         // A state this app does not know is not a pass either.
         assertEquals("Not tried on a device: no test device is set.", check.copy(state = "teleported", reason = "").line)
+    }
+
+    @Test fun thePromoteDialogSaysWhatHappenedOnTheTestDevice() {
+        val opened = buildOf("""{"state":"passed","seen":"connected","device":"KFONWI","android":"9"}""").deviceCheck
+        assertEquals(
+            "This builds a signed release of the app. You can roll back. This phone has not run this build yet. Opened on KFONWI (Android 9): connected.",
+            promoteMessage("This builds a signed release of the app.", true, opened),
+        )
+        // A build that was not tried says so in the dialog too: it is never left out.
+        assertEquals(
+            "This deploys to the live gateway and restarts it. You can roll back. Not tried on a device: no test device is set.",
+            promoteMessage("This deploys to the live gateway and restarts it.", false, null),
+        )
     }
 
     @Test fun aFailureCarriesItsReason() {
