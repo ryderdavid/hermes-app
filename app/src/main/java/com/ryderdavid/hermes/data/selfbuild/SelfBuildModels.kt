@@ -67,7 +67,13 @@ data class RunOrigin(
 )
 
 @Serializable
-data class ApkInfo(val sha256: String = "", val size: Long = 0, @SerialName("package") val packageName: String = "")
+data class ApkInfo(
+    val sha256: String = "",
+    val size: Long = 0,
+    @SerialName("package") val packageName: String = "",
+    /** The APK's Android version code (§2). Absent on builds made before 2026-12-12. */
+    @SerialName("version_code") val versionCode: Long? = null,
+)
 
 @Serializable
 data class GatewayInfo(val url: String? = null, @SerialName("api_port") val apiPort: Int? = null, val healthy: Boolean? = null)
@@ -168,6 +174,51 @@ data class Build(
     val shortCommit: String? get() = commit?.take(7)?.takeIf { it.isNotBlank() }
 }
 
+/**
+ * How far a fix has got (§2 `progress`): what the test device did with its builds, and whether it
+ * is on main and as which release. Absent on an older gateway; [Run.marksSource] then builds the
+ * same two marks from the run's state and its build.
+ */
+@Serializable
+data class Progress(val device: ProgressDevice? = null, val main: ProgressMain = ProgressMain())
+
+/** The latest device check of the run that was really tried, and which build it came from. */
+@Serializable
+data class ProgressDevice(
+    val state: String = DeviceCheck.STATE_NOT_TRIED,
+    val seen: String = "",
+    val device: String = "",
+    val android: String = "",
+    val reason: String = "",
+    val from: String = FROM_DEV,
+) {
+    /** The same result as a [DeviceCheck], for the sentence and the colours it already has. */
+    val check: DeviceCheck get() = DeviceCheck(state = state, seen = seen, device = device, android = android, reason = reason)
+
+    companion object {
+        const val FROM_DEV = "dev"
+        const val FROM_RELEASE = "release"
+    }
+}
+
+@Serializable
+data class ProgressMain(
+    val state: String = STATE_TODO,
+    val version: String? = null,
+    @SerialName("version_code") val versionCode: Long? = null,
+    val tag: String? = null,
+    val at: Double? = null,
+    /** How many fixes the release carried; 1 or absent means this fix alone. */
+    val with: Int? = null,
+) {
+    companion object {
+        const val STATE_TODO = "todo"
+        const val STATE_DOING = "doing"
+        const val STATE_DONE = "done"
+        const val STATE_FAILED = "failed"
+    }
+}
+
 @Serializable
 data class RunError(
     val phase: String? = null,
@@ -209,6 +260,7 @@ data class Run(
     val error: RunError? = null,
     val question: RunQuestion? = null,
     val actions: List<String> = emptyList(),
+    val progress: Progress? = null,
 ) {
     val state: RunState get() = RunState.fromWire(stateWire)
     val target: BuildTarget? get() = BuildTarget.fromWire(targetWire)
@@ -218,6 +270,21 @@ data class Run(
     val promoteFailed: Boolean get() = state == RunState.Failed && error?.phase == RunError.PHASE_PROMOTING
     /** Cut off by a gateway restart (§8). */
     val interrupted: Boolean get() = state == RunState.Failed && error?.phase == RunError.PHASE_INTERRUPTED
+
+    /**
+     * The two marks the gateway knows. From `progress` when the gateway sends it; from the run's
+     * state and its build otherwise (an older gateway), which is what the page showed before.
+     */
+    val marksSource: Progress
+        get() = progress ?: Progress(
+            device = build?.let { b -> (b.deviceCheck ?: DeviceCheck()).let { ProgressDevice(it.state, it.seen, it.device, it.android, it.reason, if (b.channel == SelfBuildWire.CHANNEL_STABLE) ProgressDevice.FROM_RELEASE else ProgressDevice.FROM_DEV) } },
+            main = when {
+                state == RunState.Promoted -> ProgressMain(ProgressMain.STATE_DONE, build?.version?.ifBlank { null }, build?.apk?.versionCode, build?.tag, build?.createdAt)
+                state == RunState.Promoting -> ProgressMain(ProgressMain.STATE_DOING)
+                promoteFailed -> ProgressMain(ProgressMain.STATE_FAILED)
+                else -> ProgressMain()
+            },
+        )
 
     /** The title, or the request without its mention while the gateway is still naming it. */
     val displayTitle: String
