@@ -91,7 +91,7 @@ data class SelfBuildTag(
  * begins with one of these prefixes and names the bead of a run whose chip is on screen.
  */
 object SelfBuildAck {
-    /** Row openings, each followed by the bead id: `Filed hc-123 (app). I'll tell you when…`. */
+    /** Row openings, each followed by the bead id: `Filed hermes-agent-123 (app). I'll tell you when…`. */
     val PREFIXES = listOf("Filed ", "Dev build ready for ", "Improvement failed for ", "Promoted ")
 
     fun isAckFor(text: String, beadIds: Set<String>): Boolean {
