@@ -167,9 +167,15 @@ Run every command from `apps/android/`. The steps, in order:
 
 - Release notes: changes since the last published build, source commit, APK SHA-256 and signer
   SHA-256.
-- Self-build's promote (`gateway/selfbuild/release.py`) does steps 1 to 5, 7 and 8 itself, with
-  its own form of the guard. It does not install on a phone and it publishes nothing unless
-  `selfbuild.repos.app.publish_command` is set, so steps 6, 9 and 10 are still to do after it.
+- `hermes release app` and self-build's promote (`gateway/selfbuild/release.py`) do steps 1 to 5
+  and 7 to 10 themselves, with their own form of the guard: they push the branch and the tag and
+  publish both pre-releases (`selfbuild.repos.app.publish_repos`). Neither installs on a phone, so
+  step 6 is still to do after them.
+- The main checkout (`~/Code/hermes-agent`) stays on `local/epic-runner` with no changed files;
+  the release commands refuse otherwise. Work in a worktree under `.worktrees/` and land it with
+  `hermes release land <branch>`. A Hermes chat opened on this folder gets such a worktree itself.
+- There is one Hermes project for this repository, "Hermes Agent" (`hermes-agent-2`). The old
+  `hermes-compose` project is archived; its chats are kept.
 - Dev-channel builds (self-build, `docs/self-build-protocol.md`): a debug build made with
   `./gradlew :app:assembleDebug -PhermesDevBuild=<n> -PhermesDevBead=<bead>` has
   `versionName` `<base>-dev.<n>` and the constant `versionCode` 30000000, so any dev
