@@ -52,6 +52,12 @@ import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
 import com.ryderdavid.hermes.data.files.createProjectWithFolder
 import com.ryderdavid.hermes.data.files.projectFolder
 import kotlinx.coroutines.launch
@@ -108,6 +114,7 @@ fun ProjectsScreen(onNavigate: (NavKey) -> Unit) {
     val socketState by workspace.socketState.collectAsStateWithLifecycle()
     ReloadWhenReconnected(socketState, loadFailed = state.error != null, reload = vm::refresh)
     var creating by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<Project?>(null) }
     val supported = workspace.usesSocket && state.data != null
 
     HermesScaffold(
@@ -151,12 +158,12 @@ fun ProjectsScreen(onNavigate: (NavKey) -> Unit) {
                 ) {
                     val active = list.filterNot { it.archived }
                     val archived = list.filter { it.archived }
-                    items(active, key = { it.id }) { p -> ProjectCard(p) { onNavigate(ProjectRoute(p.id, p.name)) } }
+                    items(active, key = { it.id }) { p -> ProjectCard(p, onArchive = { vm.mutate { workspace.archiveProject(p.id, restore = false) } }, onRemove = { removing = p }) { onNavigate(ProjectRoute(p.id, p.name)) } }
                     if (archived.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text("Archived", style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, start = 4.dp))
                         }
-                        items(archived, key = { it.id }) { p -> ProjectCard(p) { onNavigate(ProjectRoute(p.id, p.name)) } }
+                        items(archived, key = { it.id }) { p -> ProjectCard(p, onArchive = { vm.mutate { workspace.archiveProject(p.id, restore = true) } }, onRemove = { removing = p }) { onNavigate(ProjectRoute(p.id, p.name)) } }
                     }
                 }
             }
@@ -168,6 +175,21 @@ fun ProjectsScreen(onNavigate: (NavKey) -> Unit) {
             vm.mutate { workspace.createProjectWithFolder(name, description, folder) }
         }
     }
+    removing?.let { p ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            icon = { Icon(Icons.Rounded.FolderOff, null) },
+            title = { Text("Remove ${p.name}?") },
+            text = { Text("The project leaves this list. Its folder on the server and its chats are not deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    removing = null
+                    vm.mutate { workspace.deleteProject(p.id) }
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
+        )
+    }
 }
 
 private val projectShapes = listOf(
@@ -175,24 +197,52 @@ private val projectShapes = listOf(
     MaterialShapes.SoftBurst, MaterialShapes.Pill, MaterialShapes.Gem, MaterialShapes.Arch,
 )
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ProjectCard(project: Project, onClick: () -> Unit) {
+private fun ProjectCard(project: Project, onArchive: () -> Unit, onRemove: () -> Unit, onClick: () -> Unit) {
     val shape = projectShapes[(project.id.hashCode() and 0x7fffffff) % projectShapes.size]
-    Surface(onClick = onClick, color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp)) {
-            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = shape.toShape(), modifier = Modifier.size(48.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(project.name.take(1).uppercase(), style = MaterialTheme.typography.titleLargeEmphasized, color = MaterialTheme.colorScheme.onSecondaryContainer)
+    var menu by remember { mutableStateOf(false) }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.extraLarge,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.extraLarge)
+            .combinedClickable(onClick = onClick, onLongClick = { menu = true }, onLongClickLabel = "Project actions"),
+    ) {
+        Column(Modifier.padding(start = 20.dp, top = 20.dp, end = 8.dp, bottom = 20.dp)) {
+            androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.Top) {
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = shape.toShape(), modifier = Modifier.size(48.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(project.name.take(1).uppercase(), style = MaterialTheme.typography.titleLargeEmphasized, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Box {
+                    TooltipIconButton(Icons.Rounded.MoreVert, "More for ${project.name}", { menu = true })
+                    androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(if (project.archived) "Restore" else "Archive") },
+                            leadingIcon = { Icon(if (project.archived) Icons.Rounded.Unarchive else Icons.Rounded.Archive, null) },
+                            onClick = { menu = false; onArchive() },
+                        )
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("Remove from list") },
+                            leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                            onClick = { menu = false; onRemove() },
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))
-            Text(project.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(project.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 12.dp))
             Text(
                 project.description?.takeIf { it.isNotBlank() } ?: project.primaryPath ?: "No folder",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = 12.dp),
             )
         }
     }

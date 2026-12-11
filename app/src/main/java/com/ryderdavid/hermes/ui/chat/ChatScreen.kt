@@ -122,6 +122,9 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     val state by vm.chat.collectAsStateWithLifecycle()
     val composer by vm.composer.collectAsStateWithLifecycle()
     val models by vm.models.collectAsStateWithLifecycle()
+    LaunchedEffect(workspace) { workspace.loadDefaultModel() }
+    val defaultModel by workspace.defaultModel.collectAsStateWithLifecycle()
+    val defaultName = com.ryderdavid.hermes.data.models.ModelPicker.defaultName(defaultModel, models.providers)
     val settings by container.preferences.settings.collectAsStateWithLifecycle(initialValue = Settings())
     val context = LocalContext.current
     val client by remember { ClientPreferences(context) }.settings.collectAsStateWithLifecycle(initialValue = ClientSettings())
@@ -625,7 +628,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         running = state.running,
                         canSend = text.text.isNotBlank() || composer.attachments.isNotEmpty(),
                         sendOnEnter = settings.sendOnEnter,
-                        modelLabel = if (autoRouteOn) "Auto · ${state.model?.label ?: "Default"}" else state.model?.label,
+                        modelLabel = com.ryderdavid.hermes.data.models.ModelPicker.pillLabel(state.model, defaultName).let { if (autoRouteOn) "Auto · ${it ?: "Default"}" else it },
                         onSend = {
                             haptics.confirm()
                             vm.send(text.text)

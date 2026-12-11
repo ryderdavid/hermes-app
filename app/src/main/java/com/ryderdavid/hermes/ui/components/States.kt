@@ -82,12 +82,15 @@ fun MessageState(
 ) {
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val sizing = EmptyStateSizing.forHeight(maxHeight.value)
+        // Inside a lazy list item the height is unbounded, and a vertical
+        // scroller there throws; the list already scrolls, so skip ours.
+        val scroll = if (constraints.hasBoundedHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(sizing.spacingDp.dp),
             modifier = Modifier
                 .widthIn(max = 420.dp)
-                .verticalScroll(rememberScrollState())
+                .then(scroll)
                 .padding(horizontal = 32.dp, vertical = sizing.verticalPaddingDp.dp),
         ) {
             val container = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer

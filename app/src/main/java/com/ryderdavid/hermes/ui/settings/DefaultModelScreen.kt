@@ -69,6 +69,7 @@ class DefaultModelViewModel(private val workspace: Workspace) : LoadViewModel<De
 
     fun setDefault(option: ModelOption) = mutate {
         workspace.dashboard.setDefaultModel(option.provider, option.id)
+        workspace.loadDefaultModel(force = true)
         savedMessage = "Profile default set to ${option.label}. Chats with their own model keep that override."
     }
 
