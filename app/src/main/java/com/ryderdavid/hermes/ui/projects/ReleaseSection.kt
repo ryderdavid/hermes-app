@@ -49,13 +49,17 @@ import com.ryderdavid.hermes.data.selfbuild.ReleaseCommit
 import com.ryderdavid.hermes.data.selfbuild.ReleaseCutOff
 import com.ryderdavid.hermes.data.selfbuild.ReleaseStatus
 import com.ryderdavid.hermes.data.selfbuild.Run
+import com.ryderdavid.hermes.data.selfbuild.RunAction
 import com.ryderdavid.hermes.data.selfbuild.RunState
 import com.ryderdavid.hermes.data.selfbuild.SelfBuildRefused
 import com.ryderdavid.hermes.data.selfbuild.SelfBuildRepository
 import com.ryderdavid.hermes.ui.boards.InlineNote
 import com.ryderdavid.hermes.ui.boards.SectionHeader
+import com.ryderdavid.hermes.ui.improvements.ChipAction
 import com.ryderdavid.hermes.ui.improvements.ImprovementActions
 import com.ryderdavid.hermes.ui.improvements.ImprovementChip
+import com.ryderdavid.hermes.ui.improvements.PROMOTE_AGAIN_LABEL
+import com.ryderdavid.hermes.ui.improvements.PROMOTE_LABEL
 import com.ryderdavid.hermes.ui.util.Haptics
 import com.ryderdavid.hermes.ui.util.LocalHaptics
 import com.ryderdavid.hermes.ui.util.LocalWorkspace
@@ -181,6 +185,18 @@ internal fun appLiveLine(status: ReleaseStatus): String {
 internal const val DEPLOY_WHEN_IDLE = "Deploy when idle"
 internal const val NOT_MERGED_HEADING = "Not merged"
 
+/**
+ * The run behind a "Not merged" row that its card in a chat would offer to promote, or null. The
+ * row then shows that card's Promote button, which opens the same confirmation.
+ */
+internal fun promotableRun(branch: ReleaseBranch, runs: List<Run>): Run? {
+    val id = branch.run?.id?.takeIf { it.isNotBlank() } ?: return null
+    return runs.firstOrNull { it.id == id }?.takeIf { it.can(RunAction.PROMOTE) }
+}
+
+/** The words on that button: the same the run's card uses. */
+internal fun promoteLabel(run: Run): String = if (run.promoteFailed) PROMOTE_AGAIN_LABEL else PROMOTE_LABEL
+
 fun LazyListScope.releaseSection(
     status: ReleaseStatus,
     channels: Channels,
@@ -251,7 +267,8 @@ fun LazyListScope.releaseSection(
             SubHeader(NOT_MERGED_HEADING, ReleaseStatus.countOf(status.notMerged.count, "branch").replace("branchs", "branches"))
         }
         items(status.notMerged.branches.size, key = { "release-branch-${status.notMerged.branches[it].branch}" }, contentType = { "branch" }) { index ->
-            BranchRow(status.notMerged.branches[index], busy, ui, Modifier.padding(bottom = 8.dp))
+            val branch = status.notMerged.branches[index]
+            BranchRow(branch, promotableRun(branch, runs), busy, ui, improvements, Modifier.padding(bottom = 8.dp))
         }
     }
     val ready = runs.filter { it.state == RunState.Ready || it.state == RunState.NeedsInput || it.state.inProgress }
@@ -371,7 +388,14 @@ private fun HalfCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BranchRow(branch: ReleaseBranch, busy: Boolean, ui: ReleaseUi, modifier: Modifier = Modifier) {
+private fun BranchRow(
+    branch: ReleaseBranch,
+    promotable: Run?,
+    busy: Boolean,
+    ui: ReleaseUi,
+    improvements: ImprovementActions,
+    modifier: Modifier = Modifier,
+) {
     val halves = branch.halves.joinToString(" and ").ifBlank { "no file change" }
     val pushed = when (branch.pushed) {
         "yes" -> "pushed"
@@ -390,8 +414,14 @@ private fun BranchRow(branch: ReleaseBranch, busy: Boolean, ui: ReleaseUi, modif
             Text(branch.branch, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(branch.subject, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(facts, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            // A branch a run owns is promoted from its own card, below.
-            if (branch.run == null && branch.halves.isNotEmpty()) {
+            if (promotable != null) {
+                // Exactly the run card's button: same action, same confirmation.
+                FilledTonalButton(
+                    onClick = { improvements.perform(promotable, ChipAction.Promote) },
+                    enabled = improvements.working[promotable.id] == null,
+                    modifier = Modifier.padding(top = 4.dp),
+                ) { Text(promoteLabel(promotable)) }
+            } else if (branch.run == null && branch.halves.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                     FilledTonalButton(onClick = { ui.confirm = ReleaseConfirm.Land(branch) }, enabled = !busy) { Text("Merge and release…") }
                     OutlinedButton(onClick = { ui.buildDevVersion(branch) }, enabled = !busy) { Text("Build a dev version") }
