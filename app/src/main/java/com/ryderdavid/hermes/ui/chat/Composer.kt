@@ -276,35 +276,14 @@ fun Composer(
                 if (onOpenStarters != null) {
                     IconButton(onClick = onOpenStarters, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Bolt, "Starters") }
                 }
-                Surface(
-                    onClick = onOpenModels,
-                    shape = MaterialTheme.shapes.extraLarge,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    modifier = Modifier.heightIn(min = 40.dp),
-                ) {
-                    Row(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.size(6.dp))
-                        // "<model> (default)": a long name ellipsizes, the "(default)" mark stays.
-                        val label = modelLabel ?: "Default model"
-                        val mark = " (default)"
-                        val name = label.removeSuffix(mark)
-                        Row(Modifier.widthIn(max = if (onOpenStarters != null) 132.dp else 180.dp)) {
-                            Text(
-                                name,
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            if (name != label) {
-                                Text(mark, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                            }
-                        }
-                        Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
-                    }
+                // A Row measures unweighted children first, in order, so a pill measured before
+                // the mic and send buttons left them whatever was over: on a narrow pane (the
+                // unfolded Fold's split view) send was squeezed into a sliver. The weighted box
+                // is measured last, so the buttons keep their size and the pill gets the rest,
+                // ellipsizing the model name when space runs short.
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    ModelPill(modelLabel, compact = onOpenStarters != null, onOpenModels)
                 }
-                Spacer(Modifier.weight(1f))
                 voiceInput?.invoke()
                 FilledIconButton(
                     onClick = { if (showStop) onStop() else onSend() },
@@ -316,6 +295,39 @@ fun Composer(
                     AnimatedContent(sendState, transitionSpec = { scaleIn() togetherWith scaleOut() }, label = "send") { sendIcon(it) }
                 }
             }
+        }
+    }
+}
+
+/** The model pill: "<model> (default)", where a long name ellipsizes and the "(default)" mark stays. */
+@Composable
+private fun ModelPill(modelLabel: String?, compact: Boolean, onOpenModels: () -> Unit) {
+    Surface(
+        onClick = onOpenModels,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = Modifier.heightIn(min = 40.dp),
+    ) {
+        Row(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.size(6.dp))
+            val label = modelLabel ?: "Default model"
+            val mark = " (default)"
+            val name = label.removeSuffix(mark)
+            // Weighted so that, when the pill itself is squeezed, the label gives way and the chevron stays.
+            Row(Modifier.weight(1f, fill = false).widthIn(max = if (compact) 132.dp else 180.dp)) {
+                Text(
+                    name,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (name != label) {
+                    Text(mark, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+            }
+            Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
         }
     }
 }
