@@ -26,6 +26,10 @@ if (keystorePath.exists()) {
 val devChannelVersionCode = 30_000_000 // DEV_CHANNEL_VERSION_CODE
 val hermesDevBuild: Int? = (findProperty("hermesDevBuild") as String?)?.trim()?.toIntOrNull()?.takeIf { it > 0 }
 val hermesDevBead: String = (findProperty("hermesDevBead") as String?)?.trim().orEmpty()
+// The commit a debug build was made from, for its top bar. `-PhermesDevCommit=<sha>` names it;
+// otherwise git is asked, and a tree without git gives an empty string.
+val hermesDevCommit: String = (findProperty("hermesDevCommit") as String?)?.trim()?.takeIf { it.isNotEmpty() }
+    ?: runCatching { providers.exec { commandLine("git", "rev-parse", "--short=10", "HEAD"); isIgnoreExitValue = true }.standardOutput.asText.get().trim() }.getOrDefault("")
     .filter { it.isLetterOrDigit() || it in "-_." }
 
 android {
@@ -46,6 +50,7 @@ android {
         buildConfigField("String", "CHANNEL", "\"main\"")
         buildConfigField("int", "DEV_BUILD", "0")
         buildConfigField("String", "DEV_BEAD", "\"\"")
+        buildConfigField("String", "DEV_COMMIT", "\"\"")
         buildConfigField("int", "DEV_CHANNEL_VERSION_CODE", "$devChannelVersionCode")
         manifestPlaceholders["appLabel"] = "Hermes"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -80,6 +85,7 @@ android {
             buildConfigField("String", "CHANNEL", "\"dev\"")
             buildConfigField("int", "DEV_BUILD", "${hermesDevBuild ?: 0}")
             buildConfigField("String", "DEV_BEAD", "\"$hermesDevBead\"")
+            buildConfigField("String", "DEV_COMMIT", "\"$hermesDevCommit\"")
         }
         // The side app for trying UI work: a debug build under its own id, so it installs
         // beside both the dev build and the release and keeps its own data.

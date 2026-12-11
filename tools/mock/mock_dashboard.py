@@ -17,7 +17,9 @@ MEMORY = {"entries": [{"target": "user", "content": "Prefers short answers that 
                       {"target": "memory", "content": "The build box is reachable over Tailscale."}]}
 MODELS = {"providers": [{"slug": "anthropic", "name": "Anthropic", "models": ["claude-opus-5-5", "claude-sonnet-5-5"]},
                         {"slug": "local", "name": "Local", "models": [{"id": "qwen3", "display_name": "Qwen 3"}], "available": False, "unavailable_reason": "Server offline"}]}
-PROJECTS = [{"id": "p1", "name": "Hermes app", "description": "Compose rewrite", "primary_path": "~/Code/hermes-material", "color": "#6750A4"}]
+PROJECTS = [{"id": "p1", "name": "Hermes app", "description": "Compose rewrite", "primary_path": "~/Code/hermes-material", "color": "#6750A4"},
+            # The self-build repository's project: its page carries the Release section (mock_selfbuild.REL_REPO).
+            {"id": "p2", "name": "Hermes Agent", "description": "Gateway and app", "primary_path": "/Users/mock/Code/hermes-agent", "color": "#006A6A"}]
 KEYS = [{"id": "k1", "display_name": "Anthropic", "owner": "anthropic", "status": "ok", "source": "env", "last4": "a1b2"},
         {"id": "k2", "display_name": "GitHub", "owner": "github", "status": "missing", "source": None, "last4": None}]
 

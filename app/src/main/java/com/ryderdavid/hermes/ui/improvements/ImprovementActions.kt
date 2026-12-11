@@ -92,6 +92,8 @@ class ImprovementActions(
     }
 
     fun open(packageName: String) {
+        // A dev build this app installed opens already connected to the server in use.
+        if (com.ryderdavid.hermes.data.selfbuild.DevHandoff.open(context, packageName, workspace.resolved)) return
         if (!installer.open(packageName)) say("${ApkInstaller.appName(packageName)} is not installed on this phone.")
     }
 

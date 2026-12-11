@@ -142,6 +142,10 @@ class PushController(private val context: Context, private val container: AppCon
     }
 
     override fun onMessage(providerId: String, data: Map<String, String>) {
+        PushMessages.serverNotice(data)?.let { notice ->
+            container.improvementNotifier.postServerNotice(notice)
+            return
+        }
         if (!PushMessages.isSyncNow(data)) return
         container.appScope.launch(Dispatchers.IO) {
             if (prefs.current().delivery != DeliveryMode.Firebase) return@launch

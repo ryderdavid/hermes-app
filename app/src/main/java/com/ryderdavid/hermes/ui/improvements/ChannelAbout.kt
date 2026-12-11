@@ -107,11 +107,16 @@ fun ChannelGroup(onNavigate: ((NavKey) -> Unit)? = null) {
     }
 }
 
+/** "Dev 7 · 2b8b0fa": the build and the commit it was made from. */
+fun devMarkerLabel(build: Int, commit: String): String =
+    listOfNotNull(if (build > 0) "Dev $build" else "Dev", commit.take(7).takeIf { it.isNotBlank() }).joinToString(" · ")
+
 /** The small "Dev" mark a dev build wears on Home, so it is never mistaken for the main app. */
 @Composable
 fun DevMarker(onClick: () -> Unit, modifier: Modifier = Modifier) {
     if (BuildConfig.CHANNEL != "dev") return
-    val label = if (BuildConfig.DEV_BUILD > 0) "Dev ${BuildConfig.DEV_BUILD}" else "Dev"
+    // The server is the line under the greeting, beside this mark; the mark adds build and commit.
+    val label = devMarkerLabel(BuildConfig.DEV_BUILD, BuildConfig.DEV_COMMIT)
     Surface(
         onClick = onClick,
         shape = CircleShape,

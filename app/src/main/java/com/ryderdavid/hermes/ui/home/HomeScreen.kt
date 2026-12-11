@@ -142,6 +142,14 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val improvementActions = com.ryderdavid.hermes.ui.improvements.rememberImprovementActions(snackbar)
+    // Release: what waits, failed or was cut off, with the project page that acts on it.
+    val release by workspace.selfBuild.release.collectAsStateWithLifecycle()
+    var releaseProject by remember(workspace) { mutableStateOf<com.ryderdavid.hermes.core.model.Project?>(null) }
+    val releasePath = release?.mainCheckout?.path
+    LaunchedEffect(workspace, releasePath) {
+        if (releasePath.isNullOrBlank()) return@LaunchedEffect
+        releaseProject = runCatching { workspace.projects() }.getOrNull()?.firstOrNull { !it.archived && release?.isFor(it.primaryPath) == true } ?: releaseProject
+    }
     // Refresh when the last running turn finishes, so the digest shows its result.
     var hadRunning by remember { mutableStateOf(false) }
     LaunchedEffect(running.isEmpty()) {
@@ -211,15 +219,32 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     // cards the chat shows, so an answer given here is the answer given there.
                     val waiting = attention.map { it.chatKey }.distinct().mapNotNull { workspace.chatByKey(it) }
                     val workersWaiting = workers.filter { (c, t) -> t.needsYouCount > 0 && c !in waiting }
-                    if (waiting.isNotEmpty() || workersWaiting.isNotEmpty()) {
+                    val releaseNote = releaseProject?.let { release?.needsYou(readyRuns = 0, withCutOff = false) }
+                    val cutOff = release?.cutOff.orEmpty()
+                    if (waiting.isNotEmpty() || workersWaiting.isNotEmpty() || releaseNote != null || cutOff.isNotEmpty()) {
                         item(key = "attention") {
                             Column(column, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                SectionTitle("Needs you", count = attention.size + workersWaiting.sumOf { it.second.needsYouCount })
+                                SectionTitle("Needs you", count = attention.size + workersWaiting.sumOf { it.second.needsYouCount } + cutOff.size + if (releaseNote != null) 1 else 0)
+                                cutOff.forEach { cut ->
+                                    WorkerNeedsYou(
+                                        title = com.ryderdavid.hermes.ui.projects.cutOffLine(cut),
+                                        detail = "Continue",
+                                        onOpen = { onNavigate(ChatRoute(sessionId = cut.sessionId, prefill = com.ryderdavid.hermes.ui.projects.CONTINUE_AFTER_RESTART)) },
+                                    )
+                                }
+                                val project = releaseProject
+                                if (releaseNote != null && project != null) {
+                                    WorkerNeedsYou(
+                                        title = "Release",
+                                        detail = releaseNote,
+                                        onOpen = { onNavigate(com.ryderdavid.hermes.ui.navigation.ProjectRoute(project.id, project.name)) },
+                                    )
+                                }
                                 workersWaiting.forEach { (c, t) ->
                                     val s by c.state.collectAsStateWithLifecycle()
                                     WorkerNeedsYou(
                                         title = s.displayTitle ?: "New chat",
-                                        count = t.needsYouCount,
+                                        detail = if (t.needsYouCount == 1) "A worker has a question" else "${t.needsYouCount} workers have questions",
                                         onOpen = { onNavigate(ChatRoute(sessionId = s.sessionId, chatKey = c.key)) },
                                     )
                                 }
@@ -478,7 +503,7 @@ private fun RunningRow(title: String, status: String, startedAt: Long?, workers:
 
 /** A chat whose worker asks something: said in the attention tone, and one tap from the chat that holds the question. */
 @Composable
-private fun WorkerNeedsYou(title: String, count: Int, onOpen: () -> Unit) {
+private fun WorkerNeedsYou(title: String, detail: String, onOpen: () -> Unit) {
     val colors = LocalHermesColors.current
     Surface(
         onClick = onOpen,
@@ -491,8 +516,8 @@ private fun WorkerNeedsYou(title: String, count: Int, onOpen: () -> Unit) {
             Icon(Icons.Rounded.HelpOutline, null, Modifier.size(24.dp))
             Spacer(Modifier.size(16.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (count == 1) "A worker has a question" else "$count workers have questions", style = MaterialTheme.typography.bodyMedium)
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(detail, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.size(12.dp))
             Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(20.dp))

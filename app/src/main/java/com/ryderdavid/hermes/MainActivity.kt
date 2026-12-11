@@ -1,6 +1,8 @@
 package com.ryderdavid.hermes
 
 import android.content.Intent
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -85,6 +87,14 @@ class MainActivity : FragmentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         intent ?: return
+        // A dev build opened by the main app takes the server that app is using (DevHandoff).
+        com.ryderdavid.hermes.data.selfbuild.DevHandoff.received(this, intent)?.let { server ->
+            lifecycleScope.launch {
+                container.connections.save(server.connection, server.secrets)
+                container.reopen(server.id)
+            }
+            return
+        }
         launchRequests.value = when (intent.action) {
             Intent.ACTION_SEND -> {
                 val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT))

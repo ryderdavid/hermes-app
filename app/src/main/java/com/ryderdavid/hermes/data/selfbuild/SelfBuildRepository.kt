@@ -114,9 +114,11 @@ class SelfBuildRepository(
                 _supported.value = true
                 _runs.update { mergeRuns(it, listOf(run)) }
                 tellNew()
+                // A run that reached a resting state changes what waits: ask for the answer again.
+                if (!run.state.inProgress && _release.value != null) refreshRelease()
             }
         }
-        scope.launch { socketReady.collect { refresh() } }
+        scope.launch { socketReady.collect { refresh(); refreshRelease() } }
         if (!backend.hasSocket) scope.launch { refresh() }
     }
 
@@ -235,11 +237,11 @@ class SelfBuildRepository(
      * connection is not a failure here, the run stays "promoting" and the list after the
      * reconnect says how it ended. A refusal puts the run back as it was.
      */
-    suspend fun promote(id: String): Run? {
+    suspend fun promote(id: String, whenIdle: Boolean = false): Run? {
         val before = run(id)
         if (before != null) _runs.update { runs -> runs.map { if (it.id == id) it.copy(stateWire = RunState.Promoting.wire, phaseText = null, error = null, actions = emptyList()) else it } }
         return try {
-            runResult("selfbuild.promote", idParams(id))
+            runResult("selfbuild.promote", if (whenIdle) buildJsonObject { put("id", id); put("when_idle", true) } else idParams(id))
         } catch (e: RpcException) {
             // Code -1 is this app's own "the connection went away", never the gateway's answer.
             if (e.code == TRANSPORT_LOST) null
@@ -272,6 +274,47 @@ class SelfBuildRepository(
         setChannels(channels)
         SelfBuildWire.run(result?.get("run"))?.let { run -> _runs.update { mergeRuns(it, listOf(run)) } }
         return channels
+    }
+
+    private val _release = MutableStateFlow<ReleaseStatus?>(null)
+    /**
+     * What is live, released and waiting (§9); null until the gateway has answered, and on a
+     * gateway that does not know the call. The project page's Release section and Home read it.
+     */
+    val release: StateFlow<ReleaseStatus?> = _release.asStateFlow()
+
+    /** Ask again. Quietly keeps the last answer when the gateway cannot be asked right now. */
+    suspend fun refreshRelease(): ReleaseStatus? {
+        if (!backend.hasSocket || !backend.socketReady) return _release.value
+        val answer = try {
+            backend.rpc("selfbuild.release_status", buildJsonObject { put("limit", RELEASE_BRANCHES) })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RpcException) {
+            if (e.code == METHOD_NOT_FOUND) _release.value = null
+            return _release.value
+        } catch (e: Exception) {
+            return _release.value
+        }
+        ReleaseWire.status(answer)?.let { _release.value = it }
+        return _release.value
+    }
+
+    /**
+     * Start one of the owner's release commands (§9 `selfbuild.release_action`). It runs on the
+     * gateway's machine, detached; [release] shows how it goes. A refusal carries the gateway's
+     * own sentence.
+     */
+    suspend fun releaseAction(kind: String, whenIdle: Boolean = false, force: Boolean = false, branch: String? = null): ReleaseAction {
+        val result = call("selfbuild.release_action", buildJsonObject {
+            put("kind", kind)
+            if (whenIdle) put("when_idle", true)
+            if (force) put("force", true)
+            if (branch != null) put("branch", branch)
+        })
+        val action = ReleaseWire.action(result) ?: throw SelfBuildUnavailable("The gateway did not say what it started.")
+        _release.update { it?.copy(actions = listOf(action) + it.actions.filterNot { a -> a.id == action.id }) }
+        return action
     }
 
     suspend fun log(id: String, tail: Int = 200): String =
@@ -312,6 +355,7 @@ class SelfBuildRepository(
 
     companion object {
         const val LIMIT = 50
+        const val RELEASE_BRANCHES = 15
         const val METHOD_NOT_FOUND = -32601
         const val UNKNOWN_ID = -32004
         /** A request the server refuses, with a sentence for the owner (§8). */

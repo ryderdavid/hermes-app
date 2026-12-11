@@ -98,4 +98,13 @@ class DeliveryTest {
         assertEquals(mapOf("c1" to 5L), DataStorePushStore.parse("""{"c1":5,"c2":"x"}"""))
         assertEquals(emptyMap<String, Long>(), DataStorePushStore.parse("not json"))
     }
+
+    @Test fun `a server notice carries its own words, and nothing else is one`() {
+        val notice = PushMessages.serverNotice(mapOf("type" to "server.notice", "key" to "restart", "state" to "s1", "title" to "Hermes is about to restart", "body" to "A deploy starts now."))
+        assertEquals(ServerNotice("restart", "Hermes is about to restart", "A deploy starts now."), notice)
+        assertEquals(null, PushMessages.serverNotice(mapOf("type" to "selfbuild.run")))
+        assertEquals(null, PushMessages.serverNotice(mapOf("type" to "server.notice", "title" to " ")))
+        // A notice is shown, not treated as "go and ask the gateway".
+        assertEquals(false, PushMessages.isSyncNow(mapOf("type" to "server.notice")))
+    }
 }
