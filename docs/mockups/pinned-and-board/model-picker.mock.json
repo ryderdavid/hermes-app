@@ -1,0 +1,2275 @@
+{
+ "pack": "android-m3e",
+ "targets": [
+  "android-m3e"
+ ],
+ "tree": [
+  {
+   "tag": "header",
+   "attrs": {
+    "aria-hidden": "true",
+    "class": "pk-chrome peek"
+   },
+   "children": [
+    {
+     "tag": "button",
+     "attrs": {
+      "aria-label": "Back",
+      "class": "pk-icon-button"
+     },
+     "children": [
+      {
+       "tag": "i",
+       "attrs": {
+        "data-icon": "arrow_back",
+        "aria-hidden": "true",
+        "class": "pk-icon"
+       }
+      }
+     ]
+    },
+    {
+     "tag": "h1",
+     "children": [
+      "Release notes draft"
+     ]
+    },
+    {
+     "tag": "button",
+     "attrs": {
+      "aria-label": "More",
+      "class": "pk-icon-button"
+     },
+     "children": [
+      {
+       "tag": "i",
+       "attrs": {
+        "data-icon": "more_vert",
+        "aria-hidden": "true",
+        "class": "pk-icon"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "tag": "div",
+   "attrs": {
+    "aria-hidden": "true",
+    "class": "scrim"
+   }
+  },
+  {
+   "tag": "section",
+   "attrs": {
+    "role": "dialog",
+    "aria-label": "Model for this chat",
+    "class": "sheet"
+   },
+   "children": [
+    {
+     "tag": "div",
+     "attrs": {
+      "aria-hidden": "true",
+      "class": "handle"
+     }
+    },
+    {
+     "tag": "h2",
+     "attrs": {
+      "class": "stitle"
+     },
+     "children": [
+      "Model for this chat"
+     ]
+    },
+    {
+     "tag": "label",
+     "attrs": {
+      "class": "search"
+     },
+     "children": [
+      {
+       "tag": "i",
+       "attrs": {
+        "data-icon": "search",
+        "aria-hidden": "true",
+        "class": "pk-icon"
+       }
+      },
+      {
+       "tag": "input",
+       "attrs": {
+        "type": "text",
+        "placeholder": "Search models",
+        "aria-label": "Search models"
+       }
+      }
+     ]
+    },
+    {
+     "tag": "div",
+     "attrs": {
+      "class": "mlist"
+     },
+     "children": [
+      {
+       "tag": "div",
+       "attrs": {
+        "data-state": "populated"
+       },
+       "children": [
+        {
+         "tag": "section",
+         "attrs": {
+          "class": "group pinnedgroup"
+         },
+         "children": [
+          {
+           "tag": "div",
+           "attrs": {
+            "data-mid": "pinned-section",
+            "class": "ghead pinned"
+           },
+           "children": [
+            {
+             "tag": "svg",
+             "attrs": {
+              "viewBox": "0 -960 960 960",
+              "width": "24",
+              "height": "24",
+              "aria-hidden": "true",
+              "class": "pin headpin"
+             },
+             "children": [
+              {
+               "tag": "path",
+               "attrs": {
+                "d": "M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v234q0 17-11.5 28.5T480-46q-17 0-28.5-11.5T440-86v-234H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760Z",
+                "fill": "currentColor",
+                "fill-rule": "evenodd"
+               }
+              }
+             ]
+            },
+            {
+             "tag": "span",
+             "children": [
+              "Pinned"
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "ul",
+           "attrs": {
+            "role": "listbox",
+            "aria-label": "Pinned",
+            "class": "pk-list"
+           },
+           "children": [
+            {
+             "tag": "li",
+             "attrs": {
+              "role": "option",
+              "aria-selected": "true",
+              "data-mid": "pinned-row",
+              "class": "pk-row mrow sel"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "mtext"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "mlabel"
+                 },
+                 "children": [
+                  "Claude Opus 5.5"
+                 ]
+                },
+                {
+                 "tag": "small",
+                 "attrs": {
+                  "class": "mid"
+                 },
+                 "children": [
+                  "Claude subscription"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "trail"
+               },
+               "children": [
+                {
+                 "tag": "button",
+                 "attrs": {
+                  "aria-label": "Unpin Claude Opus 5.5",
+                  "aria-pressed": "true",
+                  "class": "pinbtn on"
+                 },
+                 "children": [
+                  {
+                   "tag": "svg",
+                   "attrs": {
+                    "viewBox": "0 -960 960 960",
+                    "width": "24",
+                    "height": "24",
+                    "aria-hidden": "true",
+                    "class": "pin"
+                   },
+                   "children": [
+                    {
+                     "tag": "path",
+                     "attrs": {
+                      "d": "M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v234q0 17-11.5 28.5T480-46q-17 0-28.5-11.5T440-86v-234H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760Z",
+                      "fill": "currentColor",
+                      "fill-rule": "evenodd"
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "tag": "i",
+                 "attrs": {
+                  "data-icon": "check",
+                  "aria-label": "Selected",
+                  "class": "pk-icon check"
+                 }
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "li",
+             "attrs": {
+              "role": "option",
+              "aria-selected": "false",
+              "class": "pk-row mrow"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "mtext"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "mlabel"
+                 },
+                 "children": [
+                  "GPT-5.5"
+                 ]
+                },
+                {
+                 "tag": "small",
+                 "attrs": {
+                  "class": "mid"
+                 },
+                 "children": [
+                  "OpenAI Codex"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "trail"
+               },
+               "children": [
+                {
+                 "tag": "button",
+                 "attrs": {
+                  "aria-label": "Unpin GPT-5.5",
+                  "aria-pressed": "true",
+                  "class": "pinbtn on"
+                 },
+                 "children": [
+                  {
+                   "tag": "svg",
+                   "attrs": {
+                    "viewBox": "0 -960 960 960",
+                    "width": "24",
+                    "height": "24",
+                    "aria-hidden": "true",
+                    "class": "pin"
+                   },
+                   "children": [
+                    {
+                     "tag": "path",
+                     "attrs": {
+                      "d": "M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v234q0 17-11.5 28.5T480-46q-17 0-28.5-11.5T440-86v-234H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760Z",
+                      "fill": "currentColor",
+                      "fill-rule": "evenodd"
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "li",
+             "attrs": {
+              "role": "option",
+              "aria-selected": "false",
+              "class": "pk-row mrow"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "mtext"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "mlabel"
+                 },
+                 "children": [
+                  "Kimi K3"
+                 ]
+                },
+                {
+                 "tag": "small",
+                 "attrs": {
+                  "class": "mid"
+                 },
+                 "children": [
+                  "OpenRouter"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "trail"
+               },
+               "children": [
+                {
+                 "tag": "button",
+                 "attrs": {
+                  "aria-label": "Unpin Kimi K3",
+                  "aria-pressed": "true",
+                  "class": "pinbtn on"
+                 },
+                 "children": [
+                  {
+                   "tag": "svg",
+                   "attrs": {
+                    "viewBox": "0 -960 960 960",
+                    "width": "24",
+                    "height": "24",
+                    "aria-hidden": "true",
+                    "class": "pin"
+                   },
+                   "children": [
+                    {
+                     "tag": "path",
+                     "attrs": {
+                      "d": "M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v234q0 17-11.5 28.5T480-46q-17 0-28.5-11.5T440-86v-234H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760Z",
+                      "fill": "currentColor",
+                      "fill-rule": "evenodd"
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "tag": "section",
+         "attrs": {
+          "class": "group"
+         },
+         "children": [
+          {
+           "tag": "div",
+           "attrs": {
+            "class": "ghead"
+           },
+           "children": [
+            {
+             "tag": "span",
+             "children": [
+              "Claude subscription"
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "ul",
+           "attrs": {
+            "role": "listbox",
+            "aria-label": "Claude subscription",
+            "class": "pk-list"
+           },
+           "children": [
+            {
+             "tag": "li",
+             "attrs": {
+              "role": "option",
+              "aria-selected": "true",
+              "class": "pk-row mrow sel"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "mtext"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "mlabel"
+                 },
+                 "children": [
+                  "Claude Opus 5.5"
+                 ]
+                },
+                {
+                 "tag": "small",
+                 "attrs": {
+                  "class": "mid"
+                 },
+                 "children": [
+                  "claude-opus-5-5"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "trail"
+               },
+               "children": [
+                {
+                 "tag": "button",
+                 "attrs": {
+                  "aria-label": "Unpin Claude Opus 5.5",
+                  "aria-pressed": "true",
+                  "class": "pinbtn on"
+                 },
+                 "children": [
+                  {
+                   "tag": "svg",
+                   "attrs": {
+                    "viewBox": "0 -960 960 960",
+                    "width": "24",
+                    "height": "24",
+                    "aria-hidden": "true",
+                    "class": "pin"
+                   },
+                   "children": [
+                    {
+                     "tag": "path",
+                     "attrs": {
+                      "d": "M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v234q0 17-11.5 28.5T480-46q-17 0-28.5-11.5T440-86v-234H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760Z",
+                      "fill": "currentColor",
+                      "fill-rule": "evenodd"
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "tag": "i",
+                 "attrs": {
+                  "data-icon": "check",
+                  "aria-label": "Selected",
+                  "class": "pk-icon check"
+                 }
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "li",
+             "attrs": {
+              "role": "option",
+              "aria-selected": "false",
+              "class": "pk-row mrow"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "mtext"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "mlabel"
+                 },
+                 "children": [
+                  "Claude Sonnet 5.5"
+                 ]
+                },
+                {
+                 "tag": "small",
+                 "attrs": {
+                  "class": "mid"
+                 },
+                 "children": [
+                  "claude-sonnet-5-5"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "trail"
+               },
+               "children": [
+                {
+                 "tag": "button",
+                 "attrs": {
+                  "aria-label": "Pin Claude Sonnet 5.5",
+                  "aria-pressed": "false",
+                  "class": "pinbtn"
+                 },
+                 "children": [
+                  {
+                   "tag": "svg",
+                   "attrs": {
+                    "viewBox": "0 -960 960 960",
+                    "width": "24",
+                    "height": "24",
+                    "aria-hidden": "true",
+                    "class": "pin"
+                   },
+                   "children": [
+                    {
+                     "tag": "path",
+                     "attrs": {
+                      "d": "M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v234q0 17-11.5 28.5T480-46q-17 0-28.5-11.5T440-86v-234H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760ZM354-400h252l-46-46v-314H400v314l-46 46Zm126 0Z",
+                      "fill": "currentColor",
+                      "fill-rule": "evenodd"
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "li",
+             "attrs": {
+              "role": "option",
+              "aria-selected": "false",
+              "class": "pk-row mrow"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "mtext"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "mlabel"
+                 },
+                 "children": [
+                  "Claude Haiku 5"
+                 ]
+                },
+                {
+                 "tag": "small",
+                 "attrs": {
+                  "class": "mid"
+                 },
+                 "children": [
+                  "claude-haiku-5"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "trail"
+               },
+               "children": [
+                {
+                 "tag": "button",
+                 "attrs": {
+                  "aria-label": "Pin Claude Haiku 5",
+                  "aria-pressed": "false",
+                  "class": "pinbtn"
+                 },
+                 "children": [
+                  {
+                   "tag": "svg",
+                   "attrs": {
+                    "viewBox": "0 -960 960 960",
+                    "width": "24",
+                    "height": "24",
+                    "aria-hidden": "true",
+                    "class": "pin"
+                   },
+                   "children": [
+                    {
+                     "tag": "path",
+                     "attrs": {
+                      "d": "M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v234q0 17-11.5 28.5T480-46q-17 0-28.5-11.5T440-86v-234H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760ZM354-400h252l-46-46v-314H400v314l-46 46Zm126 0Z",
+                      "fill": "currentColor",
+                      "fill-rule": "evenodd"
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "tag": "section",
+         "attrs": {
+          "class": "group"
+         },
+         "children": [
+          {
+           "tag": "div",
+           "attrs": {
+            "class": "ghead"
+           },
+           "children": [
+            {
+             "tag": "span",
+             "children": [
+              "OpenAI Codex"
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "ul",
+           "attrs": {
+            "role": "listbox",
+            "aria-label": "OpenAI Codex",
+            "class": "pk-list"
+           },
+           "children": [
+            {
+             "tag": "li",
+             "attrs": {
+              "role": "option",
+              "aria-selected": "false",
+              "data-mid": "provider-pinned",
+              "class": "pk-row mrow"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "mtext"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "mlabel"
+                 },
+                 "children": [
+                  "GPT-5.5"
+                 ]
+                },
+                {
+                 "tag": "small",
+                 "attrs": {
+                  "class": "mid"
+                 },
+                 "children": [
+                  "gpt-5.5"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "trail"
+               },
+               "children": [
+                {
+                 "tag": "button",
+                 "attrs": {
+                  "aria-label": "Unpin GPT-5.5",
+                  "aria-pressed": "true",
+                  "class": "pinbtn on"
+                 },
+                 "children": [
+                  {
+                   "tag": "svg",
+                   "attrs": {
+                    "viewBox": "0 -960 960 960",
+                    "width": "24",
+                    "height": "24",
+                    "aria-hidden": "true",
+                    "class": "pin"
+                   },
+                   "children": [
+                    {
+                     "tag": "path",
+                     "attrs": {
+                      "d": "M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v234q0 17-11.5 28.5T480-46q-17 0-28.5-11.5T440-86v-234H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760Z",
+                      "fill": "currentColor",
+                      "fill-rule": "evenodd"
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "li",
+             "attrs": {
+              "role": "option",
+              "aria-selected": "false",
+              "class": "pk-row mrow"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "mtext"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "mlabel"
+                 },
+                 "children": [
+                  "GPT-5.5 mini"
+                 ]
+                },
+                {
+                 "tag": "small",
+                 "attrs": {
+                  "class": "mid"
+                 },
+                 "children": [
+                  "gpt-5.5-mini"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "trail"
+               },
+               "children": [
+                {
+                 "tag": "button",
+                 "attrs": {
+                  "aria-label": "Pin GPT-5.5 mini",
+                  "aria-pressed": "false",
+                  "class": "pinbtn"
+                 },
+                 "children": [
+                  {
+                   "tag": "svg",
+                   "attrs": {
+                    "viewBox": "0 -960 960 960",
+                    "width": "24",
+                    "height": "24",
+                    "aria-hidden": "true",
+                    "class": "pin"
+                   },
+                   "children": [
+                    {
+                     "tag": "path",
+                     "attrs": {
+                      "d": "M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v234q0 17-11.5 28.5T480-46q-17 0-28.5-11.5T440-86v-234H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760ZM354-400h252l-46-46v-314H400v314l-46 46Zm126 0Z",
+                      "fill": "currentColor",
+                      "fill-rule": "evenodd"
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "tag": "section",
+         "attrs": {
+          "class": "group"
+         },
+         "children": [
+          {
+           "tag": "div",
+           "attrs": {
+            "class": "ghead"
+           },
+           "children": [
+            {
+             "tag": "span",
+             "children": [
+              "Google"
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "ul",
+           "attrs": {
+            "role": "listbox",
+            "aria-label": "Google",
+            "class": "pk-list"
+           },
+           "children": [
+            {
+             "tag": "li",
+             "attrs": {
+              "role": "option",
+              "aria-selected": "false",
+              "class": "pk-row mrow"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "mtext"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "mlabel"
+                 },
+                 "children": [
+                  "Gemini 4 Neon"
+                 ]
+                },
+                {
+                 "tag": "small",
+                 "attrs": {
+                  "class": "mid"
+                 },
+                 "children": [
+                  "gemini-4-neon"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "trail"
+               },
+               "children": [
+                {
+                 "tag": "button",
+                 "attrs": {
+                  "aria-label": "Pin Gemini 4 Neon",
+                  "aria-pressed": "false",
+                  "class": "pinbtn"
+                 },
+                 "children": [
+                  {
+                   "tag": "svg",
+                   "attrs": {
+                    "viewBox": "0 -960 960 960",
+                    "width": "24",
+                    "height": "24",
+                    "aria-hidden": "true",
+                    "class": "pin"
+                   },
+                   "children": [
+                    {
+                     "tag": "path",
+                     "attrs": {
+                      "d": "M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v234q0 17-11.5 28.5T480-46q-17 0-28.5-11.5T440-86v-234H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760ZM354-400h252l-46-46v-314H400v314l-46 46Zm126 0Z",
+                      "fill": "currentColor",
+                      "fill-rule": "evenodd"
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "li",
+             "attrs": {
+              "role": "option",
+              "aria-selected": "false",
+              "class": "pk-row mrow"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "mtext"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "mlabel"
+                 },
+                 "children": [
+                  "Gemini 4 Carbon"
+                 ]
+                },
+                {
+                 "tag": "small",
+                 "attrs": {
+                  "class": "mid"
+                 },
+                 "children": [
+                  "gemini-4-carbon"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "trail"
+               },
+               "children": [
+                {
+                 "tag": "button",
+                 "attrs": {
+                  "aria-label": "Pin Gemini 4 Carbon",
+                  "aria-pressed": "false",
+                  "class": "pinbtn"
+                 },
+                 "children": [
+                  {
+                   "tag": "svg",
+                   "attrs": {
+                    "viewBox": "0 -960 960 960",
+                    "width": "24",
+                    "height": "24",
+                    "aria-hidden": "true",
+                    "class": "pin"
+                   },
+                   "children": [
+                    {
+                     "tag": "path",
+                     "attrs": {
+                      "d": "M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v234q0 17-11.5 28.5T480-46q-17 0-28.5-11.5T440-86v-234H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760ZM354-400h252l-46-46v-314H400v314l-46 46Zm126 0Z",
+                      "fill": "currentColor",
+                      "fill-rule": "evenodd"
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "tag": "section",
+         "attrs": {
+          "class": "group"
+         },
+         "children": [
+          {
+           "tag": "div",
+           "attrs": {
+            "class": "ghead"
+           },
+           "children": [
+            {
+             "tag": "span",
+             "children": [
+              "OpenRouter"
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "ul",
+           "attrs": {
+            "role": "listbox",
+            "aria-label": "OpenRouter",
+            "class": "pk-list"
+           },
+           "children": [
+            {
+             "tag": "li",
+             "attrs": {
+              "role": "option",
+              "aria-selected": "false",
+              "class": "pk-row mrow"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "mtext"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "mlabel"
+                 },
+                 "children": [
+                  "Kimi K3"
+                 ]
+                },
+                {
+                 "tag": "small",
+                 "attrs": {
+                  "class": "mid"
+                 },
+                 "children": [
+                  "kimi"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "trail"
+               },
+               "children": [
+                {
+                 "tag": "button",
+                 "attrs": {
+                  "aria-label": "Unpin Kimi K3",
+                  "aria-pressed": "true",
+                  "class": "pinbtn on"
+                 },
+                 "children": [
+                  {
+                   "tag": "svg",
+                   "attrs": {
+                    "viewBox": "0 -960 960 960",
+                    "width": "24",
+                    "height": "24",
+                    "aria-hidden": "true",
+                    "class": "pin"
+                   },
+                   "children": [
+                    {
+                     "tag": "path",
+                     "attrs": {
+                      "d": "M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v234q0 17-11.5 28.5T480-46q-17 0-28.5-11.5T440-86v-234H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760Z",
+                      "fill": "currentColor",
+                      "fill-rule": "evenodd"
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "li",
+             "attrs": {
+              "role": "option",
+              "aria-selected": "false",
+              "class": "pk-row mrow"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "mtext"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "mlabel"
+                 },
+                 "children": [
+                  "GLM 5"
+                 ]
+                },
+                {
+                 "tag": "small",
+                 "attrs": {
+                  "class": "mid"
+                 },
+                 "children": [
+                  "glm"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "trail"
+               },
+               "children": [
+                {
+                 "tag": "button",
+                 "attrs": {
+                  "aria-label": "Pin GLM 5",
+                  "aria-pressed": "false",
+                  "class": "pinbtn"
+                 },
+                 "children": [
+                  {
+                   "tag": "svg",
+                   "attrs": {
+                    "viewBox": "0 -960 960 960",
+                    "width": "24",
+                    "height": "24",
+                    "aria-hidden": "true",
+                    "class": "pin"
+                   },
+                   "children": [
+                    {
+                     "tag": "path",
+                     "attrs": {
+                      "d": "M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v234q0 17-11.5 28.5T480-46q-17 0-28.5-11.5T440-86v-234H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760ZM354-400h252l-46-46v-314H400v314l-46 46Zm126 0Z",
+                      "fill": "currentColor",
+                      "fill-rule": "evenodd"
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "tag": "section",
+         "attrs": {
+          "class": "group"
+         },
+         "children": [
+          {
+           "tag": "div",
+           "attrs": {
+            "class": "ghead"
+           },
+           "children": [
+            {
+             "tag": "span",
+             "children": [
+              "Nous Portal"
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "small",
+           "attrs": {
+            "class": "gnote"
+           },
+           "children": [
+            "Sign in to Nous Portal on the computer to use these."
+           ]
+          },
+          {
+           "tag": "ul",
+           "attrs": {
+            "role": "listbox",
+            "aria-label": "Nous Portal",
+            "class": "pk-list"
+           },
+           "children": [
+            {
+             "tag": "li",
+             "attrs": {
+              "role": "option",
+              "aria-selected": "false",
+              "class": "pk-row mrow off"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "mtext"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "mlabel"
+                 },
+                 "children": [
+                  "Hermes 5 405B"
+                 ]
+                },
+                {
+                 "tag": "small",
+                 "attrs": {
+                  "class": "mid"
+                 },
+                 "children": [
+                  "hermes-5-405b"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "trail"
+               },
+               "children": [
+                {
+                 "tag": "button",
+                 "attrs": {
+                  "aria-label": "Pin Hermes 5 405B",
+                  "aria-pressed": "false",
+                  "class": "pinbtn"
+                 },
+                 "children": [
+                  {
+                   "tag": "svg",
+                   "attrs": {
+                    "viewBox": "0 -960 960 960",
+                    "width": "24",
+                    "height": "24",
+                    "aria-hidden": "true",
+                    "class": "pin"
+                   },
+                   "children": [
+                    {
+                     "tag": "path",
+                     "attrs": {
+                      "d": "M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v234q0 17-11.5 28.5T480-46q-17 0-28.5-11.5T440-86v-234H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760ZM354-400h252l-46-46v-314H400v314l-46 46Zm126 0Z",
+                      "fill": "currentColor",
+                      "fill-rule": "evenodd"
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "tag": "div",
+       "attrs": {
+        "data-state": "empty"
+       },
+       "children": [
+        {
+         "tag": "div",
+         "attrs": {
+          "class": "pinhint"
+         },
+         "children": [
+          {
+           "tag": "svg",
+           "attrs": {
+            "viewBox": "0 -960 960 960",
+            "width": "24",
+            "height": "24",
+            "aria-hidden": "true",
+            "class": "pin"
+           },
+           "children": [
+            {
+             "tag": "path",
+             "attrs": {
+              "d": "M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v234q0 17-11.5 28.5T480-46q-17 0-28.5-11.5T440-86v-234H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760ZM354-400h252l-46-46v-314H400v314l-46 46Zm126 0Z",
+              "fill": "currentColor",
+              "fill-rule": "evenodd"
+             }
+            }
+           ]
+          },
+          {
+           "tag": "p",
+           "children": [
+            "Pin the models you switch to often. They stay at the top of this list in every chat."
+           ]
+          }
+         ]
+        },
+        {
+         "tag": "section",
+         "attrs": {
+          "class": "group"
+         },
+         "children": [
+          {
+           "tag": "div",
+           "attrs": {
+            "class": "ghead"
+           },
+           "children": [
+            {
+             "tag": "span",
+             "children": [
+              "Claude subscription"
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "ul",
+           "attrs": {
+            "role": "listbox",
+            "aria-label": "Claude subscription",
+            "class": "pk-list"
+           },
+           "children": [
+            {
+             "tag": "li",
+             "attrs": {
+              "role": "option",
+              "aria-selected": "true",
+              "class": "pk-row mrow sel"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "mtext"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "mlabel"
+                 },
+                 "children": [
+                  "Claude Opus 5.5"
+                 ]
+                },
+                {
+                 "tag": "small",
+                 "attrs": {
+                  "class": "mid"
+                 },
+                 "children": [
+                  "claude-opus-5-5"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "trail"
+               },
+               "children": [
+                {
+                 "tag": "button",
+                 "attrs": {
+                  "aria-label": "Pin Claude Opus 5.5",
+                  "aria-pressed": "false",
+                  "class": "pinbtn"
+                 },
+                 "children": [
+                  {
+                   "tag": "svg",
+                   "attrs": {
+                    "viewBox": "0 -960 960 960",
+                    "width": "24",
+                    "height": "24",
+                    "aria-hidden": "true",
+                    "class": "pin"
+                   },
+                   "children": [
+                    {
+                     "tag": "path",
+                     "attrs": {
+                      "d": "M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v234q0 17-11.5 28.5T480-46q-17 0-28.5-11.5T440-86v-234H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760ZM354-400h252l-46-46v-314H400v314l-46 46Zm126 0Z",
+                      "fill": "currentColor",
+                      "fill-rule": "evenodd"
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                },
+                {
+                 "tag": "i",
+                 "attrs": {
+                  "data-icon": "check",
+                  "aria-label": "Selected",
+                  "class": "pk-icon check"
+                 }
+                }
+               ]
+              }
+             ]
+            },
+            {
+             "tag": "li",
+             "attrs": {
+              "role": "option",
+              "aria-selected": "false",
+              "class": "pk-row mrow"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "mtext"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "mlabel"
+                 },
+                 "children": [
+                  "Claude Sonnet 5.5"
+                 ]
+                },
+                {
+                 "tag": "small",
+                 "attrs": {
+                  "class": "mid"
+                 },
+                 "children": [
+                  "claude-sonnet-5-5"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "trail"
+               },
+               "children": [
+                {
+                 "tag": "button",
+                 "attrs": {
+                  "aria-label": "Pin Claude Sonnet 5.5",
+                  "aria-pressed": "false",
+                  "class": "pinbtn"
+                 },
+                 "children": [
+                  {
+                   "tag": "svg",
+                   "attrs": {
+                    "viewBox": "0 -960 960 960",
+                    "width": "24",
+                    "height": "24",
+                    "aria-hidden": "true",
+                    "class": "pin"
+                   },
+                   "children": [
+                    {
+                     "tag": "path",
+                     "attrs": {
+                      "d": "M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v234q0 17-11.5 28.5T480-46q-17 0-28.5-11.5T440-86v-234H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760ZM354-400h252l-46-46v-314H400v314l-46 46Zm126 0Z",
+                      "fill": "currentColor",
+                      "fill-rule": "evenodd"
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "tag": "section",
+         "attrs": {
+          "class": "group"
+         },
+         "children": [
+          {
+           "tag": "div",
+           "attrs": {
+            "class": "ghead"
+           },
+           "children": [
+            {
+             "tag": "span",
+             "children": [
+              "OpenAI Codex"
+             ]
+            }
+           ]
+          },
+          {
+           "tag": "ul",
+           "attrs": {
+            "role": "listbox",
+            "aria-label": "OpenAI Codex",
+            "class": "pk-list"
+           },
+           "children": [
+            {
+             "tag": "li",
+             "attrs": {
+              "role": "option",
+              "aria-selected": "false",
+              "class": "pk-row mrow"
+             },
+             "children": [
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "mtext"
+               },
+               "children": [
+                {
+                 "tag": "span",
+                 "attrs": {
+                  "class": "mlabel"
+                 },
+                 "children": [
+                  "GPT-5.5"
+                 ]
+                },
+                {
+                 "tag": "small",
+                 "attrs": {
+                  "class": "mid"
+                 },
+                 "children": [
+                  "gpt-5.5"
+                 ]
+                }
+               ]
+              },
+              {
+               "tag": "div",
+               "attrs": {
+                "class": "trail"
+               },
+               "children": [
+                {
+                 "tag": "button",
+                 "attrs": {
+                  "aria-label": "Pin GPT-5.5",
+                  "aria-pressed": "false",
+                  "class": "pinbtn"
+                 },
+                 "children": [
+                  {
+                   "tag": "svg",
+                   "attrs": {
+                    "viewBox": "0 -960 960 960",
+                    "width": "24",
+                    "height": "24",
+                    "aria-hidden": "true",
+                    "class": "pin"
+                   },
+                   "children": [
+                    {
+                     "tag": "path",
+                     "attrs": {
+                      "d": "M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v234q0 17-11.5 28.5T480-46q-17 0-28.5-11.5T440-86v-234H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760ZM354-400h252l-46-46v-314H400v314l-46 46Zm126 0Z",
+                      "fill": "currentColor",
+                      "fill-rule": "evenodd"
+                     }
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "tag": "div",
+       "attrs": {
+        "data-state": "error",
+        "class": "errstate"
+       },
+       "children": [
+        {
+         "tag": "i",
+         "attrs": {
+          "data-icon": "cloud_off",
+          "aria-hidden": "true",
+          "class": "pk-icon pk-status-error big"
+         }
+        },
+        {
+         "tag": "h3",
+         "children": [
+          "Couldn't load models"
+         ]
+        },
+        {
+         "tag": "p",
+         "children": [
+          "The gateway didn't answer. Your pins are saved on this phone and come back when it does."
+         ]
+        },
+        {
+         "tag": "button",
+         "attrs": {
+          "class": "pk-button"
+         },
+         "children": [
+          {
+           "tag": "i",
+           "attrs": {
+            "data-icon": "refresh",
+            "aria-hidden": "true",
+            "class": "pk-icon"
+           }
+          },
+          "Retry"
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "selector": ".scrim",
+   "declarations": [
+    [
+     "position",
+     "absolute"
+    ],
+    [
+     "inset",
+     "0"
+    ],
+    [
+     "background-color",
+     "rgb(0 0 0 / 0.32)"
+    ],
+    [
+     "z-index",
+     "1"
+    ]
+   ]
+  },
+  {
+   "selector": ".sheet",
+   "declarations": [
+    [
+     "position",
+     "relative"
+    ],
+    [
+     "z-index",
+     "2"
+    ],
+    [
+     "margin-top",
+     "8px"
+    ],
+    [
+     "flex",
+     "1 0 auto"
+    ],
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "flex-direction",
+     "column"
+    ],
+    [
+     "background-color",
+     "var(--pk-surface-container-low)"
+    ],
+    [
+     "border-radius",
+     "28px 28px 0 0"
+    ],
+    [
+     "padding-bottom",
+     "24px"
+    ]
+   ]
+  },
+  {
+   "selector": ".handle",
+   "declarations": [
+    [
+     "width",
+     "32px"
+    ],
+    [
+     "height",
+     "4px"
+    ],
+    [
+     "border-radius",
+     "2px"
+    ],
+    [
+     "background-color",
+     "var(--pk-outline-variant)"
+    ],
+    [
+     "margin",
+     "16px auto 12px"
+    ]
+   ]
+  },
+  {
+   "selector": ".stitle",
+   "declarations": [
+    [
+     "padding",
+     "0 24px"
+    ],
+    [
+     "font",
+     "var(--pk-type-title-large)"
+    ],
+    [
+     "font-weight",
+     "500"
+    ]
+   ]
+  },
+  {
+   "selector": ".search",
+   "declarations": [
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "align-items",
+     "center"
+    ],
+    [
+     "gap",
+     "12px"
+    ],
+    [
+     "margin",
+     "12px 16px"
+    ],
+    [
+     "min-height",
+     "56px"
+    ],
+    [
+     "padding",
+     "0 16px"
+    ],
+    [
+     "border",
+     "1px solid var(--pk-outline)"
+    ],
+    [
+     "border-radius",
+     "28px"
+    ],
+    [
+     "color",
+     "var(--pk-on-surface-variant)"
+    ]
+   ]
+  },
+  {
+   "selector": ".search input",
+   "declarations": [
+    [
+     "flex",
+     "1"
+    ],
+    [
+     "min-width",
+     "0"
+    ],
+    [
+     "border",
+     "0"
+    ],
+    [
+     "background",
+     "transparent"
+    ],
+    [
+     "outline",
+     "none"
+    ],
+    [
+     "font",
+     "var(--pk-type-body)"
+    ]
+   ]
+  },
+  {
+   "selector": ".group",
+   "declarations": [
+    [
+     "padding",
+     "0 16px 12px"
+    ]
+   ]
+  },
+  {
+   "selector": ".ghead",
+   "declarations": [
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "align-items",
+     "center"
+    ],
+    [
+     "gap",
+     "6px"
+    ],
+    [
+     "padding",
+     "8px 4px"
+    ],
+    [
+     "font",
+     "var(--pk-type-label)"
+    ],
+    [
+     "color",
+     "var(--pk-primary)"
+    ]
+   ]
+  },
+  {
+   "selector": ".ghead.pinned",
+   "declarations": [
+    [
+     "color",
+     "var(--pk-on-surface)"
+    ]
+   ]
+  },
+  {
+   "selector": ".headpin",
+   "declarations": [
+    [
+     "width",
+     "18px"
+    ],
+    [
+     "height",
+     "18px"
+    ],
+    [
+     "color",
+     "var(--pk-primary)"
+    ]
+   ]
+  },
+  {
+   "selector": ".gnote",
+   "declarations": [
+    [
+     "display",
+     "block"
+    ],
+    [
+     "padding",
+     "0 4px 8px"
+    ],
+    [
+     "font",
+     "var(--pk-type-body-small)"
+    ],
+    [
+     "color",
+     "var(--pk-on-surface-variant)"
+    ]
+   ]
+  },
+  {
+   "selector": ".mrow",
+   "declarations": [
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "align-items",
+     "center"
+    ],
+    [
+     "background-color",
+     "var(--pk-surface-container)"
+    ]
+   ]
+  },
+  {
+   "selector": ".pinnedgroup .mrow",
+   "declarations": [
+    [
+     "background-color",
+     "var(--pk-surface-container-high)"
+    ]
+   ]
+  },
+  {
+   "selector": ".mrow.sel",
+   "declarations": [
+    [
+     "background-color",
+     "var(--pk-secondary-container)"
+    ],
+    [
+     "color",
+     "var(--pk-on-secondary-container)"
+    ]
+   ]
+  },
+  {
+   "selector": ".mrow.off",
+   "declarations": [
+    [
+     "opacity",
+     "0.38"
+    ]
+   ]
+  },
+  {
+   "selector": ".mtext",
+   "declarations": [
+    [
+     "flex",
+     "1"
+    ],
+    [
+     "min-width",
+     "0"
+    ],
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "flex-direction",
+     "column"
+    ]
+   ]
+  },
+  {
+   "selector": ".mlabel",
+   "declarations": [
+    [
+     "font",
+     "var(--pk-type-body-large)"
+    ]
+   ]
+  },
+  {
+   "selector": ".mid",
+   "declarations": [
+    [
+     "font",
+     "var(--pk-type-body-small)"
+    ],
+    [
+     "color",
+     "var(--pk-on-surface-variant)"
+    ],
+    [
+     "white-space",
+     "nowrap"
+    ],
+    [
+     "overflow",
+     "hidden"
+    ],
+    [
+     "text-overflow",
+     "ellipsis"
+    ]
+   ]
+  },
+  {
+   "selector": ".trail",
+   "declarations": [
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "align-items",
+     "center"
+    ],
+    [
+     "gap",
+     "0"
+    ],
+    [
+     "margin-right",
+     "-8px"
+    ]
+   ]
+  },
+  {
+   "selector": ".check",
+   "declarations": [
+    [
+     "color",
+     "var(--pk-primary)"
+    ],
+    [
+     "margin",
+     "0 8px 0 4px"
+    ]
+   ]
+  },
+  {
+   "selector": ".pinbtn",
+   "declarations": [
+    [
+     "display",
+     "inline-flex"
+    ],
+    [
+     "align-items",
+     "center"
+    ],
+    [
+     "justify-content",
+     "center"
+    ],
+    [
+     "width",
+     "48px"
+    ],
+    [
+     "height",
+     "48px"
+    ],
+    [
+     "border",
+     "0"
+    ],
+    [
+     "border-radius",
+     "var(--pk-radius-full)"
+    ],
+    [
+     "background",
+     "transparent"
+    ],
+    [
+     "color",
+     "var(--pk-on-surface-variant)"
+    ]
+   ]
+  },
+  {
+   "selector": ".pinbtn.on",
+   "declarations": [
+    [
+     "color",
+     "var(--pk-primary)"
+    ]
+   ]
+  },
+  {
+   "selector": ".pinbtn svg, .pinhint svg",
+   "declarations": [
+    [
+     "width",
+     "22px"
+    ],
+    [
+     "height",
+     "22px"
+    ],
+    [
+     "flex",
+     "none"
+    ]
+   ]
+  },
+  {
+   "selector": ".pinhint",
+   "declarations": [
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "gap",
+     "12px"
+    ],
+    [
+     "align-items",
+     "flex-start"
+    ],
+    [
+     "margin",
+     "4px 16px 12px"
+    ],
+    [
+     "padding",
+     "12px 16px"
+    ],
+    [
+     "border",
+     "1px dashed var(--pk-outline-variant)"
+    ],
+    [
+     "border-radius",
+     "16px"
+    ],
+    [
+     "color",
+     "var(--pk-on-surface-variant)"
+    ],
+    [
+     "font",
+     "var(--pk-type-body-small)"
+    ]
+   ]
+  },
+  {
+   "selector": ".errstate",
+   "declarations": [
+    [
+     "display",
+     "flex"
+    ],
+    [
+     "flex-direction",
+     "column"
+    ],
+    [
+     "align-items",
+     "center"
+    ],
+    [
+     "gap",
+     "12px"
+    ],
+    [
+     "padding",
+     "48px 32px"
+    ],
+    [
+     "text-align",
+     "center"
+    ]
+   ]
+  },
+  {
+   "selector": ".errstate p",
+   "declarations": [
+    [
+     "color",
+     "var(--pk-on-surface-variant)"
+    ],
+    [
+     "font",
+     "var(--pk-type-body-small)"
+    ]
+   ]
+  },
+  {
+   "selector": ".big",
+   "declarations": [
+    [
+     "width",
+     "48px"
+    ],
+    [
+     "height",
+     "48px"
+    ]
+   ]
+  }
+ ]
+}

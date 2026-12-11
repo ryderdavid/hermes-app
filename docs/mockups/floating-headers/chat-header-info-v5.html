@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Hermes Compose — chat mark menu + fades v5</title>
+<style>
+  :root{
+    --surface:#F8F9FF;--sc-low:#F2F3FA;--sc-high:#E6E8F0;--sc-highest:#E0E2EC;
+    --on:#191C22;--on-var:#444750;--outline-var:#C4C6D2;--primary:#2D5DA8;--on-primary:#fff;
+    --pc:#D7E3FF;--on-pc:#001B3F;--sec-c:#DAE2F9;--ter-c:#FAD8FD;--on-ter-c:#28132E;
+    --warn:#B26A00;--danger:#BA1A1A;--ok:#1E7A3C;
+    --pill:rgba(230,232,240,.94);--pill-b:rgba(25,28,34,.06);
+    --shadow:0 6px 18px rgba(18,28,45,.12),0 1px 4px rgba(18,28,45,.08);
+    --chrome:#E8EBF3;--card:#fff;--cb:rgba(25,28,34,.12);--bubble:#DAE2F9;
+  }
+  @media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+    --surface:#111318;--sc-low:#191C22;--sc-high:#282A31;--sc-highest:#33353C;
+    --on:#E2E2E9;--on-var:#C4C6D2;--outline-var:#444750;--primary:#ABC7FF;--on-primary:#002F65;
+    --pc:#0C448E;--on-pc:#D7E3FF;--sec-c:#3E4759;--ter-c:#573E5C;--on-ter-c:#FAD8FD;
+    --warn:#FFB95C;--danger:#FFB4AB;--ok:#7DDB97;
+    --pill:rgba(40,42,49,.94);--pill-b:rgba(226,226,233,.08);
+    --shadow:0 8px 22px rgba(0,0,0,.5),0 2px 6px rgba(0,0,0,.3);
+    --chrome:#0B0D11;--card:#191C22;--cb:rgba(226,226,233,.12);--bubble:#2B3446;}}
+  :root[data-theme=dark]{
+    --surface:#111318;--sc-low:#191C22;--sc-high:#282A31;--sc-highest:#33353C;
+    --on:#E2E2E9;--on-var:#C4C6D2;--outline-var:#444750;--primary:#ABC7FF;--on-primary:#002F65;
+    --pc:#0C448E;--on-pc:#D7E3FF;--sec-c:#3E4759;--ter-c:#573E5C;--on-ter-c:#FAD8FD;
+    --warn:#FFB95C;--danger:#FFB4AB;--ok:#7DDB97;
+    --pill:rgba(40,42,49,.94);--pill-b:rgba(226,226,233,.08);
+    --shadow:0 8px 22px rgba(0,0,0,.5),0 2px 6px rgba(0,0,0,.3);
+    --chrome:#0B0D11;--card:#191C22;--cb:rgba(226,226,233,.12);--bubble:#2B3446;}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;font-family:Roboto,"Google Sans",system-ui,sans-serif;background:var(--chrome);color:var(--on);overflow:hidden}
+  .stage{display:flex;flex-direction:column;align-items:center;height:100%;padding:4px 4px 0;gap:4px}
+  .proto{width:100%;max-width:440px;position:relative;flex:none;font-size:11px}
+  .bar{display:flex;gap:4px;align-items:center;overflow-x:auto;scrollbar-width:none;padding:2px}
+  .bar::-webkit-scrollbar{display:none}
+  .bar .chip{min-height:30px;padding:0 10px;flex:none}
+  .sheet{display:none;position:absolute;top:38px;left:0;right:0;z-index:60;flex-direction:column;gap:6px;padding:10px;border-radius:18px;background:var(--card);border:1px solid var(--cb);box-shadow:var(--shadow)}
+  .sheet.on{display:flex}
+  .note{display:none;position:absolute;top:38px;left:0;right:0;z-index:60;padding:12px 14px;border-radius:18px;background:var(--card);border:1px solid var(--cb);box-shadow:var(--shadow);font-size:12.5px;line-height:1.45;color:var(--on)}
+  .note.on{display:block}
+  .row{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+  .row b{color:var(--on-var);font-weight:600;min-width:52px}
+  .chip{appearance:none;border:1px solid var(--outline-var);background:transparent;color:var(--on-var);border-radius:999px;padding:0 11px;font:600 11.5px inherit;min-height:32px;cursor:pointer}
+  .chip.on{background:var(--pc);color:var(--on-pc);border-color:transparent}
+  .phone{position:relative;width:100%;max-width:412px;flex:1;min-height:0;border-radius:22px 22px 0 0;overflow:hidden;background:var(--surface);border:1px solid var(--cb);transition:max-width 200ms}
+  .phone.narrow{max-width:344px}
+  .status{position:absolute;top:0;left:0;right:0;height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:13px;font-weight:600;z-index:30;pointer-events:none}
+  .scrim{position:absolute;top:0;left:0;right:0;height:132px;z-index:10;pointer-events:none;
+    background:linear-gradient(to bottom,var(--surface) 0,var(--surface) 36px,color-mix(in srgb,var(--surface) 92%,transparent) 60px,color-mix(in srgb,var(--surface) 70%,transparent) 92px,transparent)}
+  .scroller{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none}
+  .scroller::-webkit-scrollbar{display:none}
+  .screen{position:absolute;inset:0;display:none}.screen.on{display:block}
+
+  /* header row */
+  .hdr{position:absolute;top:40px;left:10px;right:10px;height:56px;z-index:20;display:flex;align-items:center;gap:6px}
+  .pill{height:56px;border-radius:28px;background:var(--pill);border:1px solid var(--pill-b);box-shadow:var(--shadow);
+    -webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);display:flex;align-items:center;color:var(--on)}
+  .round{width:56px;flex:none;justify-content:center}
+  .ib{width:44px;height:44px;border:0;background:transparent;color:inherit;border-radius:50%;display:grid;place-items:center;cursor:pointer;flex:none;transition:background 120ms,border-radius 200ms}
+  .ib:active{background:var(--sc-highest);border-radius:14px}
+  .lead{flex:1;min-width:0;padding-right:14px}
+  .center{flex:1;min-width:0;padding:0 16px;cursor:pointer}
+  .acts{flex:none;padding:0 3px}
+  .info{min-width:0;flex:1;display:flex;flex-direction:column;justify-content:center;gap:3px;cursor:pointer}
+  .t{font-size:var(--tsize,14px);font-weight:600;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.05px}
+  .meta{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--on-var);line-height:1.1;white-space:nowrap;min-width:0;overflow:hidden}
+  .seg{display:inline-flex;align-items:center;gap:4px;min-width:0;flex:none}
+  .seg.shrink{flex:0 1 auto;overflow:hidden;min-width:56px}
+  .seg.shrink span{overflow:hidden;text-overflow:ellipsis}
+  .seg svg{width:14px;height:14px;flex:none}
+  .ring{width:13px;height:13px;flex:none;border-radius:50%;background:conic-gradient(var(--c,var(--primary)) calc(var(--p)*1%),var(--outline-var) 0)}
+  .ring::after{content:"";display:block;width:7px;height:7px;margin:3px;border-radius:50%;background:var(--pill)}
+  .warm{--c:var(--warn)}
+  .mark{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font-weight:700;font-size:13px;flex:none;margin-right:8px;background:var(--ter-c);color:var(--on-ter-c)}
+  .mark.recon{background:var(--warn);color:var(--surface);animation:morph 1.6s ease-in-out infinite}
+  .mark.disc{background:var(--danger);color:var(--surface);border-radius:50%}
+  @keyframes morph{50%{border-radius:50%;transform:rotate(45deg)}}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--primary);flex:none;animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.25}}
+  .hide-mark .mark{display:none}
+  svg{width:24px;height:24px;fill:currentColor;display:block}
+
+  /* content */
+  .pad{height:108px}
+  .item .mark{margin:0}
+  .msg{font-size:16px;line-height:1.5;padding:0 20px 14px}.msg p{margin:0 0 12px}
+  .ubub{margin:6px 16px 16px auto;max-width:78%;padding:10px 16px;border-radius:22px 22px 6px 22px;background:var(--bubble);font-size:15.5px;line-height:1.45}
+  .composer{position:absolute;left:12px;right:12px;bottom:14px;height:58px;border-radius:29px;background:var(--sc-high);display:flex;align-items:center;gap:6px;padding:0 6px;z-index:20;box-shadow:var(--shadow)}
+  .composer span{flex:1;color:var(--on-var);font-size:16px}
+  .bfade{position:absolute;left:0;right:0;bottom:0;height:70px;background:linear-gradient(transparent,var(--surface) 75%);z-index:15;pointer-events:none}
+  .card{margin:0 12px 12px;padding:16px;border-radius:24px;background:var(--sc-low);font-size:14.5px;line-height:1.45}
+  .card h4{margin:0 0 6px;font-size:13px;color:var(--primary)}
+  .file{display:flex;align-items:center;gap:14px;padding:10px 20px;font-size:15px}
+  .file i{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--sec-c)}
+  .menu{position:absolute;top:100px;left:12px;right:12px;z-index:40;padding:8px;border-radius:28px;background:var(--sc-high);box-shadow:var(--shadow);display:none;animation:pop 200ms cubic-bezier(.2,0,0,1);transform-origin:top center}
+  .menu.on{display:block}
+  .menu .mr{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:18px;font-size:14.5px}
+  .menu .mr small{display:block;color:var(--on-var);font-size:12px}
+  .menu .mr svg{width:20px;height:20px;color:var(--on-var)}
+  @keyframes pop{from{opacity:0;transform:scaleY(.85)}}
+  /* first-order (nav tab) pages: traditional full-width bar, slightly see-through */
+  /* nav-tab bar: no blur. A fade that is solid under the status bar, holds ~86% behind the
+     title so rows never fight the text, then falls off quickly just below the bar. */
+  .tbar{position:absolute;top:0;left:0;right:0;height:96px;padding:32px 4px 0 20px;z-index:20;display:flex;align-items:center;gap:2px}
+  .tfade{position:absolute;top:0;left:0;right:0;height:126px;z-index:19;pointer-events:none;
+    background:linear-gradient(to bottom,var(--surface) 0,var(--surface) 84px,
+      color-mix(in srgb,var(--surface) var(--op,86%),transparent) 98px,
+      color-mix(in srgb,var(--surface) 30%,transparent) 112px,transparent 126px)}
+  .bfade2{position:absolute;left:0;right:0;bottom:0;height:120px;z-index:19;pointer-events:none;
+    background:linear-gradient(to top,var(--surface) 0,var(--surface) 64px,
+      color-mix(in srgb,var(--surface) var(--op,86%),transparent) 80px,
+      color-mix(in srgb,var(--surface) 30%,transparent) 100px,transparent 120px)}
+  .tbar .tt{flex:1;min-width:0}
+  .tbar .tt div:first-child{font-size:22px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tbar .tt div:last-child{font-size:12.5px;color:var(--on-var)}
+  .top-level .scrim,.top-level #hdr{display:none}
+  .item{display:flex;gap:14px;align-items:center;padding:12px;border-radius:6px;background:var(--sc-low);margin:0 12px 2px}
+  .item .mark{width:40px;height:40px;margin:0}
+  .it{flex:1;min-width:0}.it b{display:block;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .it span{display:block;font-size:13px;color:var(--on-var);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bucket{font-size:13px;font-weight:600;color:var(--primary);padding:16px 20px 8px}
+  .navbar{position:absolute;left:0;right:0;bottom:0;height:80px;background:transparent;display:flex;justify-content:space-around;align-items:center;z-index:20}
+  .nav{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:500;color:var(--on-var)}
+  .nav i{width:56px;height:32px;border-radius:16px;display:grid;place-items:center}.nav i svg{width:22px;height:22px}
+  .nav.on{color:var(--on)}.nav.on i{background:var(--sec-c)}
+  .caption{display:none}
+  /* chat mark: the chat's own Expressive shape + topic icon; tap opens the chat menu */
+  .markbtn{width:56px;height:56px;flex:none;border:0;padding:0;background:transparent;display:grid;place-items:center;cursor:pointer;border-radius:50%;filter:drop-shadow(0 3px 6px rgba(0,0,0,.18))}
+  .markbtn:active svg.shape{transform:scale(.9)}
+  .cm{position:relative;width:52px;height:52px}
+  .cm svg.shape{position:absolute;inset:0;width:52px;height:52px;transition:transform 160ms}
+  .cm svg.glyph{position:absolute;left:14px;top:14px;width:24px;height:24px}
+  .menu .div{height:1px;background:var(--outline-var);margin:6px 10px;opacity:.6}
+  .tag{font-size:10px;font-weight:700;padding:1px 6px;border-radius:6px;background:var(--sec-c);color:var(--on)}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="proto">
+    <div class="bar">
+      <button class="chip" data-screen="chats">Chats tab</button>
+      <button class="chip on" data-screen="chat">Chat</button>
+      <button class="chip" data-screen="issue">Issue</button>
+      <button class="chip" data-screen="files">File</button>
+      <button class="chip" id="optBtn">Options ▾</button>
+      <button class="chip" id="noteBtn" title="What am I looking at?">?</button>
+    </div>
+    <div class="sheet" id="sheet">
+      <div class="row"><b>Chat</b>
+        <button class="chip on" data-chat="0">Header work</button>
+        <button class="chip" data-chat="1">Firmware bug</button>
+        <button class="chip" data-chat="2">Astro rig</button>
+      </div>
+      <div class="row"><b>State</b>
+        <button class="chip on" data-state="idle">Idle</button>
+        <button class="chip" data-state="work">Working</button>
+        <button class="chip" data-state="full">Context 87%</button>
+        <button class="chip" data-state="recon">Reconnecting</button>
+        <button class="chip" data-state="disc">Disconnected</button>
+      </div>
+      <div class="row"><b>Width</b>
+        <button class="chip on" data-w="wide">Inner</button>
+        <button class="chip" data-w="narrow">Cover</button>
+      </div>
+      <div class="row"><b>Bar</b>
+        <button class="chip" data-op="94">94%</button>
+        <button class="chip on" data-op="86">86%</button>
+        <button class="chip" data-op="76">76%</button>
+      </div>
+      <div class="row"><b>Theme</b>
+        <button class="chip on" data-theme="auto">Auto</button>
+        <button class="chip" data-theme="light">Light</button>
+        <button class="chip" data-theme="dark">Dark</button>
+      </div>
+    </div>
+    <div class="note" id="note"></div>
+  </div>
+
+  <div class="phone" id="phone">
+    <div class="status"><span>23:55</span><span>5G ▮▮▮ 41%</span></div>
+    <div class="scrim"></div>
+    <div class="hdr" id="hdr"></div>
+
+    <section class="screen" id="s-chats">
+      <div class="tfade"></div>
+      <div class="tbar" id="tbar"><div class="tt"><div>Chats</div><div>Mac Studio · 4 running</div></div><button class="ib" title="Search"><svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></button><button class="ib" title="Servers"><svg viewBox="0 0 24 24"><path d="M20 13H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1zM7 19a2 2 0 1 1 0-4 2 2 0 0 1 0 4zM20 3H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1zM7 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg></button></div>
+      <div class="scroller" id="chatsScroll"><div style="height:104px"></div><div id="chatlist"></div><div style="height:100px"></div></div>
+      <div class="bfade2"></div>
+      <div class="navbar">
+        <div class="nav"><i><svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></i>Home</div>
+        <div class="nav on"><i><svg viewBox="0 0 24 24"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/></svg></i>Chats</div>
+        <div class="nav"><i><svg viewBox="0 0 24 24"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/></svg></i>Projects</div>
+        <div class="nav"><i><svg viewBox="0 0 24 24"><path d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm12 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></i>More</div>
+      </div>
+    </section>
+
+    <section class="screen on" id="s-chat">
+      <div class="scroller"><div class="pad"></div>
+        <div class="msg"><p>Done. The floating headers and the one-tap chat box are in 3.0.0-compose.14, signed with your release key and sitting in your Tailscale downloads.</p></div>
+        <div class="ubub">I installed it. The chat bubble only shows the name though — what else could go up there?</div>
+        <div class="msg"><p>There's room for the working folder, the selected model and how much context is left. The model and context are already on the chat; the folder is known for project chats today, and the gateway would need to report it for the rest.</p><p>I've put the title at 14sp in the pill — about two more words fit before it truncates, which is roughly what ChatGPT does.</p></div>
+        <div class="ubub">Mock it first.</div>
+        <div class="msg"><p>Here's v3. Switch between the joined pill you have now and a ChatGPT-style split, and try the cover-screen width to see what drops first.</p></div>
+        <div style="height:110px"></div>
+      </div>
+      <div class="bfade"></div>
+      <div class="composer"><button class="ib"><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg></button><span>Message Hermes</span><button class="ib"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg></button></div>
+    </section>
+
+    <section class="screen" id="s-issue">
+      <div class="scroller"><div class="pad"></div>
+        <div class="card"><h4>Description</h4>Replace the hide-on-scroll TopAppBar in HermesScaffold and ChatScreen with floating pills: nav button + title in one leading pill, actions in a trailing pill.</div>
+        <div class="card"><h4>Acceptance</h4>Title folds into the lead pill on scroll; first row starts below the header; forms keep a folded header.</div>
+        <div class="card"><h4>Activity</h4>Shipped in v3.0.0-compose.14 (97058ff). Awaiting on-device check of the title fold.</div>
+        <div class="card"><h4>Links</h4>discovered-from hc-0lq · related hc-e9n</div>
+        <div style="height:300px"></div>
+      </div>
+    </section>
+
+    <section class="screen" id="s-files">
+      <div class="scroller"><div class="pad"></div>
+        <div class="card" style="font-family:ui-monospace,Menlo,monospace;font-size:12.5px;white-space:pre;overflow:auto">package com.ryderdavid.hermes.ui.components
+
+/**
+ * Screen frame with a floating Material 3
+ * Expressive header instead of a bar ...
+ */
+@Composable
+fun HermesScaffold(
+    title: String,
+    subtitle: String? = null,
+    onBack: (() -> Unit)? = null,
+    ...</div>
+        <div style="height:500px"></div>
+      </div>
+    </section>
+
+    <div class="menu" id="menu"></div>
+  </div>
+  <div class="caption" id="caption"></div>
+</div>
+
+<script>
+(() => {
+  const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+  const I={
+    back:'<svg viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>',
+    more:'<svg viewBox="0 0 24 24"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>',
+    newchat:'<svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>',
+    folder:'<svg viewBox="0 0 24 24"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/></svg>',
+    spark:'<svg viewBox="0 0 24 24"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/></svg>',
+    copy:'<svg viewBox="0 0 24 24"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/></svg>',
+    share:'<svg viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7a2.6 2.6 0 0 0 0-1.39l7.05-4.11A2.99 2.99 0 0 0 21 5a3 3 0 1 0-5.91.7L8.04 9.81a3 3 0 1 0 0 4.38l7.12 4.16a2.82 2.82 0 1 0 2.84-2.27z"/></svg>',
+    branch:'<svg viewBox="0 0 24 24"><path d="M6 3a3 3 0 0 0-1 5.83v6.34A3 3 0 1 0 7 15.17V13c0-1.1.9-2 2-2h4a4 4 0 0 0 4-4v-.17a3 3 0 1 0-2 0V7c0 1.1-.9 2-2 2H9c-.73 0-1.41.2-2 .54V8.83A3 3 0 0 0 6 3z"/></svg>',
+    issue:'<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm0-11a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>',
+    code:'<svg viewBox="0 0 24 24"><path d="M9.4 16.6 4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0 4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/></svg>',
+  };
+  let screen='chat',layout='joined',st='idle',chatIx=0;
+  // Sample chats. Shape and tone come from a hash of the chat id (stable everywhere, never
+  // changes); the glyph is the chat's topic icon, as in the Flutter ChatMark.
+  const GLYPH={
+    brush:'<path d="M7 14c-1.66 0-3 1.34-3 3 0 1.31-1.16 2-2 2 .92 1.22 2.49 2 4 2 2.21 0 4-1.79 4-4 0-1.66-1.34-3-3-3zm13.71-9.37-1.34-1.34a1 1 0 0 0-1.41 0L9 12.25 11.75 15l8.96-8.96a1 1 0 0 0 0-1.41z"/>',
+    bug:'<path d="M20 8h-2.81a5.99 5.99 0 0 0-1.82-1.96L17 4.41 15.59 3l-2.17 2.17a6 6 0 0 0-2.83 0L8.41 3 7 4.41l1.62 1.63C7.88 6.55 7.26 7.22 6.81 8H4v2h2.09c-.05.33-.09.66-.09 1v1H4v2h2v1c0 .34.04.67.09 1H4v2h2.81A5.99 5.99 0 0 0 12 21c2.22 0 4.15-1.21 5.19-3H20v-2h-2.09c.05-.33.09-.66.09-1v-1h2v-2h-2v-1c0-.34-.04-.67-.09-1H20V8zm-6 8h-4v-2h4v2zm0-4h-4v-2h4v2z"/>',
+    star:'<path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/>',
+  };
+  const CHATS=[
+    {id:'mob-7f3a',title:'Floating header follow-ups and composer one-tap fix',folder:'hermes-compose',glyph:'brush'},
+    {id:'sess-41c9',title:'Somethium combo branch drops the left thumb key',folder:'HandsDownSomethium36',glyph:'bug'},
+    {id:'sess-a002',title:'Tonight\'s M33 subs and WBPP gradient correction',folder:'AstroPlanning',glyph:'star'},
+  ];
+  const SHAPES={ // n lobes, depth, rotation — M3E cookie / clover / sunny / burst / flower family
+    cookie9:[9,.07,0], cookie6:[6,.09,0], cookie4:[4,.10,45], clover:[4,.22,45], clover8:[8,.14,0], sunny:[8,.08,22], burst:[12,.11,0], flower:[8,.18,22]};
+  const SHAPE_KEYS=Object.keys(SHAPES), TONES=['pc','sec-c','ter-c'];
+  const hash=str=>{let h=0;for(const c of str)h=(h*31+c.charCodeAt(0))&0x7fffffff;h^=h>>16;h=Math.imul(h,0x45d9f3b)&0x7fffffff;h^=h>>16;return h;};
+  const shapePath=(n,a,rot,R=25,c=26)=>{let d='';for(let i=0;i<=120;i++){const t=i/120*2*Math.PI;const r=R*(1-a+a*Math.cos(n*(t-rot*Math.PI/180)));d+=(i?'L':'M')+(c+r*Math.cos(t)).toFixed(2)+' '+(c+r*Math.sin(t)).toFixed(2);}return d+'Z';};
+  let morphT=0, morphRAF=null;
+  function markSvg(chat){
+    const h=hash(chat.id), key=SHAPE_KEYS[h%SHAPE_KEYS.length], tone=TONES[(h>>8)%3];
+    const fill = st==='recon'?'var(--warn)':st==='disc'?'var(--danger)':`var(--${tone})`;
+    const ink = st==='recon'||st==='disc'?'var(--surface)':'var(--on)';
+    const [n,a,r]=SHAPES[key];
+    return `<span class="cm" data-shape="${key}"><svg class="shape" viewBox="0 0 52 52"><path id="shapePath" d="${st==='disc'?shapePath(1,0,0):shapePath(n,a,r)}" fill="${fill}"/></svg><svg class="glyph" viewBox="0 0 24 24" style="fill:${ink}">${GLYPH[chat.glyph]}</svg></span>`;
+  }
+  // Working: the shape (not the glyph) morphs through the sequence; reconnecting pulses;
+  // reduced motion holds it still.
+  function runMorph(){
+    cancelAnimationFrame(morphRAF);
+    const p=document.getElementById('shapePath'); if(!p||matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if(st!=='work'&&st!=='recon') return;
+    const seq=st==='recon'?['cookie4','clover']:['cookie9','clover','sunny','flower','burst'];
+    const step=()=>{morphT+=st==='recon'?0.012:0.008;const i=Math.floor(morphT)%seq.length,f=morphT%1,e=f<.5?2*f*f:1-Math.pow(-2*f+2,2)/2;
+      const A=SHAPES[seq[i]],B=SHAPES[seq[(i+1)%seq.length]];
+      // blend the radius functions of the two shapes
+      let d='';for(let k=0;k<=120;k++){const t=k/120*2*Math.PI;const ra=1-A[1]+A[1]*Math.cos(A[0]*(t-A[2]*Math.PI/180)),rb=1-B[1]+B[1]*Math.cos(B[0]*(t-B[2]*Math.PI/180));const r=25*(ra+(rb-ra)*e),tt=t+morphT*0.6;d+=(k?'L':'M')+(26+r*Math.cos(tt)).toFixed(2)+' '+(26+r*Math.sin(tt)).toFixed(2);}
+      p.setAttribute('d',d+'Z');morphRAF=requestAnimationFrame(step);};
+    step();
+  }
+  const rows=[['Today',[['F','Floating header follow-ups','Mock v3 with richer chat header','23:58'],['C','Cpt. Barnacles','Camp Hubbard confirmed Moon Valley…','10:24'],['A','Astro rig','WBPP 3.3 run finished, 214 subs','9:41'],['D','DocCapture','Entra ID redirect works on staging','8:15']]],
+    ['Yesterday',[['K','Kanban coordinator','3 workers done, 1 needs you','Tue'],['S','Somethium firmware','Build passed on combo branch','Tue'],['M','Minecraft server','ATM10 backup completed','Tue'],['P','Price watch','Sony WH-1000XM6 dropped to $298','Tue']]],
+    ['This week',[['O','Obsidian vault','Cross-linked 18 wiki pages','Mon'],['G','Gemini settings','Neon is now the default worker','Sun'],['Y','YNAB review','December is 82% assigned','Sun'],['B','Board triage','Closed hc-qsv, opened hc-r2a','Sun']]]];
+  $('#chatlist').innerHTML=rows.map(([b,r])=>`<div class="bucket">${b}</div>`+r.map(([m,t,x,ti],i)=>`<div class="item" style="${i==0?'border-radius:24px 24px 6px 6px':i==r.length-1?'border-radius:6px 6px 24px 24px':''}"><div class="mark" style="background:var(--${['ter-c','pc','sec-c'][t.length%3]})">${m}</div><div class="it"><b>${t}</b><span>${x}</span></div><span style="font-size:12px;color:var(--on-var)">${ti}</span></div>`).join('')).join('');
+  $('#chatsScroll').addEventListener('scroll',e=>$('#tbar').classList.toggle('scrolled',e.target.scrollTop>4),{passive:true});
+
+  const metaChat=()=>{
+    const ctx=st==='full'?87:34;
+    if(st==='recon'||st==='disc') return `<span class="seg" style="color:var(--${st==='recon'?'warn':'danger'})">• ${st==='recon'?'Reconnecting':'Disconnected'}</span><span class="seg shrink">${I.folder}<span>${CHATS[chatIx].folder}</span></span>`;
+    const lead = st==='work'
+      ? `<span class="seg" style="color:var(--primary)"><span class="dot"></span>Working · 12s</span>`
+      : `<span class="seg shrink">${I.folder}<span>${CHATS[chatIx].folder}</span></span>`;
+    return `${lead}<span class="seg">${I.spark}Opus 5.5</span><span class="seg ctx" title="Context used"><span class="ring ${ctx>80?'warm':''}" style="--p:${ctx}"></span>${ctx>80?`<b style="color:var(--warn);font-weight:600">${100-ctx}% left</b>`:`${100-ctx}% left`}</span>`;
+  };
+  const data={
+    chat:()=>({title:CHATS[chatIx].title,meta:metaChat(),chatMark:true}),
+    issue:()=>({title:'Floating Material 3 Expressive headers app-wide',meta:`<span class="seg">${I.issue}hc-awv</span><span class="tag">In progress</span><span class="seg shrink">${I.folder}<span>hermes-compose</span></span>`,
+      acts:[['copy','Copy ID'],['more','More']]}),
+    files:()=>({title:'Scaffolds.kt',meta:`<span class="seg shrink">${I.folder}<span>…/ui/components</span></span><span class="seg">${I.code}Kotlin</span><span class="seg">18.2 KB</span>`,
+      acts:[['share','Share'],['more','More']]}),
+  };
+  function render(){
+    $('#phone').classList.toggle('top-level',screen==='chats');
+    if(screen==='chats'){caption();return;}
+    const d=data[screen](), mk='';
+    const info=`<div class="info" id="info"><div class="t">${d.title}</div><div class="meta">${d.meta}</div></div>`;
+    const acts= d.chatMark ? `<button class="markbtn" id="markBtn" title="Chat menu" aria-label="Chat menu: ${d.title}">${markSvg(CHATS[chatIx])}</button>` : `<div class="pill acts">${d.acts.map(([i,l])=>`<button class="ib" title="${l}" ${i==='more'?'data-more':''}>${I[i]}</button>`).join('')}</div>`;
+    $('#hdr').innerHTML = layout==='joined'
+      ? `<div class="pill lead"><button class="ib" style="margin-left:4px" title="Back">${I.back}</button>${mk}${info}</div>${acts}`
+      : `<div class="pill round"><button class="ib" title="Back">${I.back}</button></div><div class="pill center">${info}</div>${acts}`;
+    $('#hdr').classList.toggle('hide-mark', layout==='split' || $('#phone').classList.contains('narrow'));
+    fitMeta(); requestAnimationFrame(fitMeta); runMorph();
+    caption();
+  }
+  // Fit ladder: drop the folder text first, then the model, never the context or status.
+  function fitMeta(){
+    const m=$('#hdr .meta'); if(!m) return;
+    const segs=[...m.querySelectorAll('.seg')]; segs.forEach(x=>x.style.display='');
+    // The folder name ellipsizes first (CSS); if the line still overflows, drop the
+    // model, then the folder. Status and context always stay.
+    const over=()=>m.scrollWidth>m.clientWidth+1;
+    for(const x of [segs.find(x=>x.innerHTML.includes('Opus')), segs.find(x=>x.classList.contains('shrink'))]){
+      if(!over()) break; if(x) x.style.display='none';
+    }
+  }
+  function caption(){
+    const c={
+      chats:'Nav-tab bar: no frosted glass, just a fade. Solid behind the status bar, title and subtitle so rows never compete with the text, about 86% at the bar\'s lower edge, then a quick fall-off. The same fade sits above the nav bar, which is no longer a solid block. Options › Bar changes the 86%.',
+      chat:'The ⋮ button is now the chat\'s own icon, as in the Flutter app: a shape and colour picked from the chat (try Options › Chat) holding its topic icon. Tap it, or the title pill, for details plus New chat, Rename, Share and Insert file. Working morphs the shape; Reconnecting turns it amber and pulses; Disconnected turns it red and round and holds still.',
+      issue:'Same two-line pattern on any detail page: what it is on line 1, where it lives and its state on line 2.',
+      files:'File preview: name, then folder · language · size.',
+    }[screen];
+    const l = layout==='split' ? ' Split: back is its own circle like ChatGPT, so the info pill gets its own rounded ends but ~10px less room; the chat icon drops out.' : '';
+    $('#caption').textContent=c+l; $('#note').textContent=c+l;
+  }
+  // Tap the info: drop-down detail sheet, so nothing truncated is lost.
+  const menu=$('#menu');
+  document.addEventListener('click',e=>{
+    if(e.target.closest('#info')||e.target.closest('#markBtn')||e.target.closest('[data-more]')){
+      const d=data[screen]();
+      menu.innerHTML = screen==='chat'
+        ? `<div class="mr"><div style="flex:1"><b style="font-size:15px">${CHATS[chatIx].title}</b><small>Started 23:06 · 42 messages</small></div></div>
+           <div class="mr">${I.folder}<div>~/Code/${CHATS[chatIx].folder}<small>Working folder</small></div></div>
+           <div class="mr">${I.spark}<div>Claude Opus 5.5 · high effort<small>Model — change it from the composer</small></div></div>
+           <div class="mr"><span class="ring ${st==='full'?'warm':''}" style="--p:${st==='full'?87:34};width:20px;height:20px"></span><div>${st==='full'?'174k of 200k':'68k of 200k'} tokens used<small>Context — ${st==='full'?13:66}% left before compaction</small></div></div>
+           <div class="mr">${I.branch}<div>Threads<small>2 finished · 1 working</small></div></div>
+           <div class="div"></div>
+           <div class="mr">${I.newchat}<div>New chat<small>In ${CHATS[chatIx].folder}</small></div></div>
+           <div class="mr">${I.newchat}<div>Rename</div></div>
+           <div class="mr">${I.share}<div>Share transcript</div></div>
+           <div class="mr">${I.folder}<div>Insert file</div></div>`
+        : `<div class="mr"><div><b>${d.title}</b><small>Full title</small></div></div>`;
+      menu.classList.toggle('on'); return;
+    }
+    if(!e.target.closest('.menu')) menu.classList.remove('on');
+  });
+  $('#optBtn').onclick=e=>{e.stopPropagation();$('#note').classList.remove('on');$('#sheet').classList.toggle('on');$('#optBtn').classList.toggle('on');};
+  $('#noteBtn').onclick=e=>{e.stopPropagation();$('#sheet').classList.remove('on');$('#optBtn').classList.remove('on');$('#note').classList.toggle('on');$('#noteBtn').classList.toggle('on');};
+  document.addEventListener('click',e=>{ if(!e.target.closest('.proto')){ $('#sheet').classList.remove('on');$('#note').classList.remove('on');$('#optBtn').classList.remove('on');$('#noteBtn').classList.remove('on'); } });
+  const bind=(attr,fn)=>$$(`[data-${attr}]`).forEach(b=>b.onclick=()=>{$$(`[data-${attr}]`).forEach(x=>x.classList.toggle('on',x===b));fn(b.dataset[attr]);menu.classList.remove('on');render();});
+  bind('screen',v=>{screen=v;$$('.screen').forEach(s=>s.classList.toggle('on',s.id==='s-'+v));});
+  bind('chat',v=>chatIx=+v);
+  bind('op',v=>document.documentElement.style.setProperty('--op',v+'%'));
+  bind('state',v=>st=v);
+  bind('w',v=>$('#phone').classList.toggle('narrow',v==='narrow'));
+  bind('theme',v=>v==='auto'?document.documentElement.removeAttribute('data-theme'):document.documentElement.setAttribute('data-theme',v));
+  $('#phone').addEventListener('transitionend',fitMeta);
+  addEventListener('resize',fitMeta);
+  render();
+})();
+</script>
+</body>
+</html>
