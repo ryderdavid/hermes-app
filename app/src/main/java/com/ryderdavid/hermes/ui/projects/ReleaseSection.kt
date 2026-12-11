@@ -423,6 +423,7 @@ private fun HealthCard(status: ReleaseStatus, busy: Boolean, ui: ReleaseUi, modi
             HealthLine("Live gateway", health.gateway, null, busy) {}
             HealthLine("Live dashboard", health.dashboard, "Restart", busy) { ui.start(ReleaseAction.RESTART_DASHBOARD) }
             HealthLine("Dev gateway", health.devGateway, "Start", busy) { ui.start(ReleaseAction.START_DEV_GATEWAY) }
+            HealthLine("Ready to build", health.buildReady, null, busy, okText = "Yes") {}
             if (!status.mainCheckout.ok) {
                 Text(
                     "The main checkout is on ${status.mainCheckout.branch ?: "no branch"}" +
@@ -444,14 +445,14 @@ private fun HealthCard(status: ReleaseStatus, busy: Boolean, ui: ReleaseUi, modi
 }
 
 @Composable
-private fun HealthLine(name: String, state: String, repair: String?, busy: Boolean, onRepair: () -> Unit) {
+private fun HealthLine(name: String, state: String, repair: String?, busy: Boolean, okText: String = "Running", onRepair: () -> Unit) {
     val ok = state == ReleaseStatus.OK
     val unknown = state == ReleaseStatus.UNKNOWN
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(name, style = MaterialTheme.typography.bodyLarge)
             Text(
-                if (ok) "Running" else if (unknown) "Not checked" else state.replaceFirstChar(Char::uppercase),
+                if (ok) okText else if (unknown) "Not checked" else state.replaceFirstChar(Char::uppercase),
                 style = MaterialTheme.typography.bodySmall,
                 color = if (ok || unknown) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,

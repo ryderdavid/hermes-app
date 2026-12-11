@@ -183,6 +183,8 @@ private fun SheetBody(run: Run, actions: ImprovementActions, onNavigate: (NavKey
         run.error?.let { error ->
             Section("What went wrong") {
                 Text(error.summary.ifBlank { "The attempt did not finish." }, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
+                error.plainReason?.let { Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                error.next?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 Text(
                     when {
                         run.promoteFailed -> "Main did not change. The dev build is still there, and you can promote it again."

@@ -92,7 +92,16 @@ data class Build(
 }
 
 @Serializable
-data class RunError(val phase: String? = null, val summary: String = "", @SerialName("log_tail") val logTail: String? = null) {
+data class RunError(
+    val phase: String? = null,
+    val summary: String = "",
+    @SerialName("log_tail") val logTail: String? = null,
+    /** The log's own line that says why, and what to do next (§2; absent on older gateways). */
+    val reason: String? = null,
+    val next: String? = null,
+) {
+    /** The reason, when the gateway found one that says more than the summary. */
+    val plainReason: String? get() = reason?.trim()?.takeIf { it.isNotEmpty() && it != summary.trim() }
     companion object {
         const val PHASE_PROMOTING = "promoting"
         const val PHASE_INTERRUPTED = "interrupted"

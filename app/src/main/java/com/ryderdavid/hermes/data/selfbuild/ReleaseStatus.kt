@@ -74,6 +74,8 @@ data class ReleaseHealth(
     val gateway: String = "unknown",
     val dashboard: String = "unknown",
     @SerialName("dev_gateway") val devGateway: String = "unknown",
+    /** The readiness check: "ok", or what a build is missing on the gateway's machine. */
+    @SerialName("build_ready") val buildReady: String = "unknown",
 )
 
 @Serializable

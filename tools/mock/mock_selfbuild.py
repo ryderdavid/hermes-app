@@ -253,7 +253,7 @@ def rel_status():
                 "waiting": REL["app_waiting"], "waiting_count": len(REL["app_waiting"]), "devices": [], "dev_build": None, "runner_knows": True, "problem": None},
         "not_merged": {"count": len(REL["branches"]), "shown": len(REL["branches"]), "branches": REL["branches"]},
         "runs": {"working": [], "needs_input": [], "ready": [], "failed": []},
-        "health": {"gateway": "ok", "dashboard": "not answering on port 9119" if "down" in REL_MODE else "ok", "dev_gateway": "not running"},
+        "health": {"gateway": "ok", "dashboard": "not answering on port 9119" if "down" in REL_MODE else "ok", "dev_gateway": "not running", "build_ready": "ok"},
         "main_checkout": {"path": REL_REPO, "branch": "local/epic-runner", "expected": "local/epic-runner", "dirty": 0, "ok": True},
         "cut_off": [{"session_id": "s1", "at": time.time() - 1800, "reason": "shutdown"}] if "cutoff" in REL_MODE and not running else [],
         "deploy_waiting": None, "paused": {"since": time.time() - 60, "reason": "Paused by Ryder"} if "paused" in REL_MODE else None,
