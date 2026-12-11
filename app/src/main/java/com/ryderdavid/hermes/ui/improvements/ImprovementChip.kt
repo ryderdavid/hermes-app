@@ -200,6 +200,8 @@ fun ImprovementChip(run: Run, actions: ImprovementActions, modifier: Modifier = 
                     )
                 }
             }
+            val offered = run.build
+            if (model.deviceLine != null && offered != null) DeviceCheckCardLine(offered, model.deviceLine)
             AnimatedVisibility(model.progress != null || model.installBusy) {
                 val progress = model.progress
                 if (progress != null && !model.installBusy) LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())

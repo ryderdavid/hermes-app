@@ -49,6 +49,8 @@ data class ChipModel(
     val installNote: String? = null,
     /** A tonal button between the two: Promote, until the phone runs the build. */
     val tonal: ChipButton? = null,
+    /** What the test device saw of an offered build, in one sentence; null when the gateway sent no check. */
+    val deviceLine: String? = null,
 )
 
 fun metaLine(run: Run): String = listOfNotNull(
@@ -114,7 +116,7 @@ fun chipModel(run: Run, status: InstallStatus?, install: InstallState, selfPacka
             glyph = ChipGlyph.Question,
             asks = run.can(RunAction.ANSWER),
         )
-        RunState.Ready -> withBuild(run, base.copy(detail = chipNotes(build?.notes, base.title), tone = ChipTone.Ready, glyph = if (run.target == BuildTarget.Gateway) ChipGlyph.ReadyGateway else ChipGlyph.Ready), status, install, selfPackage)
+        RunState.Ready -> withBuild(run, base.copy(detail = chipNotes(build?.notes, base.title), deviceLine = build?.deviceCheck?.line, tone = ChipTone.Ready, glyph = if (run.target == BuildTarget.Gateway) ChipGlyph.ReadyGateway else ChipGlyph.Ready), status, install, selfPackage)
         RunState.Promoted -> {
             // A rollback that could not finish leaves the run on main, with the reason (§8).
             val failed = run.error?.summary?.takeIf { it.isNotBlank() }

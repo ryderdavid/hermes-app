@@ -3,6 +3,7 @@ package com.ryderdavid.hermes.ui.improvements
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -25,9 +27,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ryderdavid.hermes.core.network.friendlyMessage
 import com.ryderdavid.hermes.data.selfbuild.Build
@@ -56,6 +61,26 @@ internal fun DeviceCheckLine(build: Build) {
             TextButton(onClick = { showing = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("See the screenshot") }
         }
     }
+    if (showing) DeviceScreenshotDialog(build) { showing = false }
+}
+
+/** The run card's one line (under the summary). A tap shows the screenshot when the device took one. */
+@Composable
+internal fun DeviceCheckCardLine(build: Build, line: String) {
+    val canShow = build.deviceCheck?.hasScreenshot == true && build.id.isNotBlank()
+    var showing by remember(build.id) { mutableStateOf(false) }
+    Text(
+        line,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = if (!canShow) Modifier else Modifier
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClickLabel = "See the screenshot", role = Role.Button) { showing = true }
+            .heightIn(min = 48.dp)
+            .wrapContentHeight(Alignment.CenterVertically),
+    )
     if (showing) DeviceScreenshotDialog(build) { showing = false }
 }
 
