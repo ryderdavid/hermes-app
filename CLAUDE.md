@@ -136,6 +136,9 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 
 ## Releases
 
+Before saying whether an app change is released or waiting, run `hermes release status`: it is
+the one answer (latest release tag, commits waiting for a release, branches not merged).
+
 Version N is `versionName = "3.0.0-compose.N"`, `versionCode = N` in `app/build.gradle.kts`.
 Run every command from `apps/android/`. The steps, in order:
 
