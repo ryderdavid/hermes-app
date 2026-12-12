@@ -265,10 +265,14 @@ data class Run(
     val question: RunQuestion? = null,
     val actions: List<String> = emptyList(),
     val progress: Progress? = null,
+    /** Only from a dev gateway (§10): what this run offers on the main gateway and not here. */
+    @SerialName("main_actions") val mainActions: List<String> = emptyList(),
 ) {
     val state: RunState get() = RunState.fromWire(stateWire)
     val target: BuildTarget? get() = BuildTarget.fromWire(targetWire)
     fun can(action: String): Boolean = action in actions
+    /** The gateway that answered does not do [action]; the main gateway does (§10). */
+    fun onMainOnly(action: String): Boolean = action !in actions && action in mainActions
 
     /** A promote that failed (§8): the dev build is still there and can be promoted again. */
     val promoteFailed: Boolean get() = state == RunState.Failed && error?.phase == RunError.PHASE_PROMOTING
@@ -323,7 +327,12 @@ data class RunList(
     val enabled: Boolean = true,
     /** What the owner can do with the list as a whole (§4). Empty from a gateway that sends none. */
     val actions: List<String> = emptyList(),
-)
+    /** Which gateway answered (§10): "dev", or null for the main gateway and any older one. */
+    val gatewayRole: String? = null,
+) {
+    /** A dev gateway: it shows the main gateway's runs and hands requests to it; it releases nothing. */
+    val fromDevGateway: Boolean get() = gatewayRole == SelfBuildWire.ROLE_DEV
+}
 
 object SelfBuildWire {
     const val EVENT = "selfbuild.run"
@@ -331,6 +340,8 @@ object SelfBuildWire {
     const val ACTION_PROMOTE_ALL = "promote_all"
     const val CHANNEL_DEV = "dev"
     const val CHANNEL_STABLE = "stable"
+    /** `gateway.role` of the list (§10). */
+    const val ROLE_DEV = "dev"
 
     fun run(element: JsonElement?): Run? {
         val o = element.obj ?: return null
@@ -346,6 +357,7 @@ object SelfBuildWire {
         val o = element.obj ?: JsonObject(emptyMap())
         val enabled = (o["enabled"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.lowercase() != "false"
         val actions = o.arrAt("actions")?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content }.orEmpty()
-        return RunList(o.arrAt("runs")?.mapNotNull(::run).orEmpty(), channels(o["channels"]), enabled, actions)
+        val role = (o["gateway"].obj?.get("role") as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+        return RunList(o.arrAt("runs")?.mapNotNull(::run).orEmpty(), channels(o["channels"]), enabled, actions, role)
     }
 }
