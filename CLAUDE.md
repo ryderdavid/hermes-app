@@ -172,8 +172,10 @@ Run every command from `apps/android/`. The steps, in order:
   publish both pre-releases (`selfbuild.repos.app.publish_repos`). Neither installs on a phone, so
   step 6 is still to do after them.
 - The main checkout (`~/Code/hermes-agent`) stays on `local/epic-runner` with no changed files;
-  the release commands refuse otherwise. Work in a worktree under `.worktrees/` and land it with
-  `hermes release land <branch>`. A Hermes chat opened on this folder gets such a worktree itself.
+  the release commands refuse otherwise. Work in a worktree under `.worktrees/`. From a terminal on
+  the Mac, land it with `hermes release land <branch>`. A Hermes chat opened on this folder gets
+  such a worktree itself and cannot land: it hands its branch to `hermes selfbuild submit <branch>`,
+  which checks it, builds it for dev and shows it in Improvements; it reaches main on Promote.
 - There is one Hermes project for this repository, "Hermes Agent" (`hermes-agent-2`). The old
   `hermes-compose` project is archived; its chats are kept.
 - Dev-channel builds (self-build, `docs/self-build-protocol.md`): a debug build made with
