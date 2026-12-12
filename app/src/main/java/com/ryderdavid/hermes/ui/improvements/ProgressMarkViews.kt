@@ -329,6 +329,29 @@ internal fun ProgressMarksList(marks: ProgressMarks, modifier: Modifier = Modifi
     }
 }
 
+/** The beads of an epic run, in the layout of [ProgressMarksList]. Left-out beads come last. */
+@Composable
+internal fun EpicBeadsList(beads: List<com.ryderdavid.hermes.data.selfbuild.EpicBead>, onOpenChat: () -> Unit, modifier: Modifier = Modifier) {
+    val numbered = beads.mapIndexed { index, bead -> index + 1 to bead }.filter { beadMark(it.second.stateWire) != null }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        (numbered.filter { it.second.stateWire != "left_out" } + numbered.filter { it.second.stateWire == "left_out" }).forEach { (number, bead) ->
+            val state = beadMark(bead.stateWire) ?: return@forEach
+            val asked = bead.stateWire == "asked"
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Row(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "${bead.title}, ${beadWords(bead.stateWire)}" }, verticalAlignment = Alignment.Top) {
+                    MarkNode(state, number, 32.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.padding(top = 4.dp)) {
+                        Text(bead.title, style = MaterialTheme.typography.labelLargeEmphasized)
+                        Text("${bead.id} · ${beadWords(bead.stateWire)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (asked) TextButton(onClick = onOpenChat, modifier = Modifier.heightIn(min = 48.dp)) { Text("Open chat", maxLines = 1) }
+            }
+        }
+    }
+}
+
 /** A fix that is on main and on this phone (or live): one row, one green check. */
 @Composable
 internal fun DoneRow(run: Run, marks: ProgressMarks, actions: ImprovementActions) {

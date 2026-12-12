@@ -191,6 +191,10 @@ private fun SheetBody(run: Run, actions: ImprovementActions, onNavigate: (NavKey
         // Where Promote would be: a fix that goes to main with others, or one the main gateway promotes.
         ElsewhereNotes(run, actions)
 
+        if (run.beads.isNotEmpty()) {
+            Section("In this epic") { EpicBeadsList(run.beads, onOpenChat = {}) }
+        }
+
         rememberProgressMarks(run)?.let { marks ->
             Section("How far it has got") { ProgressMarksList(marks) }
         }

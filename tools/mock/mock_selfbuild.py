@@ -420,6 +420,23 @@ def sb_seed(has):
     SB_RUNS["sb_s07"]["built_on"] = [sb_ref(SB_RUNS["sb_s04"])]
     SB_RUNS["sb_s07"]["source"] = {"gateway": "dev", "app": {"channel": "dev", "version": "%s-dev.4" % version(has + 1), "dev_build": 4, "dev_bead": "hc-s04", "dev_commit": "%040x" % 4}}
     SB_RUNS["sb_s04"]["source"] = {"gateway": "main", "app": {"channel": "main", "version": version(has), "dev_build": None, "dev_bead": None, "dev_commit": None}}
+    if os.environ.get("MOCK_SELFBUILD_EPIC", "") == "1":
+        # An epic worked as one run (OpenSpec selfbuild-all-work, mock): one still being worked, one ready.
+        def beads(prefix, rows): return [{"id": "%s.%d" % (prefix, n + 1), "title": title, "state": state} for n, (title, state) in enumerate(rows)]
+        add(8, "working", "app", "Drafts, pins and projects on the chat list", None, age=3 * 3600)
+        working = beads("hermes-agent-q2f", [("Drafts are kept per chat", "done"), ("A draft shows in the chat list", "done"), ("Pin a chat to the top", "done"),
+                                              ("Pinned chats keep their order", "working"), ("Projects fold in the list", "waiting"),
+                                              ("Move a chat between projects", "asked"), ("Search covers drafts", "waiting")])
+        SB_RUNS["sb_s08"].update({"bead_id": "hermes-agent-q2f", "kind": "epic", "entry": "epic", "beads": working,
+                                  "epic": {"id": "hermes-agent-q2f", "title": "Drafts, pins and projects on the chat list", "done": 3, "total": 7},
+                                  "phase_text": "Working on hermes-agent-q2f.4: Pinned chats keep their order",
+                                  "request": "/epic start hermes-agent-q2f"})
+        add(9, "ready", "app", "Voice input everywhere a message is typed", dev(9, "app", "Voice input in the composer, the search field and the improvement form"), age=1800)
+        ready = beads("hermes-agent-v7c", [("Voice input in the composer", "done"), ("Voice input in search", "done"), ("Voice input in New improvement", "done"),
+                                            ("Hold to talk", "done"), ("Voice input on the lock screen", "left_out")])
+        SB_RUNS["sb_s09"].update({"bead_id": "hermes-agent-v7c", "kind": "epic", "entry": "epic", "beads": ready,
+                                  "epic": {"id": "hermes-agent-v7c", "title": "Voice input everywhere a message is typed", "done": 4, "total": 5},
+                                  "request": "/epic start hermes-agent-v7c"})
     stable["current"], stable["previous"] = newer, sb_build("app", "stable", version(has), 199, "- Home shows running chats.", age=86400)
     SB_CHANNELS["gateway"]["stable"]["current"] = live
     SB_CHANNELS["app"]["dev"]["current"] = SB_RUNS["sb_s07"]["build"]

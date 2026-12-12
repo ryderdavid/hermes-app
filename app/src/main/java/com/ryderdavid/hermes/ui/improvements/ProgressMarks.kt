@@ -190,3 +190,26 @@ fun justCompleted(before: MarkState?, now: MarkState): Boolean =
 
 /** "2 fixes are on main but not on this phone". */
 fun updateBarText(count: Int): String = "$count ${if (count == 1) "fix is" else "fixes are"} on main but not on this phone"
+
+/** The mark an epic's bead is drawn with; null for a state this app does not know. */
+fun beadMark(state: String): MarkState? = when (state) {
+    "done" -> MarkState.Done
+    "working" -> MarkState.Doing
+    "waiting" -> MarkState.Todo
+    "asked" -> MarkState.Unknown
+    "left_out" -> MarkState.NotTried
+    else -> null
+}
+
+/** A bead's state in words, so that the mark's shape and colour are never the only signal. */
+fun beadWords(state: String): String = when (state) {
+    "done" -> "Done"
+    "working" -> "Being worked on"
+    "waiting" -> "Not started"
+    "asked" -> "Waiting for your answer"
+    "left_out" -> "Left out"
+    else -> ""
+}
+
+/** "Epic · 6 of 10 done". */
+fun epicLine(done: Int, total: Int): String = "Epic · $done of $total done"
