@@ -17,11 +17,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
+
+/**
+ * The chat's own composer (same draft, attachments, model and send), for a
+ * workspace that keeps the person talking to Hermes without leaving it. Null
+ * outside a chat screen.
+ */
+val LocalChatComposer = compositionLocalOf<(@Composable (Modifier) -> Unit)?> { null }
 
 /**
  * A full-screen workspace over the chat for a surface that needs the whole
