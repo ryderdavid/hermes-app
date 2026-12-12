@@ -57,7 +57,7 @@ data class ChipModel(
 
 fun metaLine(run: Run): String = listOfNotNull(
     run.beadId?.takeIf { it.isNotBlank() },
-    run.target?.label,
+    run.epic?.let { epicLine(it.done, it.total) } ?: run.target?.label,
     if (run.attempt > 1) "Attempt ${run.attempt}" else null,
 ).joinToString(" · ")
 

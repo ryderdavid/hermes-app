@@ -286,6 +286,14 @@ data class QuestionOption(val id: String = "", val label: String = "")
 @Serializable
 data class RunQuestion(val text: String = "", val options: List<QuestionOption> = emptyList())
 
+/** An epic worked as one run (OpenSpec `selfbuild-all-work`, mock): how many of its beads are done. */
+@Serializable
+data class RunEpic(val id: String = "", val title: String = "", val done: Int = 0, val total: Int = 0)
+
+/** One bead of an epic run. [stateWire] is `waiting`, `working`, `done`, `asked` or `left_out`. */
+@Serializable
+data class EpicBead(val id: String = "", val title: String = "", @SerialName("state") val stateWire: String = "")
+
 @Serializable
 data class Run(
     val id: String = "",
@@ -316,6 +324,11 @@ data class Run(
     @SerialName("waits_for") val waitsFor: List<BuiltOn> = emptyList(),
     /** Only from a dev gateway (§10): what this run offers on the main gateway and not here. */
     @SerialName("main_actions") val mainActions: List<String> = emptyList(),
+    /** How the work arrived: `submit` or `epic`. Absent: a request. */
+    val entry: String? = null,
+    /** Only on an epic run. */
+    val epic: RunEpic? = null,
+    val beads: List<EpicBead> = emptyList(),
 ) {
     val state: RunState get() = RunState.fromWire(stateWire)
     val target: BuildTarget? get() = BuildTarget.fromWire(targetWire)

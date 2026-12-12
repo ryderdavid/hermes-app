@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.improvements
 
+import com.ryderdavid.hermes.data.selfbuild.EpicBead
 import com.ryderdavid.hermes.data.selfbuild.ProgressDevice
 import com.ryderdavid.hermes.data.selfbuild.ProgressMain
 import com.ryderdavid.hermes.data.selfbuild.Run
@@ -190,3 +191,48 @@ fun justCompleted(before: MarkState?, now: MarkState): Boolean =
 
 /** "2 fixes are on main but not on this phone". */
 fun updateBarText(count: Int): String = "$count ${if (count == 1) "fix is" else "fixes are"} on main but not on this phone"
+
+/** The mark an epic's bead is drawn with; null for a state this app does not know. */
+fun beadMark(state: String): MarkState? = when (state) {
+    "done" -> MarkState.Done
+    "working" -> MarkState.Doing
+    "waiting" -> MarkState.Todo
+    "asked" -> MarkState.Unknown
+    "left_out" -> MarkState.NotTried
+    else -> null
+}
+
+/** A bead's state in words, so that the mark's shape and colour are never the only signal. */
+fun beadWords(state: String): String = when (state) {
+    "done" -> "Done"
+    "working" -> "Being worked on"
+    "waiting" -> "Not started"
+    "asked" -> "Waiting for your answer"
+    "left_out" -> "Left out"
+    else -> ""
+}
+
+/** One row of "In this epic": a bead, its own number in the epic, its mark and its state in words. */
+data class EpicBeadRow(val number: Int, val bead: EpicBead, val mark: MarkState, val words: String) {
+    /** A question about it waits in the chat the epic run was started in: its row opens that chat. */
+    val asked: Boolean get() = bead.stateWire == "asked"
+    /** The line under the title. */
+    val detail: String get() = "${bead.id} · $words"
+    /** What a screen reader says for the row: "title, state". */
+    val sentence: String get() = "${bead.title}, $words"
+}
+
+/**
+ * The rows of "In this epic" in the order they are shown: as the gateway sent them, with the
+ * left-out beads last. A bead keeps its own number in the epic wherever its row is, so a
+ * not-started bead's ring shows that number. A bead in a state this app does not know has no row.
+ */
+fun epicBeadRows(beads: List<EpicBead>): List<EpicBeadRow> {
+    val rows = beads.mapIndexedNotNull { index, bead ->
+        beadMark(bead.stateWire)?.let { EpicBeadRow(index + 1, bead, it, beadWords(bead.stateWire)) }
+    }
+    return rows.filter { it.mark != MarkState.NotTried } + rows.filter { it.mark == MarkState.NotTried }
+}
+
+/** "Epic · 6 of 10 done". */
+fun epicLine(done: Int, total: Int): String = "Epic · $done of $total done"

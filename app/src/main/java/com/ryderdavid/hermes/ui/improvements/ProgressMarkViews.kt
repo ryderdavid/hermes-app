@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.QuestionMark
@@ -70,6 +71,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ryderdavid.hermes.data.selfbuild.Build
+import com.ryderdavid.hermes.data.selfbuild.EpicBead
 import com.ryderdavid.hermes.data.selfbuild.ProgressDevice
 import com.ryderdavid.hermes.data.selfbuild.Run
 import com.ryderdavid.hermes.data.selfbuild.SelfBuildWire
@@ -324,6 +326,47 @@ internal fun ProgressMarksList(marks: ProgressMarks, modifier: Modifier = Modifi
                     Text(mark.label, style = MaterialTheme.typography.labelLargeEmphasized)
                     Text(mark.detail.trim().trimEnd('.') + ".", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The beads of an epic run, in the layout of [ProgressMarksList]. Left-out beads come last.
+ * The whole row of a bead that waits for an answer is a button that opens the chat the epic run
+ * was started in ([onOpenChat]; null when the run names no chat, and then the row is plain).
+ */
+@Composable
+internal fun EpicBeadsList(beads: List<EpicBead>, onOpenChat: (() -> Unit)?, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        epicBeadRows(beads).forEach { row ->
+            val opens = row.asked && onOpenChat != null
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .then(
+                        // Deviation (design.md, "Material Expressive conformance"): a row of this list that is a
+                        // button, not an M3 list item, so that it keeps the layout of the marks around it.
+                        // 48 dp is the accessibility floor for a touch target.
+                        if (opens) Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable(role = Role.Button, onClickLabel = "Open the chat to answer", onClick = { onOpenChat?.invoke() })
+                        else Modifier,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(Modifier.weight(1f).clearAndSetSemantics { contentDescription = row.sentence }, verticalAlignment = Alignment.Top) {
+                    MarkNode(row.mark, row.number, 32.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.padding(top = 4.dp)) {
+                        Text(row.bead.title, style = MaterialTheme.typography.labelLargeEmphasized)
+                        Text(row.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                // The arrow says the row goes somewhere; the row itself is the button. The icon is M3's default
+                // 24 dp, and its gap is the list's own 12 dp between a mark and its text.
+                if (opens) Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.padding(start = 12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
