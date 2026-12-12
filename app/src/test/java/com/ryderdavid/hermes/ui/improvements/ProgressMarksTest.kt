@@ -108,7 +108,11 @@ class ProgressMarksTest {
         val marks = progressMarks(appRun("promoted", onMain(36, device = away), released(36)), phone(36))!!
         assertEquals(MarkState.NotTried, marks.device.state)
         assertEquals("Not tried: the test device is away", marks.device.text)
-        assertEquals("Test device: Not tried on a device: the test device is away.", marks.device.sentence)
+        // The row under "Test device" does not say "device" again.
+        assertEquals("Not tried: the test device is away.", marks.device.detail)
+        assertEquals("Test device: Not tried: the test device is away.", marks.device.sentence)
+        val unset = progressMarks(appRun("ready", Progress(ProgressDevice("not_tried"), ProgressMain())), null)!!.device
+        assertEquals("Not tried: no test device is set.", unset.detail)
         assertTrue(marks.done)
         // A state this app does not know is not a pass either.
         assertEquals(MarkState.NotTried, progressMarks(appRun("ready", Progress(ProgressDevice("teleported"), ProgressMain())), null)!!.device.state)
