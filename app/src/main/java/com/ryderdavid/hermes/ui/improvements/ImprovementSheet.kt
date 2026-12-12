@@ -114,7 +114,7 @@ fun ImprovementSheet(runId: String, actions: ImprovementActions, onNavigate: (Na
                     }
                     // TooltipIconButton puts its modifier on the inner button, not on the
                     // TooltipBox that is this Box's child, so the alignment lives on a wrapper.
-                    Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                    Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) {
                         TooltipIconButton(Icons.Rounded.Close, "Close", onDismiss)
                     }
                 }
