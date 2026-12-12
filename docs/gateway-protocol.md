@@ -80,6 +80,13 @@ The `@Hermes` tag, the `selfbuild.*` methods, the `selfbuild.run` event and the
 `/api/selfbuild/*` routes are specified in
 [docs/self-build-protocol.md](../../../docs/self-build-protocol.md) at the repository root.
 
+Since 2026-12-12 a run can arrive finished (section 16 of
+`docs/self-build-protocol.md`). A chat's submitted branch has entry `submit`; an epic run has
+entry `epic`, with `epic` (`id`, `title`, `done`, `total`) and `beads` (`id`, `title`, `state`).
+An epic run started in this repository is delivered through self-build as one run: no branch is
+pushed and no pull request is opened. The whole epic is checked and built for dev once and shown
+as one card in Improvements, and it reaches main on Promote, which also closes its beads.
+
 ## Assist (WS, optional)
 Full contract: [docs/assist-protocol.md](../../../docs/assist-protocol.md) at the repository root. `-32601` on `assist.settings.get` means the gateway has no assist service; the app then hides every assist control.
 - `assist.settings.get|set` → `{route{quick_model,judge_model,candidates[]}, enrich{eagerness 0-4}, capture{mode,wiki_path,available}, drift{available}, mindmap{folder,available}}`.
