@@ -309,6 +309,11 @@ data class Run(
     val source: RunSource? = null,
     /** The waiting fixes this one was built on when it was filed (§12). Empty: an ordinary fix. */
     @SerialName("built_on") val builtOn: List<BuiltOn> = emptyList(),
+    /**
+     * The fixes of [builtOn] that are not on main now (§13). While there is one the run has no
+     * `promote`: it goes to main with them (Release together) or after them.
+     */
+    @SerialName("waits_for") val waitsFor: List<BuiltOn> = emptyList(),
     /** Only from a dev gateway (§10): what this run offers on the main gateway and not here. */
     @SerialName("main_actions") val mainActions: List<String> = emptyList(),
 ) {

@@ -58,6 +58,16 @@ class SelfBuildClientTest {
     }
 
     @Test
+    fun `a run says which fixes it waits for, and an older gateway's run waits for none`() {
+        fun run(json: String) = SelfBuildWire.run(HermesJson.parseToJsonElement("""{"id":"sb_2","state":"ready"$json}"""))!!
+        val waiting = run(""","actions":["abandon"],"built_on":[{"run_id":"sb_1","bead_id":"hermes-agent-abc","title":"The send button"}],"waits_for":[{"run_id":"sb_1","bead_id":"hermes-agent-abc","title":"The send button"}]""")
+        assertEquals(listOf("sb_1"), waiting.waitsFor.map { it.runId })
+        assertFalse(waiting.can(RunAction.PROMOTE))
+        assertTrue(run(""","actions":["promote"],"built_on":[],"waits_for":[]""").waitsFor.isEmpty())
+        assertTrue(run(""","actions":["promote"]""").waitsFor.isEmpty())
+    }
+
+    @Test
     fun `a source without an app, from the main app, and a missing one`() {
         fun source(json: String) = SelfBuildWire.run(HermesJson.parseToJsonElement("""{"id":"sb_1","state":"ready"$json}"""))!!.source
         assertEquals("Sent on the main gateway", source(""","source":{"gateway":"main","app":null}""")!!.line)
