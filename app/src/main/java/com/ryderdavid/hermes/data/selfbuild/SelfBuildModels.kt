@@ -286,7 +286,7 @@ data class QuestionOption(val id: String = "", val label: String = "")
 @Serializable
 data class RunQuestion(val text: String = "", val options: List<QuestionOption> = emptyList())
 
-/** An epic worked as one run (OpenSpec `selfbuild-all-work`, mock): how many of its beads are done. */
+/** An epic worked as one run (docs/self-build-protocol.md §16): how many of its beads are done. */
 @Serializable
 data class RunEpic(val id: String = "", val title: String = "", val done: Int = 0, val total: Int = 0)
 

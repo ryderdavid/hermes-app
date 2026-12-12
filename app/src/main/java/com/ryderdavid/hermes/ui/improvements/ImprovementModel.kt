@@ -273,7 +273,15 @@ fun timeline(run: Run): List<TimelineStep> {
             run.interrupted -> if (run.build != null) RunState.Ready else RunState.Working
             else -> RunState.fromWire(run.error?.phase).takeIf { it != RunState.Unknown } ?: RunState.Working
         }
-        RunState.NeedsInput, RunState.Unknown -> if (run.build != null) RunState.Ready else RunState.Filing
+        RunState.Unknown -> if (run.build != null) RunState.Ready else RunState.Filing
+        RunState.NeedsInput -> when {
+            run.build != null -> RunState.Ready
+            // Filed and targeted: the question came during the work or at the checks.
+            // A submit or epic entry has no worker round, so it waits at the checks.
+            !run.beadId.isNullOrBlank() && run.target != null ->
+                if (run.entry == "submit" || run.entry == "epic") RunState.Checking else RunState.Working
+            else -> RunState.Filing
+        }
         RunState.Abandoned -> if (run.build != null) RunState.Ready else RunState.Working
         RunState.RolledBack -> RunState.Ready
         RunState.Promoting -> RunState.Promoted
