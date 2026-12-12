@@ -34,6 +34,13 @@ class TestDeviceLinkTest {
         assertEquals(9555, again.effectiveDashboardPort)
     }
 
+    @Test fun aDashboardThatAsksForNoSignInOpensItsSocketWithoutOne() {
+        // The mock in tools/mock has no sign-in: a hand-over can say so, and the socket still opens.
+        val mock = Provision.parse("""{"token":"t","host":"10.0.2.2","port":18877,"dashboard_port":18878,"dashboard_proxied":true}""")!!
+        assertTrue(mock.connection().usesWebSocket(mock.secrets().dashboardPassword))
+        assertFalse(Provision.parse("""{"token":"t","host":"10.0.2.2","port":18877,"dashboard_port":18878}""")!!.connection().usesWebSocket(null))
+    }
+
     @Test fun aFileThatIsNotAHandOverIsIgnored() {
         assertNull(Provision.parse(""))
         assertNull(Provision.parse("not json"))

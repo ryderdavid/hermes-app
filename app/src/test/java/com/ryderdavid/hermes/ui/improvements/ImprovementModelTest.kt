@@ -198,8 +198,8 @@ class ImprovementModelTest {
         assertEquals(ChipButton(ChipAction.Promote, PROMOTE_AGAIN_LABEL), onIt.primary)
         // It waits on the person, so it is not filed under history.
         assertTrue(needsYou(failed))
-        assertEquals(listOf(failed), groupRuns(listOf(failed)).needsYou)
-        assertTrue(groupRuns(listOf(failed)).history.isEmpty())
+        assertEquals(listOf(failed), groupRuns(listOf(failed), null).needsYou)
+        assertTrue(groupRuns(listOf(failed), null).let { it.done + it.closed + it.inProgress }.isEmpty())
         assertEquals("Promotion failed", timeline(failed).last().label)
     }
 
@@ -299,11 +299,16 @@ class ImprovementModelTest {
 
     @Test fun runsAreGroupedForThePageAndCountedForTheBadge() {
         val runs = RunState.entries.filter { it != RunState.Unknown }.map { run(it.wire).copy(id = it.wire) }
-        val groups = groupRuns(runs)
-        assertEquals(listOf("needs_input", "ready"), groups.needsYou.map { it.id })
-        assertEquals(listOf("filing", "working", "checking", "building", "promoting"), groups.inProgress.map { it.id })
-        assertEquals(listOf("promoted", "failed", "abandoned", "rolled_back"), groups.history.map { it.id })
-        assertEquals(runs.size, groups.needsYou.size + groups.inProgress.size + groups.history.size)
+        // The promoted run here is a gateway fix: promoting it is the deploy, so it is done.
+        val gateway = runs.map { if (it.id == "promoted") it.copy(targetWire = "gateway") else it }
+        val groups = groupRuns(gateway, null)
+        assertEquals(listOf("needs_input"), groups.needsYou.map { it.id })
+        // A ready fix is under way, not a question: it is listed with what is in progress.
+        assertEquals(listOf("filing", "working", "checking", "building", "ready", "promoting"), groups.inProgress.map { it.id })
+        assertEquals(listOf("promoted"), groups.done.map { it.id })
+        assertEquals(listOf("failed", "abandoned", "rolled_back"), groups.closed.map { it.id })
+        assertEquals(runs.size, groups.needsYou.size + groups.inProgress.size + groups.done.size + groups.closed.size)
+        // The badge still counts what waits on the person: the question and the ready fix.
         assertEquals(2, needsYouCount(runs))
     }
 

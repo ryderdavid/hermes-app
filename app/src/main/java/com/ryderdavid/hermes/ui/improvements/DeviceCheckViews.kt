@@ -94,7 +94,7 @@ private sealed interface Shot {
 }
 
 @Composable
-private fun DeviceScreenshotDialog(build: Build, onDismiss: () -> Unit) {
+internal fun DeviceScreenshotDialog(build: Build, onDismiss: () -> Unit) {
     val dashboard = LocalWorkspace.current.dashboard
     val shot by produceState<Shot>(Shot.Loading, build.id) {
         value = runCatching {

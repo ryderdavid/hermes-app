@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build as OsBuild
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.ryderdavid.hermes.core.network.DashboardApi
@@ -44,6 +45,10 @@ class ApkInstaller(private val context: Context, private val scope: CoroutineSco
     /** Package name -> the versionName installed on this phone, for the main and the dev app. */
     val installed: StateFlow<Map<String, String?>> = _installed.asStateFlow()
 
+    private val _installedRelease = MutableStateFlow<InstalledRelease?>(null)
+    /** The release app on this phone, with its version code; null when it is not installed. */
+    val installedRelease: StateFlow<InstalledRelease?> = _installedRelease.asStateFlow()
+
     private val jobs = ConcurrentHashMap<String, Job>()
     /** A build waiting for "Install unknown apps" to be allowed; continued when the app is back in front. */
     @Volatile private var waitingForPermission: Pair<Build, DashboardApi>? = null
@@ -69,6 +74,12 @@ class ApkInstaller(private val context: Context, private val scope: CoroutineSco
 
     fun refreshInstalled() {
         _installed.value = CHANNEL_PACKAGES.associateWith(::installedVersion)
+        _installedRelease.value = try {
+            val info = context.packageManager.getPackageInfo(MAIN_PACKAGE, 0)
+            InstalledRelease(PackageInfoCompat.getLongVersionCode(info).takeIf { it > 0 }, info.versionName)
+        } catch (e: PackageManager.NameNotFoundException) {
+            null
+        }
     }
 
     fun installedVersion(packageName: String): String? = try {

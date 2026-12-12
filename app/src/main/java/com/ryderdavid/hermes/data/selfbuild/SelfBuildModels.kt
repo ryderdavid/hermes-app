@@ -167,6 +167,8 @@ data class Build(
     val apk: ApkInfo? = null,
     val gateway: GatewayInfo? = null,
     @SerialName("device_check") val deviceCheck: DeviceCheck? = null,
+    /** A change to both halves: the other half's build (§2 `build.also`). */
+    val also: List<Build> = emptyList(),
 ) {
     val target: BuildTarget? get() = BuildTarget.fromWire(targetWire)
     /** An app build this phone can download and install. */
@@ -285,6 +287,10 @@ data class Run(
                 else -> ProgressMain()
             },
         )
+
+    /** True when the fix changes the app, alone or with the gateway: its third mark is "This phone". */
+    val hasAppHalf: Boolean
+        get() = target == BuildTarget.App || build?.let { b -> (listOf(b) + b.also).any { it.target == BuildTarget.App } } == true
 
     /** The title, or the request without its mention while the gateway is still naming it. */
     val displayTitle: String

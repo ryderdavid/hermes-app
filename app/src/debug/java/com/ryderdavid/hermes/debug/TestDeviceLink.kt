@@ -52,10 +52,13 @@ internal data class Provision(
     @SerialName("dashboard_username") val dashboardUsername: String? = null,
     @SerialName("api_key") val apiKey: String = "",
     @SerialName("dashboard_password") val dashboardPassword: String? = null,
+    /** A dashboard that asks for no sign-in (the mock in tools/mock): the socket opens without one. */
+    @SerialName("dashboard_proxied") val dashboardProxied: Boolean = false,
 ) {
     fun connection() = Connection(
         id = TEST_DEVICE_SERVER_ID, label = label.ifBlank { host }, host = host, port = port, useHttps = false,
         dashboardPort = dashboardPort, dashboardUsername = dashboardUsername?.takeIf { it.isNotBlank() },
+        dashboardProxied = dashboardProxied,
     )
 
     fun secrets() = ConnectionSecrets(apiKey, dashboardPassword?.takeIf { it.isNotEmpty() })

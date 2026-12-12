@@ -4,6 +4,7 @@ import asyncio, hashlib, itertools, sys, time
 def init(host):
     """Borrows the dashboard mock's transcript store and helpers."""
     globals().update({k: host[k] for k in ("record", "stored", "TRANSCRIPTS", "BRANCH_TITLES", "hms", "Raw")})
+    if os.environ.get("MOCK_SELFBUILD_SEED", "").isdigit() and not SB_RUNS: sb_seed(int(os.environ["MOCK_SELFBUILD_SEED"]))
 
 def handles(method, params):
     if (method or "").startswith("selfbuild."): return True
@@ -31,6 +32,8 @@ async def rpc(method, params):
 #   MOCK_SELFBUILD_SCREENSHOT=<png>  the test device's screenshot served for a build that was opened on it
 #                               (else a small generated picture). A request with the word "locked" is "not tried".
 #   MOCK_SELFBUILD_VERSION=<v>  that APK's versionName (default 3.0.0-compose.16-dev.2)
+#   MOCK_SELFBUILD_SEED=<n>     start with runs at every stage, for a phone whose release app is 3.0.0-compose.<n>:
+#                               one fix released before that, one after it, a live gateway fix, two ready on dev
 #   MOCK_PUSH=0                 answer as a gateway without /api/push (404)
 #   MOCK_PUSH_FCM=1             /api/push says Firebase is available; else registering is a 409
 #   MOCK_PUSH_PROJECT=<id>      the Firebase project the mock gateway claims (default mock-project)
@@ -76,6 +79,10 @@ def sb_shot():
     def chunk(kind, data): return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 90, 160, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
+def sb_release_number(version):
+    m = _re.search(r"-compose\.(\d+)$", version or "")
+    return int(m.group(1)) if m else None
+
 def sb_build(target, channel, version, n, notes, bead="hc-m00", attempt=1, age=0, device=None):
     b = {"id": f"{target}-{'dev' if channel == 'dev' else 'main'}-{n:04d}", "target": target, "channel": channel, "version": version,
          "tag": f"dev/{bead}-{attempt}" if channel == "dev" else f"v{version}", "commit": hashlib.sha1(f"{target}{n}".encode()).hexdigest(),
@@ -83,7 +90,8 @@ def sb_build(target, channel, version, n, notes, bead="hc-m00", attempt=1, age=0
     if device is not None: b["device_check"] = sb_device(*device)   # absent on the older builds, as from an older gateway
     if target == "app":
         sha, size = sb_apk_facts()
-        b["apk"] = {"sha256": sha, "size": size, "package": DEV_PKG if channel == "dev" else MAIN_PKG}
+        b["apk"] = {"sha256": sha, "size": size, "package": DEV_PKG if channel == "dev" else MAIN_PKG,
+                    "version_code": 30000000 if channel == "dev" else sb_release_number(version)}
     else:
         b["gateway"] = {"url": "http://10.0.2.2:9121" if channel == "dev" else "http://10.0.2.2:18778", "api_port": 8652 if channel == "dev" else 8642, "healthy": True}
     return b
@@ -124,8 +132,35 @@ def sb_actions(run):
             actions.append("rollback")
     return actions
 
+SB_DEV = {}            # run id -> the dev build a promote replaced (the gateway's `_dev_build`)
+SB_WITH = {}           # run id -> how many fixes its release carried
+
+def sb_progress(run):
+    """`progress` (protocol §2): the latest device check that was tried, and whether the fix is on main."""
+    if run["state"] in ("abandoned", "rolled_back"): return None
+    build = run.get("build"); device = None
+    if build:
+        released = build["channel"] == "stable"
+        sources = ([("release", build)] if released else []) + [("dev", SB_DEV.get(run["id"]) if released else build)]
+        checks = [(s, b["device_check"]) for s, b in sources if b and b.get("device_check")]
+        tried = next(((s, c) for s, c in checks if c["state"] in ("passed", "failed")), None) or (checks[-1] if checks else None)
+        source, check = tried or ("dev", {"state": "not_tried", "reason": "no result was recorded for this build"})
+        device = {**{k: check.get(k) or "" for k in ("state", "seen", "device", "android", "reason")}, "from": source}
+    if run["state"] == "promoted" and build and build["channel"] == "stable":
+        main = {"state": "done", "version": build["version"], "version_code": (build.get("apk") or {}).get("version_code"),
+                "tag": build["tag"], "at": build["created_at"], "with": SB_WITH.get(run["id"], 1)}
+    elif run["state"] == "promoting": main = {"state": "doing"}
+    elif run["state"] == "failed" and (run.get("error") or {}).get("phase") == "promoting": main = {"state": "failed"}
+    else: main = {"state": "todo"}
+    return {"device": device, "main": main}
+
+def sb_seen(run):
+    """The run as a client sees it now."""
+    run["actions"] = sb_actions(run); run["progress"] = sb_progress(run)
+    return run
+
 async def sb_tell(run):
-    run["updated_at"] = time.time(); run["actions"] = sb_actions(run)
+    run["updated_at"] = time.time(); sb_seen(run)
     sid = (run.get("origin") or {}).get("session_id")
     params = {"type": "selfbuild.run", "payload": {"run": run, "channels": SB_CHANNELS}}
     if sid: params["session_id"] = sid
@@ -213,19 +248,50 @@ async def sb_promote(run):
                         "log_tail": "hermes apk sign: the signing request was declined"}
         run["state"] = "failed"; run["phase_text"] = None; await sb_tell(run); return
     n = next(SB_BUILD_IDS)
-    version = "3.0.0-compose.17" if target == "app" else "0.14.3"
+    # The next release after what main runs: release numbers only go up.
+    version = "3.0.0-compose.%d" % ((sb_release_number(SB_CHANNELS["app"]["stable"]["current"]["version"]) or 16) + 1) if target == "app" else "0.14.3"
+    SB_DEV[rid] = run["build"]
     build = sb_build(target, "stable", version, n, run["build"]["notes"], run["bead_id"], run["attempt"],
-                     device=("passed", "main") if target == "app" else None)
+                     device=("passed", "first_run") if target == "app" else None)
     ch = SB_CHANNELS[target]["stable"]; ch["previous"], ch["current"] = ch["current"], build
     run["build"] = build; run["error"] = None; run["state"] = "promoted"; run["phase_text"] = None
     SB_LOGS[rid].append(f"[{hms(time.time())}] promoted: {build['version']} is on main")
     if (run.get("origin") or {}).get("session_id"): record(run["origin"]["session_id"], "assistant", f"Promoted {run['bead_id']} to main: {build['version']}.")
     await sb_tell(run)
 
+def sb_seed(has):
+    """MOCK_SELFBUILD_SEED=<n>: runs at every stage for a phone whose release app is 3.0.0-compose.<n>.
+    One fix released before that (done on that phone), one after it (on main, not on the phone), a
+    gateway fix that is live, and two that are ready on dev, one of them not tried on the device."""
+    def version(n): return "3.0.0-compose.%d" % n
+    stable = SB_CHANNELS["app"]["stable"]
+    def add(i, state, target, title, build, dev=None, age=0):
+        rid = "sb_s%02d" % i
+        SB_RUNS[rid] = {"id": rid, "created_at": time.time() - age, "updated_at": time.time() - age, "state": state, "target": target, "kind": "bug",
+                        "title": title, "request": "@Hermes " + title[0].lower() + title[1:], "bead_id": "hc-s%02d" % i, "origin": None,
+                        "phase_text": None, "attempt": 1, "build": build, "error": None, "question": None, "actions": []}
+        SB_LOGS[rid] = [f"[{hms(time.time() - age)}] seeded: {state}"]
+        if dev: SB_DEV[rid] = dev
+    def dev(i, target, title, device=("passed", "connected")):
+        return sb_build(target, "dev", "%s-dev.%d" % (version(has + 1), i) if target == "app" else "0.14.3-dev.%d" % i, 100 + i, "- " + title + ".", "hc-s%02d" % i, device=device)
+    def released(i, n, title, age):
+        return sb_build("app", "stable", version(n), 200 + i, "- " + title + ".", "hc-s%02d" % i, age=age, device=("passed", "first_run"))
+    older, newer = released(1, has - 1, "Archived projects folded by default", 5 * 86400), released(2, has + 1, "Model picker no longer flickers", 3600)
+    add(1, "promoted", "app", "Archived projects folded by default", older, dev(1, "app", "Archived projects folded by default"), age=5 * 86400)
+    add(2, "promoted", "app", "Model picker no longer flickers", newer, dev(2, "app", "Model picker no longer flickers"), age=3600)
+    live = sb_build("gateway", "stable", "0.14.2", 203, "- Sessions resume after a restart.", "hc-s03", age=2 * 86400)
+    add(3, "promoted", "gateway", "Sessions resume after a restart", live, dev(3, "gateway", "Sessions resume after a restart"), age=2 * 86400)
+    add(4, "ready", "app", "Promote button on the project page", dev(4, "app", "Promote button on the project page"), age=900)
+    add(5, "ready", "app", "Shorter titles in the chat list",
+        dev(5, "app", "Shorter titles in the chat list", ("not_tried", "", "the test device is away", "Plug it in, or leave it: the build is still offered.")), age=600)
+    stable["current"], stable["previous"] = newer, sb_build("app", "stable", version(has), 199, "- Home shows running chats.", age=86400)
+    SB_CHANNELS["gateway"]["stable"]["current"] = live
+    SB_CHANNELS["app"]["dev"]["current"] = SB_RUNS["sb_s05"]["build"]
+
 def sb_list(limit=50, include_closed=True):
     runs = sorted(SB_RUNS.values(), key=lambda r: -r["created_at"])
     if not include_closed: runs = [r for r in runs if r["state"] not in ("promoted", "failed", "abandoned", "rolled_back")]
-    for r in runs: r["actions"] = sb_actions(r)
+    for r in runs: sb_seen(r)
     return {"runs": runs[:int(limit or 50)], "channels": SB_CHANNELS, "enabled": SB_ENABLED[0]}
 
 async def sb_finish_stable_rollback(target, run):

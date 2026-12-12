@@ -61,7 +61,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ryderdavid.hermes.data.selfbuild.Run
+import com.ryderdavid.hermes.data.selfbuild.RunState
+import com.ryderdavid.hermes.data.selfbuild.SelfBuildWire
 import com.ryderdavid.hermes.data.update.InstallState
+import com.ryderdavid.hermes.data.update.InstallStatus
 import com.ryderdavid.hermes.ui.surfaces.rememberReducedMotion
 import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 import com.ryderdavid.hermes.ui.util.LocalAppContainer
@@ -100,11 +103,17 @@ fun rememberChipModel(run: Run): ChipModel {
     val installer = LocalAppContainer.current.installer
     val states by installer.states.collectAsStateWithLifecycle()
     val installed by installer.installed.collectAsStateWithLifecycle()
+    val release by installer.installedRelease.collectAsStateWithLifecycle()
     val self = LocalContext.current.packageName
     val build = run.build
     val install = build?.let { states[it.id] } ?: InstallState.Idle
-    return remember(run, install, installed, self) {
-        chipModel(run, build?.takeIf { it.installable }?.let(installer::status), install, self)
+    return remember(run, install, installed, release, self) {
+        val marks = progressMarks(run, release)
+        // A release this phone already has, or has passed, is installed: never offered again.
+        val status = build?.takeIf { it.installable }?.let {
+            if (marks?.done == true && it.channel == SelfBuildWire.CHANNEL_STABLE) InstallStatus.Installed else installer.status(it)
+        }
+        chipModel(run, status, install, self, marks)
     }
 }
 
@@ -200,8 +209,11 @@ fun ImprovementChip(run: Run, actions: ImprovementActions, modifier: Modifier = 
                     )
                 }
             }
+            // The three marks say what the test device saw; a card without them keeps the one line.
+            val marks = rememberProgressMarks(run)?.takeIf { !asking && (run.state != RunState.Failed || run.promoteFailed) }
             val offered = run.build
-            if (model.deviceLine != null && offered != null) DeviceCheckCardLine(offered, model.deviceLine)
+            if (marks != null) ProgressMarksRow(run, marks)
+            else if (model.deviceLine != null && offered != null) DeviceCheckCardLine(offered, model.deviceLine)
             AnimatedVisibility(model.progress != null || model.installBusy) {
                 val progress = model.progress
                 if (progress != null && !model.installBusy) LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
