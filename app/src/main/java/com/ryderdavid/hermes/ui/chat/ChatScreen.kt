@@ -355,6 +355,48 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     val density = androidx.compose.ui.platform.LocalDensity.current
     var composerAreaPx by remember { mutableIntStateOf(0) }
     val composerArea = with(density) { composerAreaPx.toDp() }
+    // One composer for the chat and for workspaces opened from it (a canvas): the same draft,
+    // attachments and model.
+    val chatComposer: @Composable (Modifier, Boolean) -> Unit = { modifier, inWorkspace ->
+        Composer(
+            text = text,
+            onTextChange = onTextChange,
+            attachments = composer.attachments,
+            attaching = composer.attaching,
+            running = state.running,
+            canSend = text.text.isNotBlank() || composer.attachments.isNotEmpty(),
+            sendOnEnter = settings.sendOnEnter,
+            modelLabel = com.ryderdavid.hermes.data.models.ModelPicker.pillLabel(state.model, defaultName).let { if (autoRouteOn) "Auto · ${it ?: "Default"}" else it },
+            onSend = {
+                haptics.confirm()
+                vm.send(text.text)
+                scope.launch { listState.animateScrollToItem(0) }
+            },
+            onStop = { haptics.reject(); vm.stop() },
+            onPickImages = { pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onPickFiles = { pickFiles.launch(arrayOf("*/*")) },
+            onRemoveAttachment = vm::removeAttachment,
+            onOpenModels = { vm.loadModels(); showModels = true },
+            modifier = modifier,
+            mentions = improvements.enabled,
+            listening = listening,
+            folded = composerFolds(composerFolded, inWorkspace),
+            onUnfold = { composerFolded = false },
+            onOpenStarters = if (extensions.starters.isNotEmpty()) { { starterForm = null; startersOpen = true } } else null,
+            voiceInput = {
+                DictationButton(
+                    text = text,
+                    onTextChange = onTextChange,
+                    onListeningChange = {
+                        listening = it
+                        if (it) composerFolded = false
+                    },
+                    onError = { scope.launch { snackbar.showSnackbar(it) } },
+                )
+            },
+        )
+    }
+    val workspaceComposer: @Composable (Modifier) -> Unit = { modifier -> chatComposer(modifier, true) }
     Scaffold(
         // Fold detection sits outside the header so it sees every drag before the header consumes it.
         modifier = Modifier.nestedScroll(foldOnScrollUp),
@@ -382,7 +424,10 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         }
                     },
             ) {
-                CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides chatUri) {
+                CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalUriHandler provides chatUri,
+                    com.ryderdavid.hermes.ui.surfaces.LocalChatComposer provides workspaceComposer,
+                ) {
                 when {
                     state.loadingHistory && state.items.isEmpty() -> Box(Modifier.padding(top = headerInset, bottom = composerArea)) { LoadingState() }
                     state.items.isEmpty() && !state.running -> Box(Modifier.padding(top = headerInset, bottom = composerArea)) {
@@ -620,42 +665,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
             ) {
                 if (threads != null) com.ryderdavid.hermes.ui.threads.ThreadsComposerPill(threads, Modifier.padding(horizontal = 12.dp).padding(top = 4.dp))
                 Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), contentAlignment = Alignment.Center) {
-                    Composer(
-                        text = text,
-                        onTextChange = onTextChange,
-                        attachments = composer.attachments,
-                        attaching = composer.attaching,
-                        running = state.running,
-                        canSend = text.text.isNotBlank() || composer.attachments.isNotEmpty(),
-                        sendOnEnter = settings.sendOnEnter,
-                        modelLabel = com.ryderdavid.hermes.data.models.ModelPicker.pillLabel(state.model, defaultName).let { if (autoRouteOn) "Auto · ${it ?: "Default"}" else it },
-                        onSend = {
-                            haptics.confirm()
-                            vm.send(text.text)
-                            scope.launch { listState.animateScrollToItem(0) }
-                        },
-                        onStop = { haptics.reject(); vm.stop() },
-                        onPickImages = { pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                        onPickFiles = { pickFiles.launch(arrayOf("*/*")) },
-                        onRemoveAttachment = vm::removeAttachment,
-                        onOpenModels = { vm.loadModels(); showModels = true },
-                        mentions = improvements.enabled,
-                        listening = listening,
-                        folded = composerFolded,
-                        onUnfold = { composerFolded = false },
-                        onOpenStarters = if (extensions.starters.isNotEmpty()) { { starterForm = null; startersOpen = true } } else null,
-                        voiceInput = {
-                            DictationButton(
-                                text = text,
-                                onTextChange = onTextChange,
-                                onListeningChange = {
-                                    listening = it
-                                    if (it) composerFolded = false
-                                },
-                                onError = { scope.launch { snackbar.showSnackbar(it) } },
-                            )
-                        },
-                    )
+                    chatComposer(Modifier, false)
                 }
             }
         }

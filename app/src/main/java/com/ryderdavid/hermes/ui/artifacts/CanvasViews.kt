@@ -45,6 +45,7 @@ import com.ryderdavid.hermes.data.surfaces.CanvasRpc
 import com.ryderdavid.hermes.data.surfaces.SurfaceActionOutcome
 import com.ryderdavid.hermes.data.surfaces.SurfaceEntry
 import com.ryderdavid.hermes.data.surfaces.SurfaceEnvelope
+import com.ryderdavid.hermes.ui.surfaces.LocalChatComposer
 import com.ryderdavid.hermes.ui.surfaces.SurfaceEnv
 import com.ryderdavid.hermes.ui.surfaces.SurfaceWorkspaceDialog
 import com.ryderdavid.hermes.ui.surfaces.rememberReducedMotion
@@ -117,9 +118,17 @@ fun CanvasCard(entry: SurfaceEntry, envelope: SurfaceEnvelope, env: SurfaceEnv, 
             modifier = Modifier.padding(top = 6.dp),
         )
     }
+    // The chat's own composer, when this card sits in a chat.
+    val chatComposer = LocalChatComposer.current
     if (open) {
         SurfaceWorkspaceDialog(envelope.title.ifEmpty { "Canvas" }, onDismiss = { open = false }) {
-            CanvasWorkspace(envelope.surfaceId, env, editable, Modifier.fillMaxSize())
+            CanvasWorkspace(envelope.surfaceId, env, editable, Modifier.fillMaxWidth().weight(1f))
+            // The chat's composer stays under the canvas: talk to Hermes without leaving it.
+            if (chatComposer != null) {
+                Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), contentAlignment = Alignment.Center) {
+                    chatComposer(Modifier)
+                }
+            }
         }
     }
 }

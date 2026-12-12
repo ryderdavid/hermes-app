@@ -299,6 +299,13 @@ fun Composer(
     }
 }
 
+/**
+ * Whether the composer shows as the folded pill. The chat folds it when the
+ * transcript scrolls; a workspace over the chat (a canvas) never does, so it
+ * is always ready to type in.
+ */
+internal fun composerFolds(chatFolded: Boolean, inWorkspace: Boolean): Boolean = chatFolded && !inWorkspace
+
 /** The model pill: "<model> (default)", where a long name ellipsizes and the "(default)" mark stays. */
 @Composable
 private fun ModelPill(modelLabel: String?, compact: Boolean, onOpenModels: () -> Unit) {
