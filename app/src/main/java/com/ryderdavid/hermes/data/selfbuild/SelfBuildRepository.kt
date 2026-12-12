@@ -362,6 +362,15 @@ class SelfBuildRepository(
         return action
     }
 
+    /**
+     * Where the dev gateway is and what opens it (§15 `selfbuild.dev_gateway`). Only the main
+     * gateway answers; the dev gateway refuses with its own sentence. The answer is not kept
+     * here: the caller saves it as a server and lets go of it.
+     */
+    suspend fun devGateway(): DevGatewayAccess =
+        DevGatewayAccess.from(call("selfbuild.dev_gateway", buildJsonObject { }))
+            ?: throw SelfBuildUnavailable("The gateway did not say where the dev gateway is.")
+
     suspend fun log(id: String, tail: Int = 200): String =
         call("selfbuild.log", buildJsonObject { put("id", id); put("tail", tail) }).obj?.str("text").orEmpty()
 

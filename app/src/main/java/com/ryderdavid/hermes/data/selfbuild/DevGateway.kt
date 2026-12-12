@@ -1,7 +1,55 @@
 package com.ryderdavid.hermes.data.selfbuild
 
+import com.ryderdavid.hermes.core.json.HermesJson
 import com.ryderdavid.hermes.core.model.Connection
+import com.ryderdavid.hermes.core.model.ConnectionSecrets
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import java.net.URI
+
+/**
+ * Where the dev gateway is and what opens it, as the main gateway tells the owner's app
+ * (`selfbuild.dev_gateway`, §15). The key and the password open the dev gateway and nothing
+ * else. They go to the saved server's sealed secrets and nowhere else: [toString] leaves them out.
+ */
+@Serializable
+data class DevGatewayAccess(
+    val url: String = "",
+    val host: String = "",
+    val https: Boolean = false,
+    @SerialName("api_port") val apiPort: Int = 0,
+    @SerialName("dashboard_port") val dashboardPort: Int = 0,
+    @SerialName("api_key") val apiKey: String = "",
+    @SerialName("dashboard_username") val dashboardUsername: String = "",
+    @SerialName("dashboard_password") val dashboardPassword: String = "",
+    val healthy: Boolean = false,
+    val problem: String? = null,
+) {
+    val secrets: ConnectionSecrets get() = ConnectionSecrets(apiKey, dashboardPassword.ifBlank { null })
+
+    /** True for a saved server that is this dev gateway. */
+    fun isAt(connection: Connection): Boolean =
+        connection.host.equals(host, ignoreCase = true) && connection.effectiveDashboardPort == dashboardPort
+
+    /** The server to save for it. Nothing of the server in use is carried over: it is another gateway. */
+    fun connection(id: String, label: String): Connection = Connection(
+        id = id, label = label, host = host, port = apiPort, useHttps = https, dashboardPort = dashboardPort,
+        dashboardUsername = dashboardUsername.ifBlank { null },
+    )
+
+    override fun toString(): String = "DevGatewayAccess(url=$url, healthy=$healthy)"
+
+    companion object {
+        /** Null when the answer does not say where the dev gateway is, or holds no key. */
+        fun from(element: JsonElement?): DevGatewayAccess? {
+            val o = element as? JsonObject ?: return null
+            return runCatching { HermesJson.decodeFromJsonElement(serializer(), o) }.getOrNull()
+                ?.takeIf { it.host.isNotBlank() && it.apiPort > 0 && it.dashboardPort > 0 && it.apiKey.isNotBlank() }
+        }
+    }
+}
 
 /** Where "Open dev gateway" leads: a saved server that already points there, or a new one to save. */
 sealed interface DevGatewayServer {
