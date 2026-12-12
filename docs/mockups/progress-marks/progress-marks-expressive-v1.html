@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Progress marks — Expressive v1</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --surface: #FEF7FF; --card: #ECE6F0; --card-hi: #E6E0E9;
+    --on: #1D1B20; --on-var: #49454F; --outline-var: #CAC4D0;
+    --primary: #65558F; --primary-c: #E9DDFF; --on-primary-c: #4F3D74;
+    --error: #BA1A1A; --error-c: #FFDAD6; --on-error-c: #93000A;
+    --success: #15803D; --success-c: #B7F1B9; --on-success-c: #00531A;
+    --warn: #9A5B00; --warn-c: #FFDDB3; --on-warn-c: #5C3B00;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) {
+    --surface: #141218; --card: #2B2930; --card-hi: #36343B;
+    --on: #E6E0E9; --on-var: #CAC4D0; --outline-var: #49454F;
+    --primary: #CFBCFF; --primary-c: #4F3D74; --on-primary-c: #E9DDFF;
+    --error: #FFB4AB; --error-c: #93000A; --on-error-c: #FFDAD6;
+    --success: #4ADE80; --success-c: #00531A; --on-success-c: #B7F1B9;
+    --warn: #FBBF24; --warn-c: #5C3B00; --on-warn-c: #FFDDB3;
+  } }
+  :root[data-theme=dark] {
+    --surface: #141218; --card: #2B2930; --card-hi: #36343B;
+    --on: #E6E0E9; --on-var: #CAC4D0; --outline-var: #49454F;
+    --primary: #CFBCFF; --primary-c: #4F3D74; --on-primary-c: #E9DDFF;
+    --error: #FFB4AB; --error-c: #93000A; --on-error-c: #FFDAD6;
+    --success: #4ADE80; --success-c: #00531A; --on-success-c: #B7F1B9;
+    --warn: #FBBF24; --warn-c: #5C3B00; --on-warn-c: #FFDDB3;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--surface); color: var(--on);
+    font: 14px/20px "Google Sans Flex", "Google Sans", Roboto, system-ui, sans-serif; }
+  main { max-width: 460px; margin: 0 auto; padding: 16px 12px 40px; }
+  h1 { font-size: 22px; line-height: 28px; margin: 4px 4px 4px; font-weight: 500; }
+  h2 { font-size: 14px; letter-spacing: .1px; font-weight: 600; color: var(--primary); margin: 28px 4px 8px; }
+  p.lead { color: var(--on-var); margin: 0 4px 8px; }
+  .bar { display: flex; gap: 8px; margin: 12px 4px 0; flex-wrap: wrap; }
+  .bar button { min-height: 48px; padding: 0 18px; border-radius: 24px; border: 0;
+    background: var(--primary-c); color: var(--on-primary-c); font: inherit; font-weight: 600; cursor: pointer; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase;
+    padding: 2px 10px; border-radius: 10px; margin: 0 4px 6px; }
+  .tag.before { background: var(--card-hi); color: var(--on-var); }
+  .tag.after { background: var(--primary-c); color: var(--on-primary-c); }
+
+  /* The run card: surfaceContainerHigh, extraLarge (28dp), 16dp padding, 10dp gaps */
+  .card { background: var(--card); border-radius: 28px; padding: 16px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+  .head { display: flex; gap: 12px; align-items: center; }
+  .badge { width: 40px; height: 40px; border-radius: 14px; background: var(--primary-c); color: var(--on-primary-c);
+    display: grid; place-items: center; flex: none; }
+  .headline { font-size: 14px; font-weight: 600; color: var(--primary); }
+  .title { font-size: 16px; line-height: 24px; font-weight: 500; }
+  .meta { font-size: 12px; color: var(--on-var); }
+  .detail { color: var(--on-var); }
+  .btns { display: flex; gap: 8px; }
+  .btn { min-height: 40px; padding: 0 20px; border-radius: 20px; border: 0; font: inherit; font-weight: 600; }
+  .btn.fill { background: var(--primary); color: var(--surface); }
+  .btn.text { background: none; color: var(--primary); }
+
+  /* BEFORE: three left-aligned columns, a stock 20dp icon each */
+  .old { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .old .c { display: flex; flex-direction: column; gap: 2px; min-height: 48px; }
+  .old .l { font-size: 12px; font-weight: 600; }
+  .old .t { font-size: 12px; line-height: 16px; color: var(--on-var); }
+
+  /* AFTER: a connected track of shaped nodes */
+  .marks { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding-top: 2px; }
+  .track { position: absolute; top: 20px; left: calc(100%/6); right: calc(100%/6); height: 4px; display: flex; gap: 0; }
+  .seg { flex: 1; height: 4px; margin: 0 26px; border-radius: 2px; background: var(--outline-var); position: relative; overflow: hidden; }
+  .seg.done { background: var(--success); }
+  .seg.doing { background: none; height: 10px; margin-top: -3px; }
+  .seg.doing svg { display: block; width: 100%; height: 10px; }
+  .m { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; position: relative;
+    min-height: 48px; border-radius: 16px; padding: 0 2px 4px; }
+  .m.tap { cursor: pointer; }
+  .m.tap:active { background: color-mix(in srgb, var(--on) 10%, transparent); }
+  .node { width: 44px; height: 44px; display: grid; place-items: center; position: relative; }
+  .node svg.shape { position: absolute; inset: 0; width: 44px; height: 44px; overflow: visible; }
+  .node .glyph { position: relative; width: 22px; height: 22px; }
+  .m .l { font-size: 12px; line-height: 16px; font-weight: 600; margin-top: 2px; }
+  .m .t { font-size: 12px; line-height: 16px; color: var(--on-var); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .m.failed .t { color: var(--error); }
+  .shot { position: absolute; right: calc(50% - 30px); top: 26px; width: 20px; height: 20px; border-radius: 10px;
+    background: var(--card); display: grid; place-items: center; }
+  .shot span { width: 16px; height: 16px; border-radius: 8px; background: var(--primary-c); display: grid; place-items: center; }
+
+  /* Done row (Done group): bigger cookie */
+  .done-row { display: flex; gap: 16px; align-items: center; min-height: 64px; padding: 10px 16px; background: var(--card); border-radius: 20px; margin-bottom: 4px; }
+  .done-row .node { width: 40px; height: 40px; flex: none; }
+  .done-row .node svg.shape { width: 40px; height: 40px; }
+
+  /* Gallery */
+  .gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 4px; background: var(--card); border-radius: 28px; padding: 16px 8px; }
+  .gallery .m .t { color: var(--on-var); }
+
+  .notes { background: var(--card); border-radius: 28px; padding: 6px 18px; }
+  .notes li { margin: 10px 0; color: var(--on); }
+  .notes b { color: var(--primary); }
+  code { font-size: 12px; background: var(--card-hi); padding: 1px 5px; border-radius: 6px; }
+
+  /* Motion: spatial spring for the Done morph */
+  .pop svg.shape { animation: pop 520ms cubic-bezier(.34, 1.56, .64, 1) both; transform-origin: 50% 50%; }
+  .pop .glyph path { stroke-dasharray: 30; animation: draw 360ms 180ms cubic-bezier(.2,0,0,1) both; }
+  @keyframes pop { 0% { transform: scale(.55) rotate(-40deg); } 100% { transform: scale(1) rotate(0); } }
+  @keyframes draw { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 0; } }
+  .spin { animation: spin 4s linear infinite; transform-origin: 50% 50%; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .pop svg.shape, .pop .glyph path, .spin { animation: none !important; }
+    .seg.doing animate, svg animate { display: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Progress marks, Expressive</h1>
+  <p class="lead">The three marks on a self-build run card (Test device → On main → This phone), redrawn as one connected track of shaped nodes.</p>
+  <div class="bar">
+    <button id="theme">Light / dark</button>
+    <button id="replay">Replay “mark completes”</button>
+  </div>
+
+  <h2>Run card · before and after</h2>
+  <span class="tag before">Before (shipped)</span>
+  <div class="card" id="before"></div>
+  <span class="tag after">After</span>
+  <div class="card" id="after"></div>
+
+  <h2>More cards</h2>
+  <div id="more"></div>
+
+  <h2>Done group row</h2>
+  <div id="donerow"></div>
+
+  <h2>Every state</h2>
+  <div class="gallery" id="gallery"></div>
+
+  <h2>What changes, and why</h2>
+  <ol class="notes">
+    <li><b>One track, not three icons.</b> The marks are a sequence, so they sit on a 4dp rounded track with gaps around each node (the same gapped treatment as Expressive progress indicators). The segment turns success-green once both ends are done; a wavy primary segment shows the step that is moving.</li>
+    <li><b>Shape carries the state.</b> Each node is a tonal container in a Material shape: <code>Cookie9Sided</code> for done, <code>SoftBurst</code> for failed, a soft diamond for not tried, a circle for to-do, and a dashed circle for can't-tell. Colour is never the only cue, which the current code already requires.</li>
+    <li><b>Doing uses the real Expressive mark.</b> <code>Autorenew</code> is a static arrow. Swap in <code>LoadingIndicator</code>, the same morphing mark as the header's Working counter and the Update bar. Reduced motion shows a still shape.</li>
+    <li><b>Containers instead of bare glyphs.</b> Filled <code>successContainer</code>/<code>errorContainer</code>/<code>warningContainer</code> with a heavier 2.5dp rounded check give the weight of Expressive icons at 44dp. The stock <code>CheckCircle</code> beside a thin <code>RadioButtonUnchecked</code> is what reads as dated.</li>
+    <li><b>Visible tap affordance.</b> When the test device mark opens a screenshot, a small image badge on the node says so. Today the whole column is silently clickable.</li>
+    <li><b>Completion moment.</b> When a mark turns done, the shape springs in from a circle (spatial spring, slight overshoot) and the check draws. That's one beat, with a still equivalent under reduced motion.</li>
+    <li><b>Kept as is:</b> labels, copy, three-line limit, TalkBack sentence per mark, 48dp minimum targets, the Done row's one-line summary.</li>
+  </ol>
+</main>
+
+<script>
+const S = 44, C = S / 2, N = 120;
+// Polar shape: r(θ) = R·(1 + a·f(nθ)); same point count so shapes can morph.
+function polar(n, a, R = 19, spiky = false, rot = 0) {
+  let d = "";
+  for (let i = 0; i <= N; i++) {
+    const t = (i / N) * Math.PI * 2;
+    let c = Math.cos(n * (t + rot));
+    if (spiky) c = Math.sign(c) * Math.pow(Math.abs(c), 0.6);
+    const r = R * (1 + a * c);
+    d += (i ? "L" : "M") + (C + r * Math.cos(t)).toFixed(2) + " " + (C + r * Math.sin(t)).toFixed(2);
+  }
+  return d + "Z";
+}
+const SH = {
+  cookie9: polar(9, 0.075, 19.5),
+  burst: polar(10, 0.11, 19, true),
+  circle: polar(1, 0, 18),
+  diamond: (() => { // soft rounded diamond via superellipse
+    let d = ""; for (let i = 0; i <= N; i++) { const t = i / N * Math.PI * 2;
+      const ct = Math.cos(t), st = Math.sin(t), p = 1.35;
+      const r = 21 / Math.pow(Math.pow(Math.abs(ct), p) + Math.pow(Math.abs(st), p), 1 / p) * 0.95;
+      d += (i ? "L" : "M") + (C + r * ct).toFixed(2) + " " + (C + r * st).toFixed(2); }
+    return d + "Z"; })(),
+  // LoadingIndicator sequence approximation
+  l1: polar(7, 0.1, 15), l2: polar(4, 0.16, 15), l3: polar(5, 0.13, 15, true), l4: polar(1, 0, 14),
+};
+const G = { // glyphs, 24-grid, rounded 2.5 stroke
+  check: '<path d="M5.5 12.5l4.2 4.2L18.5 8" />',
+  x: '<path d="M7 7l10 10M17 7L7 17" />',
+  dash: '<path d="M7.5 12h9" />',
+  q: '<path d="M9.3 9.2a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2.9-1.2 1.7v.6" /><circle cx="12" cy="17.4" r=".6" />',
+};
+const glyph = (g, color) => `<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${G[g]}</svg>`;
+
+function node(state, num) {
+  const v = n => `var(--${n})`;
+  switch (state) {
+    case "done": return `<div class="node"><svg class="shape" viewBox="0 0 ${S} ${S}"><path d="${SH.cookie9}" fill="${v('success-c')}"/></svg>${glyph('check', v('on-success-c'))}</div>`;
+    case "failed": return `<div class="node"><svg class="shape" viewBox="0 0 ${S} ${S}"><path d="${SH.burst}" fill="${v('error-c')}"/></svg>${glyph('x', v('on-error-c'))}</div>`;
+    case "nottried": return `<div class="node"><svg class="shape" viewBox="0 0 ${S} ${S}"><path d="${SH.diamond}" fill="${v('warn-c')}"/></svg>${glyph('dash', v('on-warn-c'))}</div>`;
+    case "unknown": return `<div class="node"><svg class="shape" viewBox="0 0 ${S} ${S}"><circle cx="22" cy="22" r="17" fill="none" stroke="${v('on-var')}" stroke-width="2" stroke-dasharray="4 4.2"/></svg>${glyph('q', v('on-var'))}</div>`;
+    case "doing": return `<div class="node"><svg class="shape" viewBox="0 0 ${S} ${S}"><circle cx="22" cy="22" r="20" fill="${v('primary-c')}"/>
+        <g class="spin"><path fill="${v('primary')}" d="${SH.l1}"><animate attributeName="d" dur="2.4s" repeatCount="indefinite"
+        calcMode="spline" keySplines=".4 0 .2 1;.4 0 .2 1;.4 0 .2 1;.4 0 .2 1" values="${SH.l1};${SH.l2};${SH.l3};${SH.l4};${SH.l1}"/></path></g></svg></div>`;
+    default: return `<div class="node"><svg class="shape" viewBox="0 0 ${S} ${S}"><circle cx="22" cy="22" r="17" fill="var(--card)" stroke="${v('outline-var')}" stroke-width="2.5"/></svg>
+        <span style="position:relative;font-size:13px;font-weight:700;color:${v('on-var')}">${num}</span></div>`;
+  }
+}
+const wavy = `<svg viewBox="0 0 120 10" preserveAspectRatio="none"><path fill="none" stroke="var(--primary)" stroke-width="3.5" stroke-linecap="round"
+  d="M2 5 Q 7 0 12 5 T 22 5 T 32 5 T 42 5 T 52 5 T 62 5 T 72 5 T 82 5 T 92 5 T 102 5 T 112 5 T 118 5">
+  <animateTransform attributeName="transform" type="translate" from="-20 0" to="0 0" dur="1s" repeatCount="indefinite"/></path></svg>`;
+
+function marksAfter(ms, opts = {}) {
+  const seg = i => {
+    const a = ms[i].s, b = ms[i + 1].s;
+    if (a === "done" && b === "done") return `<div class="seg done"></div>`;
+    if (a === "done" && b === "doing") return `<div class="seg doing">${wavy}</div>`;
+    return `<div class="seg"></div>`;
+  };
+  const cols = ms.map((m, i) => {
+    const tap = i === 0 && opts.shot;
+    const sentence = `${m.l}: ${m.t}.`;
+    return `<div class="m ${m.s}${tap ? " tap" : ""}" role="${tap ? "button" : "group"}" aria-label="${sentence}${tap ? " Double-tap to see the screenshot." : ""}">
+      ${node(m.s, i + 1)}
+      ${tap ? `<div class="shot"><span><svg width="11" height="11" viewBox="0 0 24 24" fill="var(--on-primary-c)"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm1 13h12l-4-5-3 4-2-2.5z"/></svg></span></div>` : ""}
+      <div class="l">${m.l}</div><div class="t">${m.t}</div></div>`;
+  }).join("");
+  return `<div class="marks"><div class="track">${seg(0)}${seg(1)}</div>${cols}</div>`;
+}
+
+// Approximations of the shipped stock icons (rounded family, 20dp)
+const OLD = {
+  done: c => `<svg width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="var(--success)"/><path d="M7.5 12.3l3 3 6-6" stroke="var(--card)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  todo: () => `<svg width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="var(--on-var)" stroke-width="2"/></svg>`,
+  doing: () => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round"><path d="M12 5a7 7 0 0 1 6.5 4.5M19 4v5.5h-5.5M12 19a7 7 0 0 1-6.5-4.5M5 20v-5.5h5.5"/></svg>`,
+  failed: () => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--error)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.3v.2"/></svg>`,
+  nottried: () => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--warn)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.2M12 17v.2"/></svg>`,
+};
+const marksBefore = ms => `<div class="old">${ms.map(m => `<div class="c">${OLD[m.s]()}<div class="l">${m.l}</div><div class="t">${m.t}</div></div>`).join("")}</div>`;
+
+const badge = `<div class="badge"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M22.7 19 13.6 9.9c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z"/></svg></div>`;
+function card(head, ms, opts = {}, before = false) {
+  return `<div class="head">${badge}<div style="flex:1;min-width:0"><div class="headline">${head.h}</div><div class="title">${head.title}</div><div class="meta">${head.meta}</div></div></div>
+    ${head.detail ? `<div class="detail">${head.detail}</div>` : ""}
+    ${before ? marksBefore(ms) : marksAfter(ms, opts)}
+    ${head.btns ? `<div class="btns">${head.btns}</div>` : ""}`;
+}
+
+const A = { h: "Promoting", title: "Composer keeps the draft after a reconnect", meta: "hermes-agent · 4 min ago", btns: `<button class="btn text">Review</button>` };
+const Am = [{ l: "Test device", s: "done", t: "Opened, connected" }, { l: "On main", s: "doing", t: "Promoting now" }, { l: "This phone", s: "todo", t: "Not yet" }];
+document.getElementById("before").innerHTML = card(A, Am, {}, true);
+document.getElementById("after").innerHTML = card(A, Am, { shot: true });
+
+const more = [
+  [{ h: "On main", title: "Threads sheet shows Kanban badge", meta: "compose.41 · 12 min ago", btns: `<button class="btn fill">Update</button><button class="btn text">Review</button>` },
+   [{ l: "Test device", s: "done", t: "Opened" }, { l: "On main", s: "done", t: "compose.41, with 1 other" }, { l: "This phone", s: "todo", t: "Tap Update" }]],
+  [{ h: "Promotion failed", title: "Model sheet pins search on short screens", meta: "hermes-agent · 1 h ago", detail: "Merge conflict in ChatModelSheet.kt.", btns: `<button class="btn fill">Retry</button><button class="btn text">Review</button>` },
+   [{ l: "Test device", s: "nottried", t: "Not tried: no test device is set" }, { l: "On main", s: "failed", t: "Promotion failed" }, { l: "This phone", s: "todo", t: "Not yet" }]],
+  [{ h: "Live", title: "Gateway drops stale subagent rows", meta: "gateway · yesterday" },
+   [{ l: "Test device", s: "done", t: "Opened, connected" }, { l: "On main", s: "done", t: "compose.40" }, { l: "Live", s: "done", t: "Deployed" }]],
+];
+document.getElementById("more").innerHTML = more.map(([h, ms]) => `<div class="card">${card(h, ms)}</div>`).join("");
+
+document.getElementById("donerow").innerHTML = `<div class="done-row">${node("done").replace('class="node"', 'class="node" style="width:40px;height:40px"')}
+  <div><div class="title">Approval card keeps its footprint</div><div class="meta" style="font-size:14px">On main, on this phone · 3.0.0-compose.39</div></div></div>`;
+
+const states = [["done", "Done", "Opened"], ["doing", "Doing", "Promoting now"], ["todo", "To do", "Not yet"],
+  ["failed", "Failed", "Did not open"], ["nottried", "Not tried", "No device set"], ["unknown", "Unknown", "Can't tell"]];
+document.getElementById("gallery").innerHTML = states.map(([s, l, t], i) => `<div class="m ${s}">${node(s, i % 3 + 1)}<div class="l">${l}</div><div class="t">${t}</div></div>`).join("");
+
+// Replay: phone mark completes on the "Update" card
+document.getElementById("replay").onclick = () => {
+  const ms = [{ l: "Test device", s: "done", t: "Opened" }, { l: "On main", s: "done", t: "compose.41, with 1 other" }, { l: "This phone", s: "done", t: "Installed" }];
+  const el = document.querySelector("#more .card");
+  el.innerHTML = card({ h: "Done", title: "Threads sheet shows Kanban badge", meta: "compose.41 · just now", btns: `<button class="btn text">Review</button>` }, ms);
+  const third = el.querySelectorAll(".m")[2]; third.classList.add("pop");
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+};
+document.getElementById("theme").onclick = () => {
+  const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  r.dataset.theme = dark ? "light" : "dark";
+};
+</script>
+</body>
+</html>
