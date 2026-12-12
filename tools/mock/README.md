@@ -143,6 +143,7 @@ and `GET /api/selfbuild/runs` serves the list for polling.
 | `MOCK_SELFBUILD_APK=<path>` | The APK every app dev build serves at `/api/selfbuild/builds/<id>/apk`. Without it the download is a 404. |
 | `MOCK_SELFBUILD_SCREENSHOT=<png>` | The test device's screenshot served at `/api/selfbuild/builds/<id>/device.png` for a build that was opened on the device (default: a small generated picture). Every new dev build carries `device_check` "opened: connected"; a request with the word `locked` gives "not tried: the device is locked". The seeded main builds carry none, as from an older gateway. |
 | `MOCK_SELFBUILD_VERSION=<name>` | That APK's `versionName` (default `3.0.0-compose.16-dev.2`). |
+| `MOCK_SELFBUILD_SEED=<n>` | Start with runs at every stage, for a phone whose release app is `3.0.0-compose.<n>`: one app fix released as `<n-1>` (done on that phone), one as `<n+1>` (on main, not on the phone, so the Update line shows), a gateway fix that is live, and two fixes ready on dev, one of them "not tried: the test device is away". Every run carries `progress` and every app build `apk.version_code` (protocol §2). |
 | `MOCK_SELFBUILD_SPEED=<n>`, `--fast` | Run n times faster (`--fast` is 4). `GET /api/selfbuild/mock?speed=<n>` changes it while the mock runs. |
 
 To try a real self-update on the emulator, build a dev-channel APK and point the

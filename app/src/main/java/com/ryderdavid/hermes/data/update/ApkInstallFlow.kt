@@ -25,6 +25,9 @@ sealed interface InstallState {
 /** A build against what the phone has of its package. */
 enum class InstallStatus { Installed, Update, NotInstalled }
 
+/** The release app this device has. Either part can be unreadable; the app not being there at all is a null [InstalledRelease]. */
+data class InstalledRelease(val versionCode: Long?, val versionName: String?)
+
 fun installStatus(build: Build, installedVersion: String?): InstallStatus = when {
     installedVersion == null -> InstallStatus.NotInstalled
     installedVersion == build.version -> InstallStatus.Installed

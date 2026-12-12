@@ -181,6 +181,10 @@ private fun SheetBody(run: Run, actions: ImprovementActions, onNavigate: (NavKey
         }
         ActionRow(run, model, channels.of(run.target ?: BuildTarget.App).let { if (build?.channel == SelfBuildWire.CHANNEL_STABLE) it.stable else it.dev }, actions, busyOp)
 
+        rememberProgressMarks(run)?.let { marks ->
+            Section("How far it has got") { ProgressMarksList(marks) }
+        }
+
         run.error?.let { error ->
             Section("What went wrong") {
                 Text(error.summary.ifBlank { "The attempt did not finish." }, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)

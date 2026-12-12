@@ -6,9 +6,11 @@ import com.ryderdavid.hermes.data.selfbuild.Channel
 import com.ryderdavid.hermes.data.selfbuild.Run
 import com.ryderdavid.hermes.data.selfbuild.RunAction
 import com.ryderdavid.hermes.data.selfbuild.RunState
+import com.ryderdavid.hermes.data.selfbuild.SelfBuildWire
 import com.ryderdavid.hermes.data.update.ApkInstaller
 import com.ryderdavid.hermes.data.update.InstallState
 import com.ryderdavid.hermes.data.update.InstallStatus
+import com.ryderdavid.hermes.data.update.InstalledRelease
 
 /*
  * What one run looks like, decided in one place with no Compose in it. The chip in the chat,
@@ -82,6 +84,7 @@ fun headline(run: Run): String = when {
     else -> stateLabel(run.state)
 }
 
+const val ON_MAIN_NOT_HERE = "On main, not on this phone"
 const val PROMOTE_LABEL = "Promote to main…"
 const val PROMOTE_AGAIN_LABEL = "Try promoting again"
 
@@ -93,7 +96,7 @@ const val PROMOTE_AGAIN_LABEL = "Try promoting again"
  * The filled button is the next sensible step: install the build, open it, and only once this
  * phone runs it, promote it. Until then Promote is offered, but tonal.
  */
-fun chipModel(run: Run, status: InstallStatus?, install: InstallState, selfPackage: String): ChipModel {
+fun chipModel(run: Run, status: InstallStatus?, install: InstallState, selfPackage: String, marks: ProgressMarks? = null): ChipModel {
     val state = run.state
     val build = run.build
     val base = ChipModel(
@@ -122,13 +125,17 @@ fun chipModel(run: Run, status: InstallStatus?, install: InstallState, selfPacka
             val failed = run.error?.summary?.takeIf { it.isNotBlank() }
             // While a rollback is under way the gateway says so in the phase text.
             val rolling = run.phaseText?.takeIf { it.isNotBlank() }
+            // On main is not done: one green check is kept for a fix this phone has (or that is live).
+            val waits = failed == null && marks != null && !marks.done
             withBuild(
                 run,
                 base.copy(
+                    headline = if (waits) ON_MAIN_NOT_HERE else base.headline,
                     detail = failed?.let { "Rolling back failed: $it" } ?: rolling ?: chipNotes(build?.notes, base.title),
                     // What the test device saw of the released build; a rollback's own news comes first.
                     deviceLine = build?.deviceCheck?.line?.takeIf { failed == null && rolling == null },
-                    tone = if (failed != null) ChipTone.Error else ChipTone.Success, glyph = ChipGlyph.OnMain,
+                    tone = if (failed != null) ChipTone.Error else if (waits) ChipTone.Ready else ChipTone.Success,
+                    glyph = if (waits) ChipGlyph.Ready else ChipGlyph.OnMain,
                 ),
                 status, install, selfPackage,
             )
@@ -173,7 +180,7 @@ private fun withBuild(run: Run, done: ChipModel, status: InstallStatus?, install
     if (build == null || !build.installable || status == null) {
         // A gateway build: nothing to install on a phone. The dev gateway is opened as a server.
         val url = build?.gateway?.url?.takeIf { it.isNotBlank() }
-        val open = if (url != null && build.channel != com.ryderdavid.hermes.data.selfbuild.SelfBuildWire.CHANNEL_STABLE) ChipButton(ChipAction.OpenGateway, "Open dev gateway") else null
+        val open = if (url != null && build.channel != SelfBuildWire.CHANNEL_STABLE) ChipButton(ChipAction.OpenGateway, "Open dev gateway") else null
         val primary = open ?: promote ?: review
         return done.copy(
             detail = done.detail ?: url?.let { "Running at $it" },
@@ -206,7 +213,11 @@ private fun withBuild(run: Run, done: ChipModel, status: InstallStatus?, install
                 if (isSelf) done.copy(detail = detail, primary = promote ?: review, secondary = review.takeIf { promote != null })
                 else done.copy(detail = detail, primary = ChipButton(ChipAction.Open, "Open ${ApkInstaller.appName(pkg)}"), tonal = promote, secondary = review)
             }
-            else -> done.copy(primary = ChipButton(ChipAction.Install, "Install"), tonal = promote, secondary = review)
+            // A release over an older release is an update; anything else is a first install.
+            else -> done.copy(
+                primary = ChipButton(ChipAction.Install, if (status == InstallStatus.Update && build.channel == SelfBuildWire.CHANNEL_STABLE) "Update" else "Install"),
+                tonal = promote, secondary = review,
+            )
         }
     }
     return shown.copy(installNote = shown.detail.takeIf { it != done.detail })
@@ -304,20 +315,35 @@ fun timeline(run: Run): List<TimelineStep> {
     }
 }
 
-/** The runs of the Improvements page, in its three groups. */
-data class RunGroups(val needsYou: List<Run>, val inProgress: List<Run>, val history: List<Run>)
+/**
+ * The runs of the Improvements page, in its groups. A fix is [done] only when it is on main and
+ * on this phone (or live); until then it is [inProgress], however long ago it was promoted.
+ * [closed] holds what ended another way: failed, stopped, rolled back.
+ */
+data class RunGroups(val needsYou: List<Run>, val inProgress: List<Run>, val done: List<Run>, val closed: List<Run>)
 
-fun groupRuns(runs: List<Run>): RunGroups = RunGroups(
-    needsYou = runs.filter { needsYou(it) },
-    inProgress = runs.filter { it.state.inProgress || it.state == RunState.Unknown },
-    history = runs.filter { it.state.closed && !needsYou(it) },
-)
+/** [installed] is the release app on this phone (null: not installed); it decides what is done. */
+fun groupRuns(runs: List<Run>, installed: InstalledRelease?): RunGroups {
+    val done = runs.filter { it.state == RunState.Promoted && progressMarks(it, installed)?.done == true }
+    val closed = runs.filter { it.state.closed && it.state != RunState.Promoted && !needsYou(it) }
+    val set = (done + closed).mapTo(HashSet()) { it.id }
+    return RunGroups(
+        needsYou = runs.filter { needsYou(it) },
+        // What one Update would finish comes first, then what is still on its way to main.
+        inProgress = runs.filter { !needsYou(it) && it.id !in set }.sortedBy { if (it.state == RunState.Promoted) 0 else 1 },
+        done = done,
+        closed = closed,
+    )
+}
 
-/** How many runs wait on the person: the badge on More and on the Home card. */
-fun needsYouCount(runs: List<Run>): Int = runs.count(::needsYou)
+/**
+ * How many runs wait on the person: the badge on More and on the Home card. A fix that only
+ * waits for Update is not counted; the page's bar says it.
+ */
+fun needsYouCount(runs: List<Run>): Int = runs.count { needsYou(it) || it.state == RunState.Ready }
 
-/** A question, a build to try, or a promote that failed and can be tried again. */
-fun needsYou(run: Run): Boolean = run.state == RunState.NeedsInput || run.state == RunState.Ready || (run.promoteFailed && run.can(RunAction.PROMOTE))
+/** Listed under "Needs you": a question, or a promote that failed and can be tried again. */
+fun needsYou(run: Run): Boolean = run.state == RunState.NeedsInput || (run.promoteFailed && run.can(RunAction.PROMOTE))
 
 /**
  * What Home shows: questions first, then builds to install, then failures of the last day.

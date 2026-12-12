@@ -186,7 +186,11 @@ fun ImprovementsScreen(route: ImprovementsRoute, onNavigate: (NavKey) -> Unit, o
                     modifier = Modifier.belowHeader(),
                 )
                 else -> {
-                    val groups = remember(runs) { groupRuns(runs) }
+                    val release by container.installer.installedRelease.collectAsStateWithLifecycle()
+                    val groups = remember(runs, release) { groupRuns(runs, release) }
+                    // One Update finishes every fix that is on main and missing only here.
+                    val behind = remember(runs, release) { waitingForUpdate(runs, release) }
+                    val newest = channels.app.stable.current?.takeIf { it.installable }
                     LazyColumn(
                         Modifier.fillMaxSize(),
                         state = listState,
@@ -207,6 +211,9 @@ fun ImprovementsScreen(route: ImprovementsRoute, onNavigate: (NavKey) -> Unit, o
                                 EmptyImprovements(column) { onNavigate(ChatRoute(prefill = SelfBuildTag.MENTION + " ")) }
                             }
                         }
+                        if (behind > 0 && newest != null) item(key = "bar-update") {
+                            UpdateBar(behind, newest, firstInstall = release == null, actions = actions, modifier = column)
+                        }
                         if (groups.needsYou.isNotEmpty()) {
                             item(key = "h-needs") { GroupTitle("Needs you", groups.needsYou.size, column) }
                             items(groups.needsYou, key = { it.id }) { run -> ImprovementChip(run, actions, column.animateItem()) }
@@ -217,10 +224,18 @@ fun ImprovementsScreen(route: ImprovementsRoute, onNavigate: (NavKey) -> Unit, o
                         }
                         // What waits and what is under way come first; what each channel runs is reference.
                         item(key = "channels") { ChannelsSection(channels.app, channels.gateway, actions, column) }
-                        if (groups.history.isNotEmpty()) {
-                            item(key = "history") {
-                                ListGroup(column, title = "History") {
-                                    groups.history.forEach { run -> item { HistoryRow(run, actions) } }
+                        if (groups.done.isNotEmpty()) {
+                            item(key = "done") {
+                                ListGroup(column, title = "Done") {
+                                    groups.done.forEach { run -> item { progressMarks(run, release)?.let { DoneRow(run, it, actions) } } }
+                                }
+                            }
+                        }
+                        // What ended another way keeps its own badge, below the fixes that are done.
+                        if (groups.closed.isNotEmpty()) {
+                            item(key = "closed") {
+                                ListGroup(column, title = "Not on main") {
+                                    groups.closed.forEach { run -> item { HistoryRow(run, actions) } }
                                 }
                             }
                         }
