@@ -256,8 +256,8 @@ class ChatController(
             val title = runCatching { historySource.title(sessionId) }.getOrNull()
             _state.update { s ->
                 // Keep anything live that arrived while history loaded.
-                val live = s.items.filter { item -> items.none { it.key == item.key } }
-                s.copy(items = items + live, loadingHistory = false, title = title ?: s.title)
+                // A live self-build notice whose stored row came with it shows once (protocol §5).
+                s.copy(items = com.ryderdavid.hermes.data.selfbuild.SelfBuildKeys.withLive(items, s.items), loadingHistory = false, title = title ?: s.title)
             }
         } catch (e: Throwable) {
             _state.update { it.copy(loadingHistory = false, error = e.friendlyMessage()) }
@@ -619,7 +619,11 @@ class ChatController(
                     } else it
                 })
             }
-            is ChatEvent.Notice -> _state.update { it.copy(items = it.items + TranscriptItem.Notice("notice-${UUID.randomUUID()}", event.text, event.isError)) }
+            is ChatEvent.Notice -> _state.update {
+                val key = event.selfBuildKey?.let { k -> "notice-sb-$k" } ?: "notice-${UUID.randomUUID()}"
+                it.copy(items = com.ryderdavid.hermes.data.selfbuild.SelfBuildKeys.appendLive(
+                    it.items, TranscriptItem.Notice(key, event.text, event.isError, event.selfBuildKey)))
+            }
             is ChatEvent.Bound -> _state.update { it.copy(sessionId = event.storedSessionId) }
             ChatEvent.Detached -> onDetached()
             is ChatEvent.Reattached -> onReattached(event)

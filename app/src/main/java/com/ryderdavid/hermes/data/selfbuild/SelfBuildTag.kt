@@ -85,23 +85,6 @@ data class SelfBuildTag(
     }
 }
 
-/**
- * Transcript rows the gateway writes for clients that know nothing of self-build (§1). When this
- * app shows a run's chip they would say the same thing twice, so a row is hidden only when it
- * begins with one of these prefixes and names the bead of a run whose chip is on screen.
- */
-object SelfBuildAck {
-    /** Row openings, each followed by the bead id: `Filed hermes-agent-123 (app). I'll tell you when…`. */
-    val PREFIXES = listOf("Filed ", "Dev build ready for ", "Improvement failed for ", "Promoted ")
-
-    fun isAckFor(text: String, beadIds: Set<String>): Boolean {
-        val t = text.trimStart()
-        val prefix = PREFIXES.firstOrNull { t.startsWith(it) } ?: return false
-        val word = t.substring(prefix.length).takeWhile { !it.isWhitespace() }.trimEnd('.', ',', ':', ';')
-        return word.isNotEmpty() && word in beadIds
-    }
-}
-
 /** A tagged draft that quotes a message: what "Report to Hermes…" puts in the composer. */
 object SelfBuildQuote {
     const val MAX = 200

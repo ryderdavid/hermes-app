@@ -160,14 +160,14 @@ class SelfBuildNoticesTest {
     @Test fun aTaggedMessageCarriesItsRunAndTheAcknowledgementIsHidden() {
         val items = listOf(
             user("u1", "@Hermes fix it", 100_000),
-            assistant("a1", "Filed hc-1 (app). I'll tell you when a dev build is ready."),
+            assistant("a1", "Filed hc-1 (app). I'll tell you when a dev build is ready.").copy(selfBuildKey = "r1-adm_1-1"),
             user("u2", "what is the weather"),
-            assistant("a2", "Filed hc-2 (app). I'll tell you when a dev build is ready."),
+            assistant("a2", "Filed hc-2 (app). I'll tell you when a dev build is ready.").copy(selfBuildKey = "r2-adm_2-1"),
             assistant("a3", "Sunny."),
         )
         val d = SelfBuildTranscript.decorate(items, listOf(run("r1", "working", bead = "hc-1")), setOf("ws-1"), nowMs = 200_000)
         assertEquals(mapOf("u1" to "r1"), d.runs.mapValues { it.value.id })
-        assertEquals(setOf("a1"), d.hidden) // hc-2 has no chip here, so its row stays
+        assertEquals(setOf("a1"), d.hidden) // r2 is not in the list, so its row stays
         assertTrue(d.pending.isEmpty())
     }
 

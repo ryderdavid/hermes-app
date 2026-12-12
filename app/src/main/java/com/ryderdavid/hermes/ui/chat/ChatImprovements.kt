@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,6 +39,7 @@ import androidx.navigation3.runtime.NavKey
 import com.ryderdavid.hermes.core.model.Role
 import com.ryderdavid.hermes.core.model.TranscriptItem
 import com.ryderdavid.hermes.data.chat.ChatController
+import com.ryderdavid.hermes.data.selfbuild.SelfBuildCard
 import com.ryderdavid.hermes.data.selfbuild.SelfBuildDecoration
 import com.ryderdavid.hermes.data.selfbuild.SelfBuildQuote
 import com.ryderdavid.hermes.data.selfbuild.SelfBuildTranscript
@@ -54,9 +56,10 @@ import kotlinx.coroutines.delay
 
 /*
  * Self-build in a chat (openspec: self-build), kept out of ChatScreen: a tagged message carries
- * its run's chip, the gateway's acknowledgement rows for that run are left out, and a long
- * press on any message offers to report it. The chip is drawn under the user's message from
- * the repository's state; the transcript itself gains no new kind of row.
+ * its run's chip, the gateway's rows for that run are left out, and a long press on any
+ * message offers to report it. The chip is drawn under the user's message from the
+ * repository's state; a run of this chat that no message carries gets a card of its own
+ * (a display-only row, never stored).
  */
 @Stable
 class ChatImprovements internal constructor(
@@ -71,9 +74,8 @@ class ChatImprovements internal constructor(
     private val onReport: (String) -> Unit,
     private val onLongPress: () -> Unit,
 ) {
-    /** [rows] without the acknowledgement rows the chips already say. */
-    fun visible(rows: List<TranscriptItem>): List<TranscriptItem> =
-        if (decoration.hidden.isEmpty()) rows else rows.filterNot { it.key in decoration.hidden }
+    /** [rows] as drawn: without the gateway rows the cards already say, with the cards no message carries. */
+    fun visible(rows: List<TranscriptItem>): List<TranscriptItem> = SelfBuildTranscript.layout(rows, decoration)
 
     fun dismissOffer() {
         offer.value = null
@@ -131,6 +133,15 @@ class ChatImprovements internal constructor(
             else if (item.key in decoration.pending) PendingImprovementChip(chip)
             else if (item.key in decoration.missed) PendingImprovementChip(chip, missed = true, onSendAgain = { onResend(item) })
             Offer(item)
+        }
+    }
+
+    /** The card of a run of this chat that no message carries (its request row never reached the transcript). */
+    @Composable
+    fun StandaloneCard(item: SelfBuildCard, modifier: Modifier) {
+        if (!shown) return
+        androidx.compose.foundation.layout.Box(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            ImprovementChip(item.run, actions, Modifier.widthIn(max = 560.dp).padding(start = 24.dp))
         }
     }
 
