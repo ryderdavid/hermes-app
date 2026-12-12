@@ -1,6 +1,5 @@
 package com.ryderdavid.hermes.ui.improvements
 
-import com.ryderdavid.hermes.data.selfbuild.DeviceCheck
 import com.ryderdavid.hermes.data.selfbuild.ProgressDevice
 import com.ryderdavid.hermes.data.selfbuild.ProgressMain
 import com.ryderdavid.hermes.data.selfbuild.Run
@@ -71,11 +70,11 @@ private fun deviceMark(device: ProgressDevice?): Mark {
     return when {
         check.passed -> Mark(ProgressMarks.LABEL_DEVICE, MarkState.Done, if (check.seen == "connected") "Opened, connected" else "Opened", check.line)
         check.failed -> Mark(ProgressMarks.LABEL_DEVICE, MarkState.Failed, "Did not open", check.line)
-        else -> Mark(
-            ProgressMarks.LABEL_DEVICE, MarkState.NotTried,
-            "Not tried: ${device.reason.trim().trimEnd('.').ifEmpty { "no test device is set" }}",
-            DeviceCheck.notTried(device.reason),
-        )
+        else -> {
+            // The row already sits under "Test device": "Not tried on a device" would say device twice.
+            val notTried = "Not tried: ${device.reason.trim().trimEnd('.').ifEmpty { "no test device is set" }}"
+            Mark(ProgressMarks.LABEL_DEVICE, MarkState.NotTried, notTried, "$notTried.")
+        }
     }
 }
 
