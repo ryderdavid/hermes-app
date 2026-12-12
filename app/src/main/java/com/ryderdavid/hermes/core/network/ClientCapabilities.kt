@@ -21,3 +21,21 @@ object ClientCapabilities {
         runCatching { provider() }.getOrNull()?.let { key to it }
     }.toMap()
 }
+
+/**
+ * Calls a [GatewaySocket] makes after each connect, before it is ready for anything else: a
+ * feature tells the gateway something about this client that its later requests depend on. Each
+ * is its own call, so a gateway that does not know the method refuses only that one.
+ */
+object ConnectCalls {
+    private val calls = ConcurrentHashMap<String, suspend () -> kotlinx.serialization.json.JsonObject?>()
+
+    fun register(method: String, params: suspend () -> kotlinx.serialization.json.JsonObject?) {
+        calls[method] = params
+    }
+
+    /** The calls to make now: method to params. A provider returning null leaves its call out. */
+    suspend fun all(): Map<String, kotlinx.serialization.json.JsonObject> = calls.mapNotNull { (method, params) ->
+        runCatching { params() }.getOrNull()?.let { method to it }
+    }.toMap()
+}

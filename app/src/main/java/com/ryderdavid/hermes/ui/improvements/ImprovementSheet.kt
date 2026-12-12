@@ -158,6 +158,10 @@ private fun SheetBody(run: Run, actions: ImprovementActions, onNavigate: (NavKey
                     )
                 }
             }
+            // Where the request came from and what the fix is built on (§11, §12).
+            listOfNotNull(sentFromLine(run), builtOnLine(run)).forEach {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
 
         // The one thing to do next, then the rest.
@@ -180,6 +184,8 @@ private fun SheetBody(run: Run, actions: ImprovementActions, onNavigate: (NavKey
             }
         }
         ActionRow(run, model, channels.of(run.target ?: BuildTarget.App).let { if (build?.channel == SelfBuildWire.CHANNEL_STABLE) it.stable else it.dev }, actions, busyOp)
+        // Where Promote would be: a fix that goes to main with others, or one the main gateway promotes.
+        ElsewhereNotes(run, actions)
 
         rememberProgressMarks(run)?.let { marks ->
             Section("How far it has got") { ProgressMarksList(marks) }
@@ -302,6 +308,25 @@ private fun ActionRow(run: Run, model: ChipModel, slot: Channel, actions: Improv
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/**
+ * What stands where Promote would be when this fix cannot be promoted from here by itself: it
+ * goes to main with the fixes it was built on (§13), or this is a dev gateway (§10).
+ */
+@Composable
+private fun ElsewhereNotes(run: Run, actions: ImprovementActions) {
+    val repo = LocalWorkspace.current.selfBuild
+    val runs by repo.runs.collectAsStateWithLifecycle()
+    val listActions by repo.listActions.collectAsStateWithLifecycle()
+    waitsLine(run)?.let { line ->
+        val together = remember(runs) { readyTogether(runs) }
+        val offered = offersReleaseTogether(together.size, listActions) && together.any { it.id == run.id }
+        GatewaySwitchNote(line, "Release together".takeIf { offered }, onClick = actions::askReleaseTogether)
+    }
+    mainOnlyLine(run)?.let { line ->
+        GatewaySwitchNote(line, OPEN_MAIN_GATEWAY.takeIf { actions.knowsMainGateway }, onClick = actions::openMainGateway)
     }
 }
 

@@ -362,6 +362,14 @@ class ChatController(
                 // Written but unanswered: the run event, or the next list, says whether it was filed.
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
+                if (refusedRequest(e) && _draft.value.text.isEmpty()) {
+                    // The gateway took nothing (§10: the main gateway is not answering, or says
+                    // no). The text goes back to the composer to be sent again, with the
+                    // gateway's own sentence, and leaves no failed message behind.
+                    setDraft(DraftState(userItem.text, userItem.text.length, userItem.text.length))
+                    _state.update { s -> s.copy(items = s.items.filterNot { it.key == userItem.key }, error = e.message?.takeIf { it.isNotBlank() } ?: "The gateway refused that.") }
+                    return@launch
+                }
                 _state.update { s ->
                     s.copy(
                         items = s.items.map { if (it.key == userItem.key) userItem.copy(failed = true) else it },
@@ -371,6 +379,10 @@ class ChatController(
             }
         }
     }
+
+    /** The gateway refused a self-build request with its own sentence (code 5081). */
+    private fun refusedRequest(e: Throwable): Boolean =
+        (e as? com.ryderdavid.hermes.core.network.RpcException)?.code == com.ryderdavid.hermes.data.selfbuild.SelfBuildRepository.REFUSED
 
     /** True once the gateway has told this chat it works inside a project folder (a code chat). */
     private val hasProjectScope: Boolean

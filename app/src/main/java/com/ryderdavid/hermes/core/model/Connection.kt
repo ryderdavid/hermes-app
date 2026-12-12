@@ -22,6 +22,11 @@ data class Connection(
     @SerialName("desktop_gateway_url") val desktopGatewayUrl: String? = null,
     @SerialName("dashboard_username") val dashboardUsername: String? = null,
     @SerialName("gateway_profile") val gatewayProfile: String? = null,
+    /**
+     * Set on a saved dev gateway: the id of the saved server that is its main gateway, so
+     * "Open main gateway" is one tap back. Null on every other server.
+     */
+    @SerialName("main_connection_id") val mainConnectionId: String? = null,
 ) {
     private val scheme get() = if (useHttps) "https" else "http"
 

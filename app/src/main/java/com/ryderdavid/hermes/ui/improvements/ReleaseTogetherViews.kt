@@ -85,10 +85,11 @@ internal fun ReleaseTogetherDialog(ready: List<Run>, nextApp: String?, onRelease
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
                             .toggleable(value = on, role = Role.Checkbox) {
-                                off = if (it) off - row.id else off + row.id
+                                // A fix goes with what it was built on: ticking one ticks those, unticking one unticks what stands on it.
+                                off = if (it) tick(ready, off, row.id) else untick(ready, off, row.id)
                                 asked = false
                             }
-                            .semantics { contentDescription = "${row.title}. Test device: ${row.device}" },
+                            .semantics { contentDescription = listOfNotNull(row.title, "Test device: ${row.device}", row.with).joinToString(". ") },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(checked = on, onCheckedChange = null)
@@ -96,6 +97,7 @@ internal fun ReleaseTogetherDialog(ready: List<Run>, nextApp: String?, onRelease
                         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                             Text(row.title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(row.device, style = MaterialTheme.typography.bodySmall, color = if (row.passed) extra.success else extra.warning, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            row.with?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                         }
                     }
                     HorizontalDivider()

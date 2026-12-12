@@ -259,6 +259,9 @@ class GatewaySocket(
             withTimeout(15_000) { ready.await() }
             val extras = ClientCapabilities.extras()
             runCatching { call("client.capabilities", buildJsonObject { put("server_requests", true); extras.forEach { (k, v) -> put(k, v) } }, timeoutMs = 3_000, scoped = false) }
+            // What features say about this client before anything else is sent (ConnectCalls). An
+            // older gateway answers "unknown method" to one it does not have, which is ignored.
+            ConnectCalls.all().forEach { (method, params) -> runCatching { call(method, params, timeoutMs = 3_000, scoped = false) } }
             lastError = null
             _state.value = SocketState.Ready
             if (connectedOnce) _reconnects.value++

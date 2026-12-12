@@ -66,6 +66,46 @@ data class RunOrigin(
     @SerialName("project_name") val projectName: String? = null,
 )
 
+/** What an app said about its own build (§11). */
+@Serializable
+data class ClientBuild(
+    val channel: String = "main",
+    val version: String? = null,
+    @SerialName("dev_build") val devBuild: Int? = null,
+    @SerialName("dev_bead") val devBead: String? = null,
+    @SerialName("dev_commit") val devCommit: String? = null,
+) {
+    val isDev: Boolean get() = channel == SelfBuildWire.CHANNEL_DEV
+}
+
+/** A fix this one was built on (§12): it was in the dev build the request was sent from. */
+@Serializable
+data class BuiltOn(
+    @SerialName("run_id") val runId: String = "",
+    @SerialName("bead_id") val beadId: String? = null,
+    val title: String = "",
+) {
+    /** The title, or the bead when the fix has no title yet. */
+    val name: String get() = title.trim().ifBlank { beadId.orEmpty() }.ifBlank { "another fix" }
+}
+
+/** Where a request came from (§11): the gateway the owner was talking to and the app that sent it. */
+@Serializable
+data class RunSource(val gateway: String? = null, val app: ClientBuild? = null) {
+    val fromDevGateway: Boolean get() = gateway == SelfBuildWire.ROLE_DEV
+
+    /** "Sent from dev build 14 on the dev gateway", for the improvement's page; null when nothing is known. */
+    val line: String? get() {
+        val where = when (gateway) { SelfBuildWire.ROLE_DEV -> "the dev gateway"; "main" -> "the main gateway"; else -> return null }
+        val from = when {
+            app == null -> null
+            app.isDev -> if (app.devBuild != null) "dev build ${app.devBuild}" else "a dev build"
+            else -> "the main app"
+        }
+        return if (from == null) "Sent on $where" else "Sent from $from on $where"
+    }
+}
+
 @Serializable
 data class ApkInfo(
     val sha256: String = "",
@@ -265,10 +305,23 @@ data class Run(
     val question: RunQuestion? = null,
     val actions: List<String> = emptyList(),
     val progress: Progress? = null,
+    /** Where the request came from (§11). Absent on runs filed before 2026-12-11 and from older gateways. */
+    val source: RunSource? = null,
+    /** The waiting fixes this one was built on when it was filed (§12). Empty: an ordinary fix. */
+    @SerialName("built_on") val builtOn: List<BuiltOn> = emptyList(),
+    /**
+     * The fixes of [builtOn] that are not on main now (§13). While there is one the run has no
+     * `promote`: it goes to main with them (Release together) or after them.
+     */
+    @SerialName("waits_for") val waitsFor: List<BuiltOn> = emptyList(),
+    /** Only from a dev gateway (§10): what this run offers on the main gateway and not here. */
+    @SerialName("main_actions") val mainActions: List<String> = emptyList(),
 ) {
     val state: RunState get() = RunState.fromWire(stateWire)
     val target: BuildTarget? get() = BuildTarget.fromWire(targetWire)
     fun can(action: String): Boolean = action in actions
+    /** The gateway that answered does not do [action]; the main gateway does (§10). */
+    fun onMainOnly(action: String): Boolean = action !in actions && action in mainActions
 
     /** A promote that failed (§8): the dev build is still there and can be promoted again. */
     val promoteFailed: Boolean get() = state == RunState.Failed && error?.phase == RunError.PHASE_PROMOTING
@@ -323,14 +376,23 @@ data class RunList(
     val enabled: Boolean = true,
     /** What the owner can do with the list as a whole (§4). Empty from a gateway that sends none. */
     val actions: List<String> = emptyList(),
-)
+    /** Which gateway answered (§10): "dev", or null for the main gateway and any older one. */
+    val gatewayRole: String? = null,
+) {
+    /** A dev gateway: it shows the main gateway's runs and hands requests to it; it releases nothing. */
+    val fromDevGateway: Boolean get() = gatewayRole == SelfBuildWire.ROLE_DEV
+}
 
 object SelfBuildWire {
     const val EVENT = "selfbuild.run"
     /** A list action (§4): the gateway can release several ready fixes as one release. */
     const val ACTION_PROMOTE_ALL = "promote_all"
+    /** The list's action that says `selfbuild.dev_gateway` has an address to give (§4, §15). */
+    const val ACTION_DEV_GATEWAY = "dev_gateway"
     const val CHANNEL_DEV = "dev"
     const val CHANNEL_STABLE = "stable"
+    /** `gateway.role` of the list (§10). */
+    const val ROLE_DEV = "dev"
 
     fun run(element: JsonElement?): Run? {
         val o = element.obj ?: return null
@@ -346,6 +408,7 @@ object SelfBuildWire {
         val o = element.obj ?: JsonObject(emptyMap())
         val enabled = (o["enabled"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.lowercase() != "false"
         val actions = o.arrAt("actions")?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content }.orEmpty()
-        return RunList(o.arrAt("runs")?.mapNotNull(::run).orEmpty(), channels(o["channels"]), enabled, actions)
+        val role = (o["gateway"].obj?.get("role") as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+        return RunList(o.arrAt("runs")?.mapNotNull(::run).orEmpty(), channels(o["channels"]), enabled, actions, role)
     }
 }

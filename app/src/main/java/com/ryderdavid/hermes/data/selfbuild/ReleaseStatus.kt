@@ -120,6 +120,31 @@ data class ReleaseAction(
     }
 }
 
+/**
+ * Whether one half of dev is main plus the fixes that wait (§14). [text] says it in a line;
+ * [settings] are names only. [truedUp] is null when it cannot be told (nothing installed yet).
+ */
+@Serializable
+data class ReleaseDevHalf(
+    @SerialName("trued_up") val truedUp: Boolean? = null,
+    val text: String = "",
+    val commit: String? = null,
+    val commits: Int = 0,
+    val settings: List<String> = emptyList(),
+    val version: String? = null,
+) {
+    val behind: Boolean get() = truedUp == false
+}
+
+/** The dev gateway and the dev app against main (§14). Absent from an older gateway. */
+@Serializable
+data class ReleaseDev(
+    val gateway: ReleaseDevHalf = ReleaseDevHalf(),
+    val app: ReleaseDevHalf = ReleaseDevHalf(),
+) {
+    val behind: Boolean get() = gateway.behind || app.behind
+}
+
 @Serializable
 data class ReleaseStatus(
     @SerialName("generated_at") val generatedAt: Double = 0.0,
@@ -129,6 +154,8 @@ data class ReleaseStatus(
     val app: ReleaseApp = ReleaseApp(),
     @SerialName("not_merged") val notMerged: ReleaseNotMerged = ReleaseNotMerged(),
     val health: ReleaseHealth = ReleaseHealth(),
+    /** Whether dev is trued up with main (§14); null from a gateway that does not say. */
+    val dev: ReleaseDev? = null,
     @SerialName("main_checkout") val mainCheckout: ReleaseMainCheckout = ReleaseMainCheckout(),
     @SerialName("cut_off") val cutOff: List<ReleaseCutOff> = emptyList(),
     @SerialName("deploy_waiting") val deployWaiting: ReleaseDeployWaiting? = null,

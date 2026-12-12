@@ -88,10 +88,14 @@ class MainActivity : FragmentActivity() {
     private fun handleIntent(intent: Intent?) {
         intent ?: return
         // A dev build opened by the main app takes the server that app is using (DevHandoff).
-        com.ryderdavid.hermes.data.selfbuild.DevHandoff.received(this, intent)?.let { server ->
+        // It starts on the dev gateway, with the main gateway saved one tap away; when the dev
+        // gateway does not answer it starts on the main gateway and says so.
+        com.ryderdavid.hermes.data.selfbuild.DevHandoff.received(this, intent)?.let { servers ->
             lifecycleScope.launch {
-                container.connections.save(server.connection, server.secrets)
-                container.reopen(server.id)
+                servers.other?.let { container.connections.save(it.connection, it.secrets) }
+                container.connections.save(servers.selected.connection, servers.selected.secrets)
+                container.reopen(servers.selected.id)
+                servers.note?.let { android.widget.Toast.makeText(this@MainActivity, it, android.widget.Toast.LENGTH_LONG).show() }
             }
             return
         }

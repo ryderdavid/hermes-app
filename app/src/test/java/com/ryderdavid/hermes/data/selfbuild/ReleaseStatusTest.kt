@@ -61,6 +61,20 @@ class ReleaseStatusTest {
         assertNull(s.paused)
     }
 
+    @Test fun `says whether dev is trued up with main, and an older gateway says nothing`() {
+        assertNull(status()!!.dev)
+        val s = status("""{"generated_at": 1.0, "dev": {
+            "gateway": {"trued_up": false, "text": "behind: 2 commit(s) behind the release branch. A true-up is due.",
+                        "commit": "da85", "commits": 2, "settings": ["model.default"], "last": null},
+            "app": {"trued_up": null, "text": "no dev build has been made yet", "commit": null, "commits": 0, "settings": []}}}""")!!
+        assertTrue(s.dev!!.behind)
+        assertTrue(s.dev!!.gateway.behind)
+        assertEquals(2, s.dev!!.gateway.commits)
+        assertEquals(listOf("model.default"), s.dev!!.gateway.settings)
+        assertFalse(s.dev!!.app.behind)
+        assertEquals("no dev build has been made yet", s.dev!!.app.text)
+    }
+
     @Test fun `an answer without a time is no answer`() {
         assertNull(status("""{"headline": "x"}"""))
         assertNull(ReleaseWire.status(null))

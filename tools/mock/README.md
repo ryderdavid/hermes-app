@@ -146,6 +146,8 @@ and `GET /api/selfbuild/runs` serves the list for polling.
 | `MOCK_SELFBUILD_VERSION=<name>` | That APK's `versionName` (default `3.0.0-compose.16-dev.2`). |
 | `MOCK_SELFBUILD_SEED=<n>` | Start with runs at every stage, for a phone whose release app is `3.0.0-compose.<n>`: one app fix released as `<n-1>` (done on that phone), one as `<n+1>` (on main, not on the phone, so the Update line shows), a gateway fix that is live, and three fixes ready on dev: one of them "not tried: the test device is away", and one (`sb_s06`) that does not merge with the others, so a combined release leaves it out. Every run carries `progress` and every app build `apk.version_code` (protocol §2). |
 | `MOCK_SELFBUILD_SPEED=<n>`, `--fast` | Run n times faster (`--fast` is 4). `GET /api/selfbuild/mock?speed=<n>` changes it while the mock runs. |
+| `MOCK_SELFBUILD_ROLE=dev` | Answer as a dev gateway (protocol §10): the list says `gateway.role` is `dev`; promote, release together, roll back and the release actions are refused ("This is done on the main gateway.") and named in each run's `main_actions`; a request with the word `down` is refused as if the main gateway did not answer, and nothing is filed or stored. Its dashboard sign-in is user `dev`, password `mock-dev-password`, and no other. |
+| `MOCK_SELFBUILD_DEV_GATEWAY=<url>` | What `selfbuild.dev_gateway` answers (§15): the address of a second mock started with `MOCK_SELFBUILD_ROLE=dev` (from the emulator, `http://10.0.2.2:<port>`), with the made-up key `mock-dev-key` and that sign-in. `<url> down` says it does not answer; `old` answers "method not found"; unset is the refusal of a gateway whose dev gateway is not on the tailnet. With an address the list's `actions` also hold `dev_gateway`, which is what makes the app show "Open" on the Gateway card's Dev row. |
 
 To try a real self-update on the emulator, build a dev-channel APK and point the
 mock at it:
@@ -161,3 +163,16 @@ MOCK_SELFBUILD_APK=/tmp/hermes-dev-2.apk python3 -I tools/mock/mock_dashboard.py
   `MOCK_PUSH_PROJECT=<id>` sets the project it claims; `MOCK_PUSH=0` answers 404.
   It registers devices and logs each registration without the token; it sends nothing to Google.
   `GET /api/selfbuild/mock?start=<text>` files a run from outside, as another device would.
+
+Fixes built on fixes (§11 to §13): the seed has a seventh run, sent from the dev app that carried
+fix 4 on the dev gateway. It is built on fix 4, so it has no Promote and goes with fix 4 in
+"Release together". A request with the word `onto` is built on the newest fix that is ready on
+dev; so is a request about the app after a dev app said which fix it was built for. Stop the fix
+under such a run and it asks "Rebuild it without that, or stop it too?".
+
+Two mocks side by side show the two gateways:
+
+```bash
+MOCK_SELFBUILD_SEED=42 MOCK_SELFBUILD_DEV_GATEWAY=http://10.0.2.2:18779 python3 -I tools/mock/mock_dashboard.py 18778
+MOCK_SELFBUILD_SEED=42 MOCK_SELFBUILD_ROLE=dev python3 -I tools/mock/mock_dashboard.py 18779
+```

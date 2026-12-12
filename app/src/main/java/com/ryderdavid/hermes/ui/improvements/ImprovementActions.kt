@@ -21,7 +21,10 @@ import com.ryderdavid.hermes.core.network.friendlyMessage
 import com.ryderdavid.hermes.data.selfbuild.Build
 import com.ryderdavid.hermes.data.selfbuild.BuildTarget
 import com.ryderdavid.hermes.data.selfbuild.DevGateway
+import com.ryderdavid.hermes.data.selfbuild.DevGatewayLink
 import com.ryderdavid.hermes.data.selfbuild.DevGatewayServer
+import com.ryderdavid.hermes.data.selfbuild.DevHandoff
+import com.ryderdavid.hermes.data.selfbuild.GatewayInfo
 import com.ryderdavid.hermes.data.selfbuild.Run
 import com.ryderdavid.hermes.data.selfbuild.SelfBuildRefused
 import com.ryderdavid.hermes.ui.navigation.ServerEditRoute
@@ -96,9 +99,20 @@ class ImprovementActions(
     }
 
     fun open(packageName: String) {
-        // A dev build this app installed opens already connected to the server in use.
-        if (com.ryderdavid.hermes.data.selfbuild.DevHandoff.open(context, packageName, workspace.resolved)) return
-        if (!installer.open(packageName)) say("${ApkInstaller.appName(packageName)} is not installed on this phone.")
+        fun plain() {
+            if (!installer.open(packageName)) say("${ApkInstaller.appName(packageName)} is not installed on this phone.")
+        }
+        // Only the main app hands a sign-in to a dev build (DevHandoff): anything else just opens.
+        if (packageName != ApkInstaller.DEV_PACKAGE || context.packageName != ApkInstaller.MAIN_PACKAGE) return plain()
+        scope.launch {
+            // A dev build starts on the dev gateway, with this server saved beside it. The main
+            // gateway says where the dev gateway is; when it cannot, the dev build gets this server.
+            val asks = !repo.onDevGateway.value && SelfBuildWire.ACTION_DEV_GATEWAY in repo.listActions.value
+            val access = if (!asks) null else kotlinx.coroutines.withTimeoutOrNull(HANDOFF_WAIT_MS) {
+                runCatching { repo.devGateway() }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
+            }
+            if (!DevHandoff.open(context, packageName, DevHandoff.servers(workspace.resolved, access))) plain()
+        }
     }
 
     /** Opens Android's "Install unknown apps" page for this app; the install goes on when the person comes back. */
@@ -110,29 +124,85 @@ class ImprovementActions(
     /** Set by [ImprovementOverlays]: where "Open dev gateway" sends a new server to be checked. */
     var navigate: (NavKey) -> Unit = {}
 
+    /** True when this server is a saved dev gateway that knows the way back to its main gateway. */
+    val knowsMainGateway: Boolean get() = workspace.connection.mainConnectionId != null
+
+    fun openGateway(run: Run) = openDevGateway(run.build?.gateway)
+
     /**
-     * Switches to the saved server for a dev gateway build, or saves one made from the server
-     * in use and opens it for a look before connecting.
+     * Opens the dev gateway. The main gateway says where it is and gives the dev gateway's own
+     * sign-in (§15), which is saved as a server that leads back here. Nothing of this server's
+     * sign-in goes to the dev gateway, and nobody types a key.
      */
-    fun openGateway(run: Run) {
-        val info = run.build?.gateway
+    fun openDevGateway(info: GatewayInfo? = null) {
+        if (working.containsKey(DEV_GATEWAY)) return
+        working[DEV_GATEWAY] = "open"
         scope.launch {
-            val saved = container.connections.connections.first()
-            when (val server = DevGateway.server(info, workspace.connection, saved, java.util.UUID.randomUUID().toString())) {
-                null -> snackbar.showSnackbar("This build did not say where its gateway runs.")
-                is DevGatewayServer.Saved ->
-                    if (server.connection.id == workspace.connection.id) snackbar.showSnackbar("You are on the dev gateway.")
-                    else {
-                        sheetRunId = null
-                        container.open(server.connection.id)
-                    }
-                is DevGatewayServer.New -> {
-                    container.connections.save(server.connection, container.connections.secrets(workspace.connection.id))
-                    sheetRunId = null
-                    navigate(ServerEditRoute(server.connection.id))
-                    snackbar.showSnackbar("Added ${server.connection.label}. Check it, then connect.")
+            try {
+                if (repo.onDevGateway.value) {
+                    snackbar.showSnackbar("You are on the dev gateway.")
+                    return@launch
                 }
+                val saved = container.connections.connections.first()
+                val access = repo.devGateway()
+                if (access == null) {
+                    openOlderDevGateway(info, saved)
+                    return@launch
+                }
+                val server = DevGatewayLink.devServer(access, workspace.connection, saved, java.util.UUID.randomUUID().toString())
+                container.connections.save(server, access.secrets)
+                if (!access.healthy) {
+                    snackbar.showSnackbar(devGatewayDown(access.problem, server.label))
+                    return@launch
+                }
+                sheetRunId = null
+                container.open(server.id)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: SelfBuildRefused) {
+                haptics.reject()
+                snackbar.showSnackbar(e.message.orEmpty())
+            } catch (e: Exception) {
+                haptics.reject()
+                snackbar.showSnackbar("Could not open the dev gateway. ${e.friendlyMessage()}")
+            } finally {
+                working.remove(DEV_GATEWAY)
             }
+        }
+    }
+
+    /**
+     * A main gateway that is older than `selfbuild.dev_gateway` cannot give the dev gateway's
+     * sign-in. A saved server at the build's address is opened; otherwise one is saved with
+     * no sign-in at all, for the person to complete. This server's sign-in is not copied.
+     */
+    private suspend fun openOlderDevGateway(info: GatewayInfo?, saved: List<com.ryderdavid.hermes.core.model.Connection>) {
+        when (val server = DevGateway.server(info, workspace.connection, saved, java.util.UUID.randomUUID().toString())) {
+            null -> snackbar.showSnackbar("This gateway cannot say where the dev gateway is yet.")
+            is DevGatewayServer.Saved -> {
+                sheetRunId = null
+                container.open(server.connection.id)
+            }
+            is DevGatewayServer.New -> {
+                val added = server.connection.copy(mainConnectionId = workspace.connection.id)
+                container.connections.save(added, com.ryderdavid.hermes.core.model.ConnectionSecrets())
+                sheetRunId = null
+                navigate(ServerEditRoute(added.id))
+                snackbar.showSnackbar("Added ${added.label}. Enter its key, then connect.")
+            }
+        }
+    }
+
+    /** Back from a dev gateway to the main gateway it was opened from. */
+    fun openMainGateway() {
+        scope.launch {
+            val main = DevGatewayLink.mainOf(workspace.connection, container.connections.connections.first())
+            if (main == null) {
+                snackbar.showSnackbar(NO_MAIN_GATEWAY)
+                return@launch
+            }
+            sheetRunId = null
+            container.open(main.id)
         }
     }
 
@@ -240,6 +310,10 @@ class ImprovementActions(
     companion object {
         fun rollbackKey(target: BuildTarget, channel: String) = "rollback:${target.wire}:$channel"
         const val RELEASE_TOGETHER = "release-together"
+        /** The key of [working] while "Open dev gateway" asks the main gateway. */
+        const val DEV_GATEWAY = "dev-gateway"
+        /** How long opening a dev build waits for the main gateway to say where the dev gateway is. */
+        const val HANDOFF_WAIT_MS = 4000L
     }
 }
 

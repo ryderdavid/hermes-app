@@ -124,6 +124,7 @@ fun ImprovementsScreen(route: ImprovementsRoute, onNavigate: (NavKey) -> Unit, o
     val error by repo.error.collectAsStateWithLifecycle()
     val enabled by repo.enabled.collectAsStateWithLifecycle()
     val listActions by repo.listActions.collectAsStateWithLifecycle()
+    val onDevGateway by repo.onDevGateway.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     // The extended button collapses to its icon once the list has moved, as Material lists do.
     val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 24 } }
@@ -209,6 +210,15 @@ fun ImprovementsScreen(route: ImprovementsRoute, onNavigate: (NavKey) -> Unit, o
                         }
                         if (!enabled) item(key = "off") {
                             ReconnectingNote("Self-build is turned off on this gateway", column, detail = "You can still see what was built. New requests are not taken until it is turned on.", onTryNow = { scope.launch { repo.refresh() } })
+                        }
+                        // A dev gateway shows the main gateway's fixes and releases none of them.
+                        if (onDevGateway) item(key = "dev-gateway") {
+                            val ready = readyForMain(runs)
+                            GatewaySwitchNote(
+                                listOfNotNull(DEV_GATEWAY_NOTE, readyOnMainText(ready).takeIf { ready > 0 }).joinToString(" "),
+                                OPEN_MAIN_GATEWAY.takeIf { actions.knowsMainGateway }, onClick = actions::openMainGateway,
+                                modifier = column, title = DEV_GATEWAY_TITLE,
+                            )
                         }
                         if (runs.isEmpty() && enabled) {
                             item(key = "empty") {
@@ -331,7 +341,13 @@ private fun ChannelRow(name: String, target: BuildTarget, channel: String, state
     val rollingBack = "${target.wire}:$channel" in pending
     val rollbackBusy = rollingBack || actions.working[ImprovementActions.rollbackKey(target, channel)] != null
     val runs by LocalWorkspace.current.selfBuild.runs.collectAsStateWithLifecycle()
-    val back = rollbackTarget(state, runs)?.takeIf { actions.canAct }
+    val onDevGateway by LocalWorkspace.current.selfBuild.onDevGateway.collectAsStateWithLifecycle()
+    val wayBack = rollbackTarget(state, runs)
+    // A dev gateway rolls nothing back (§10): the row says where that is done.
+    val back = wayBack?.takeIf { actions.canAct && !onDevGateway }
+    // The dev gateway itself, from the main gateway: one tap, with its own sign-in (§15).
+    val listActions by LocalWorkspace.current.selfBuild.listActions.collectAsStateWithLifecycle()
+    val opensDevGateway = actions.canAct && offersOpenDevGateway(target, channel, listActions, onDevGateway)
     val note = when {
         rollingBack -> "Rolling back…"
         current == null -> null
@@ -352,7 +368,11 @@ private fun ChannelRow(name: String, target: BuildTarget, channel: String, state
                         color = if (current == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                val supporting = listOfNotNull(note, back?.version?.takeIf { it.isNotBlank() && !rollingBack }?.let { "Roll back returns to $it" })
+                val supporting = listOfNotNull(
+                    note,
+                    back?.version?.takeIf { it.isNotBlank() && !rollingBack }?.let { "Roll back returns to $it" },
+                    ROLLBACK_ON_MAIN.takeIf { onDevGateway && wayBack != null },
+                )
                 supporting.forEach {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 44.dp))
                 }
@@ -373,6 +393,13 @@ private fun ChannelRow(name: String, target: BuildTarget, channel: String, state
                             Text(if (status == InstallStatus.Update) "Update" else "Install")
                         }
                     }
+                }
+                if (opensDevGateway) {
+                    if (actions.working.containsKey(ImprovementActions.DEV_GATEWAY)) LoadingIndicator(Modifier.padding(horizontal = 12.dp).size(28.dp))
+                    else TextButton(
+                        onClick = { actions.openDevGateway(current?.gateway) },
+                        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = OPEN_DEV_GATEWAY },
+                    ) { Text("Open") }
                 }
                 if (back != null) {
                     val label = "Roll back $name to ${back.version}"
