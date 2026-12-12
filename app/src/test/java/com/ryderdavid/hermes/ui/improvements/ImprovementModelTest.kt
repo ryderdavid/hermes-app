@@ -292,7 +292,7 @@ class ImprovementModelTest {
         assertEquals("Checks failed", failed[2].label)
         assertEquals("2 unit tests failed", failed[2].note)
         assertEquals(StepMark.Todo, failed[3].mark)
-        assertEquals("Waiting for your answer", timeline(run("needs_input")).first().note)
+        assertEquals("Waiting for your answer", timeline(run("needs_input"))[1].note)
         assertEquals("Rolled back", timeline(run("rolled_back", app())).last().label)
         assertEquals("Stopped by you", timeline(run("abandoned")).last().label)
     }
