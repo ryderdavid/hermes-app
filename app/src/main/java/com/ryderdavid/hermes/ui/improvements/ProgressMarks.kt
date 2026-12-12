@@ -152,5 +152,41 @@ fun doneLine(run: Run, marks: ProgressMarks): String {
 fun waitingForUpdate(runs: List<Run>, installed: InstalledRelease?): Int =
     runs.count { progressMarks(it, installed)?.waitsForUpdate == true }
 
+/** A piece of the track between two marks on a card. */
+enum class TrackSegment {
+    /** Not reached yet. */
+    Plain,
+    /** Both ends are done. */
+    Done,
+    /** The near end is done and the far end is under way. */
+    Moving,
+}
+
+/** The two segments between the three marks, in order. */
+fun trackSegments(marks: ProgressMarks): List<TrackSegment> = marks.all.zipWithNext { near, far ->
+    when {
+        near.state == MarkState.Done && far.state == MarkState.Done -> TrackSegment.Done
+        near.state == MarkState.Done && far.state == MarkState.Doing -> TrackSegment.Moving
+        else -> TrackSegment.Plain
+    }
+}
+
+/** The Material shape a mark is drawn in. Every state has its own, so colour is never the only signal. */
+enum class MarkShape { Cookie, Burst, Diamond, Ring, DashedRing, Loading }
+
+val MarkState.shape: MarkShape
+    get() = when (this) {
+        MarkState.Done -> MarkShape.Cookie
+        MarkState.Failed -> MarkShape.Burst
+        MarkState.NotTried -> MarkShape.Diamond
+        MarkState.Todo -> MarkShape.Ring
+        MarkState.Unknown -> MarkShape.DashedRing
+        MarkState.Doing -> MarkShape.Loading
+    }
+
+/** True when a mark seen as [before] has just turned done: the one moment its completion is shown. */
+fun justCompleted(before: MarkState?, now: MarkState): Boolean =
+    before != null && before != MarkState.Done && now == MarkState.Done
+
 /** "2 fixes are on main but not on this phone". */
 fun updateBarText(count: Int): String = "$count ${if (count == 1) "fix is" else "fixes are"} on main but not on this phone"
