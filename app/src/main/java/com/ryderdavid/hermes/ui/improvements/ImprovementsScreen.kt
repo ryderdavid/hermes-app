@@ -346,7 +346,8 @@ private fun ChannelRow(name: String, target: BuildTarget, channel: String, state
     // A dev gateway rolls nothing back (§10): the row says where that is done.
     val back = wayBack?.takeIf { actions.canAct && !onDevGateway }
     // The dev gateway itself, from the main gateway: one tap, with its own sign-in (§15).
-    val opensDevGateway = target == BuildTarget.Gateway && channel == SelfBuildWire.CHANNEL_DEV && actions.canAct && !onDevGateway
+    val listActions by LocalWorkspace.current.selfBuild.listActions.collectAsStateWithLifecycle()
+    val opensDevGateway = actions.canAct && offersOpenDevGateway(target, channel, listActions, onDevGateway)
     val note = when {
         rollingBack -> "Rolling back…"
         current == null -> null

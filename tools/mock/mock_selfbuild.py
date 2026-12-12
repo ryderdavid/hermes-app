@@ -197,7 +197,7 @@ def sb_base(run):
 def sb_seen(run):
     """The run as a client sees it now."""
     run["actions"] = sb_actions(run); run["progress"] = sb_progress(run)
-    if run.get("built_on"): run["waits_for"] = sb_waits(run)
+    if "built_on" in run: run["waits_for"] = sb_waits(run)   # on every run that has built_on; [] when it waits for nothing
     if SB_ROLE == "dev":
         # A dev gateway does none of these; the run names them so the app can say where they are done (§10).
         run["main_actions"] = [a for a in run["actions"] if a in SB_MAIN_ONLY]
@@ -432,6 +432,8 @@ def sb_list(limit=50, include_closed=True):
     # What the owner can do with the list as a whole (§4). An older gateway sends no such list.
     if SB_ALL: body["actions"] = ["promote_all"] if SB_ENABLED[0] and SB_ROLE != "dev" else []
     if SB_ROLE == "dev": body["gateway"] = {"role": "dev"}
+    # The dev gateway can be opened from here (§4, §15): said only when selfbuild.dev_gateway has an address to give.
+    elif SB_DEV_GATEWAY.split()[:1] not in ([], ["old"]): body["actions"] = body.get("actions", []) + ["dev_gateway"]
     return body
 
 def sb_dev_gateway():

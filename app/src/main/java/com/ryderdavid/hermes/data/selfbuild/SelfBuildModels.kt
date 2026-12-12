@@ -387,6 +387,8 @@ object SelfBuildWire {
     const val EVENT = "selfbuild.run"
     /** A list action (§4): the gateway can release several ready fixes as one release. */
     const val ACTION_PROMOTE_ALL = "promote_all"
+    /** The list's action that says `selfbuild.dev_gateway` has an address to give (§4, §15). */
+    const val ACTION_DEV_GATEWAY = "dev_gateway"
     const val CHANNEL_DEV = "dev"
     const val CHANNEL_STABLE = "stable"
     /** `gateway.role` of the list (§10). */

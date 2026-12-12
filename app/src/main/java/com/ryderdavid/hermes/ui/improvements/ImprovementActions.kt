@@ -107,7 +107,8 @@ class ImprovementActions(
         scope.launch {
             // A dev build starts on the dev gateway, with this server saved beside it. The main
             // gateway says where the dev gateway is; when it cannot, the dev build gets this server.
-            val access = if (repo.onDevGateway.value) null else kotlinx.coroutines.withTimeoutOrNull(HANDOFF_WAIT_MS) {
+            val asks = !repo.onDevGateway.value && SelfBuildWire.ACTION_DEV_GATEWAY in repo.listActions.value
+            val access = if (!asks) null else kotlinx.coroutines.withTimeoutOrNull(HANDOFF_WAIT_MS) {
                 runCatching { repo.devGateway() }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
             }
             if (!DevHandoff.open(context, packageName, DevHandoff.servers(workspace.resolved, access))) plain()

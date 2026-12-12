@@ -1,8 +1,10 @@
 package com.ryderdavid.hermes.ui.improvements
 
+import com.ryderdavid.hermes.data.selfbuild.BuildTarget
 import com.ryderdavid.hermes.data.selfbuild.Run
 import com.ryderdavid.hermes.data.selfbuild.RunAction
 import com.ryderdavid.hermes.data.selfbuild.RunState
+import com.ryderdavid.hermes.data.selfbuild.SelfBuildWire
 
 /*
  * What the app says about a fix that came from dev, is built on other fixes, or is shown by a
@@ -53,6 +55,14 @@ fun mainOnlyLine(run: Run): String? {
         else -> null
     }
 }
+
+/**
+ * Is "Open dev gateway" offered on the Gateway card's Dev row? Only where it works: the main
+ * gateway says in its list that it can give the dev gateway's address (§4, §15). A dev gateway
+ * and a gateway older than that say nothing, and the row has no such button.
+ */
+fun offersOpenDevGateway(target: BuildTarget, channel: String, listActions: List<String>, onDevGateway: Boolean): Boolean =
+    target == BuildTarget.Gateway && channel == SelfBuildWire.CHANNEL_DEV && !onDevGateway && SelfBuildWire.ACTION_DEV_GATEWAY in listActions
 
 /** What the page says of the ready fixes on a dev gateway, where they are released elsewhere. */
 fun readyOnMainText(count: Int): String =

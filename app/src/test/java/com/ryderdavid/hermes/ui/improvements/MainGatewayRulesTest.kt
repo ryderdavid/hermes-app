@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.improvements
 
+import com.ryderdavid.hermes.data.selfbuild.BuildTarget
 import com.ryderdavid.hermes.data.selfbuild.BuiltOn
 import com.ryderdavid.hermes.data.selfbuild.ClientBuild
 import com.ryderdavid.hermes.data.selfbuild.QuestionOption
@@ -98,6 +99,16 @@ class MainGatewayRulesTest {
         assertEquals(asks.question!!.text, chip.detail)
         assertEquals(listOf("Rebuild without it", "Stop it too"), asks.question!!.options.map { it.label })
         assertTrue(needsYou(asks))
+    }
+
+    @Test fun openDevGatewayIsOfferedOnlyWhereTheMainGatewaySaysItCanGiveTheAddress() {
+        val can = listOf("promote_all", "dev_gateway")
+        assertTrue(offersOpenDevGateway(BuildTarget.Gateway, "dev", can, onDevGateway = false))
+        assertFalse("an older gateway, or one whose dev gateway is not on the tailnet", offersOpenDevGateway(BuildTarget.Gateway, "dev", listOf("promote_all"), false))
+        assertFalse(offersOpenDevGateway(BuildTarget.Gateway, "dev", emptyList(), false))
+        assertFalse("you are on it", offersOpenDevGateway(BuildTarget.Gateway, "dev", can, onDevGateway = true))
+        assertFalse(offersOpenDevGateway(BuildTarget.Gateway, "stable", can, false))
+        assertFalse(offersOpenDevGateway(BuildTarget.App, "dev", can, false))
     }
 
     @Test fun aDevGatewayThatWasSavedButDoesNotAnswerIsSaid() {
