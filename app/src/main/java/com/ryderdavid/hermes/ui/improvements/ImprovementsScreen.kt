@@ -344,11 +344,12 @@ private fun ChannelRow(name: String, target: BuildTarget, channel: String, state
             Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(44.dp))
+                    // No line limit: beside Update and Roll back on a wide card the version
+                    // wraps rather than losing its build number to an ellipsis.
                     Text(
                         current?.version?.takeIf { it.isNotBlank() } ?: "Nothing published yet",
                         style = MaterialTheme.typography.bodyLarge,
                         color = if (current == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
                 val supporting = listOfNotNull(note, back?.version?.takeIf { it.isNotBlank() && !rollingBack }?.let { "Roll back returns to $it" })
