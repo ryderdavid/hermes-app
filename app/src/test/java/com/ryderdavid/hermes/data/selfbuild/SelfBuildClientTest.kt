@@ -48,6 +48,16 @@ class SelfBuildClientTest {
     }
 
     @Test
+    fun `a run names the fixes it was built on, and an ordinary or older run names none`() {
+        fun run(json: String) = SelfBuildWire.run(HermesJson.parseToJsonElement("""{"id":"sb_2","state":"ready"$json}"""))!!
+        val built = run(""","built_on":[{"run_id":"sb_1","bead_id":"hermes-agent-abc","title":"The send button"},{"run_id":"sb_0","bead_id":"hermes-agent-xyz"}]""")
+        assertEquals(listOf("The send button", "hermes-agent-xyz"), built.builtOn.map { it.name })
+        assertEquals("sb_1", built.builtOn.first().runId)
+        assertTrue(run(""","built_on":[]""").builtOn.isEmpty())
+        assertTrue(run("").builtOn.isEmpty())
+    }
+
+    @Test
     fun `a source without an app, from the main app, and a missing one`() {
         fun source(json: String) = SelfBuildWire.run(HermesJson.parseToJsonElement("""{"id":"sb_1","state":"ready"$json}"""))!!.source
         assertEquals("Sent on the main gateway", source(""","source":{"gateway":"main","app":null}""")!!.line)

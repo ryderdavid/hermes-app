@@ -78,6 +78,17 @@ data class ClientBuild(
     val isDev: Boolean get() = channel == SelfBuildWire.CHANNEL_DEV
 }
 
+/** A fix this one was built on (§12): it was in the dev build the request was sent from. */
+@Serializable
+data class BuiltOn(
+    @SerialName("run_id") val runId: String = "",
+    @SerialName("bead_id") val beadId: String? = null,
+    val title: String = "",
+) {
+    /** The title, or the bead when the fix has no title yet. */
+    val name: String get() = title.trim().ifBlank { beadId.orEmpty() }.ifBlank { "another fix" }
+}
+
 /** Where a request came from (§11): the gateway the owner was talking to and the app that sent it. */
 @Serializable
 data class RunSource(val gateway: String? = null, val app: ClientBuild? = null) {
@@ -296,6 +307,8 @@ data class Run(
     val progress: Progress? = null,
     /** Where the request came from (§11). Absent on runs filed before 2026-12-11 and from older gateways. */
     val source: RunSource? = null,
+    /** The waiting fixes this one was built on when it was filed (§12). Empty: an ordinary fix. */
+    @SerialName("built_on") val builtOn: List<BuiltOn> = emptyList(),
     /** Only from a dev gateway (§10): what this run offers on the main gateway and not here. */
     @SerialName("main_actions") val mainActions: List<String> = emptyList(),
 ) {
