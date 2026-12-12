@@ -18,6 +18,11 @@ import com.ryderdavid.hermes.data.update.InstalledRelease
  * disagree about a run.
  */
 
+/** The label of the sheet's action that drops a run. A run that waits for an answer can have
+ *  "Stop" among its answers, so the action reads "Abandon" there, as it does on a ready run. */
+fun abandonLabel(state: RunState): String =
+    if (state == RunState.Ready || state == RunState.NeedsInput) "Abandon" else "Stop"
+
 enum class ChipTone { Progress, Attention, Ready, Success, Error, Quiet }
 
 enum class ChipGlyph { Loading, Question, Ready, ReadyGateway, OnMain, Failed, Stopped, RolledBack }

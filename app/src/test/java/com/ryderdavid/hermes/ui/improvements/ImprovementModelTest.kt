@@ -343,4 +343,12 @@ class ImprovementModelTest {
         assertNull(ownUpdate(channels, "com.ryderdavid.hermes_you.compose.lab", "3.0.0-compose.16-lab"))
         assertNull(ownUpdate(Channels(), dev, "x"))
     }
+
+    @Test fun aRunThatWaitsForAnAnswerIsAbandonedNotStopped() {
+        // hermes-agent-s19v: a stuck fix asks "Keep trying / Stop"; the sheet's own action must not say "Stop" too.
+        assertEquals("Abandon", abandonLabel(RunState.NeedsInput))
+        assertEquals("Abandon", abandonLabel(RunState.Ready))
+        assertEquals("Stop", abandonLabel(RunState.Working))
+        assertEquals("Stop", abandonLabel(RunState.Checking))
+    }
 }

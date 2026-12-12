@@ -307,7 +307,7 @@ private fun ActionRow(run: Run, model: ChipModel, slot: Channel, actions: Improv
             if (run.can(RunAction.ABANDON)) {
                 TextButton(onClick = { actions.abandon(run) }, enabled = idle, modifier = Modifier.heightIn(min = 48.dp)) {
                     if (busyOp == "abandon") Spinner()
-                    Text(if (run.state == RunState.Ready) "Abandon" else "Stop")
+                    Text(abandonLabel(run.state))
                 }
             }
         }
