@@ -66,6 +66,35 @@ data class RunOrigin(
     @SerialName("project_name") val projectName: String? = null,
 )
 
+/** What an app said about its own build (§11). */
+@Serializable
+data class ClientBuild(
+    val channel: String = "main",
+    val version: String? = null,
+    @SerialName("dev_build") val devBuild: Int? = null,
+    @SerialName("dev_bead") val devBead: String? = null,
+    @SerialName("dev_commit") val devCommit: String? = null,
+) {
+    val isDev: Boolean get() = channel == SelfBuildWire.CHANNEL_DEV
+}
+
+/** Where a request came from (§11): the gateway the owner was talking to and the app that sent it. */
+@Serializable
+data class RunSource(val gateway: String? = null, val app: ClientBuild? = null) {
+    val fromDevGateway: Boolean get() = gateway == SelfBuildWire.ROLE_DEV
+
+    /** "Sent from dev build 14 on the dev gateway", for the improvement's page; null when nothing is known. */
+    val line: String? get() {
+        val where = when (gateway) { SelfBuildWire.ROLE_DEV -> "the dev gateway"; "main" -> "the main gateway"; else -> return null }
+        val from = when {
+            app == null -> null
+            app.isDev -> if (app.devBuild != null) "dev build ${app.devBuild}" else "a dev build"
+            else -> "the main app"
+        }
+        return if (from == null) "Sent on $where" else "Sent from $from on $where"
+    }
+}
+
 @Serializable
 data class ApkInfo(
     val sha256: String = "",
@@ -265,6 +294,8 @@ data class Run(
     val question: RunQuestion? = null,
     val actions: List<String> = emptyList(),
     val progress: Progress? = null,
+    /** Where the request came from (§11). Absent on runs filed before 2026-12-11 and from older gateways. */
+    val source: RunSource? = null,
     /** Only from a dev gateway (§10): what this run offers on the main gateway and not here. */
     @SerialName("main_actions") val mainActions: List<String> = emptyList(),
 ) {
