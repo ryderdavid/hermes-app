@@ -41,6 +41,8 @@ import kotlinx.coroutines.launch
 sealed interface ImprovementConfirm {
     data class Promote(val run: Run, val untried: Boolean = false) : ImprovementConfirm
     data class RollbackMain(val target: BuildTarget, val from: Build?, val to: Build?) : ImprovementConfirm
+    /** "Release together": the ready fixes, oldest first, and the app version a release would carry. */
+    data class ReleaseTogether(val ready: List<Run>, val nextApp: String?) : ImprovementConfirm
 }
 
 /**
@@ -66,6 +68,8 @@ class ImprovementActions(
     var confirm by mutableStateOf<ImprovementConfirm?>(null)
     /** Run id (or "rollback:<target>:<channel>") -> the action in flight, to show progress in place. */
     val working = mutableStateMapOf<String, String>()
+    /** The runs of the last "Release together" from this screen: the page says what it came to. */
+    var releasedTogether by mutableStateOf<List<String>>(emptyList())
 
     fun review(run: Run) {
         haptics.tick()
@@ -158,6 +162,25 @@ class ImprovementActions(
         repo.promote(run.id)
     }
 
+    fun askReleaseTogether() {
+        val ready = readyTogether(repo.runs.value)
+        if (ready.size < 2) return
+        haptics.tick()
+        confirm = ImprovementConfirm.ReleaseTogether(ready, nextAppVersion(repo.channels.value.app.stable.current?.version))
+    }
+
+    /** One release of the fixes [ids]: `selfbuild.promote_all` (§4). */
+    fun releaseTogether(ids: List<String>) = act(RELEASE_TOGETHER, "promote", "Could not release them.") {
+        haptics.confirm()
+        releasedTogether = ids
+        try {
+            repo.promoteAll(ids)
+        } catch (e: Exception) {
+            if (e !is kotlinx.coroutines.CancellationException) releasedTogether = emptyList()
+            throw e
+        }
+    }
+
     /** Dev rolls back at once; main asks first, since it changes what everyone runs. */
     fun askRollback(target: BuildTarget, channel: String) {
         val pair = repo.channels.value.of(target)
@@ -216,6 +239,7 @@ class ImprovementActions(
 
     companion object {
         fun rollbackKey(target: BuildTarget, channel: String) = "rollback:${target.wire}:$channel"
+        const val RELEASE_TOGETHER = "release-together"
     }
 }
 
@@ -260,6 +284,12 @@ fun ImprovementOverlays(actions: ImprovementActions, onNavigate: (NavKey) -> Uni
                 dismissButton = { TextButton(onClick = { actions.confirm = null }) { Text("Cancel") } },
             )
         }
+        is ImprovementConfirm.ReleaseTogether -> ReleaseTogetherDialog(
+            ready = c.ready,
+            nextApp = c.nextApp,
+            onRelease = { ids -> actions.confirm = null; actions.releaseTogether(ids) },
+            onDismiss = { actions.confirm = null },
+        )
         is ImprovementConfirm.RollbackMain -> {
             val what = if (c.target == BuildTarget.Gateway) "the live gateway" else "the main app"
             val to = c.to?.version?.takeIf { it.isNotBlank() }

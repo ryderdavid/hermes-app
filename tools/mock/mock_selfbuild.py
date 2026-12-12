@@ -33,7 +33,10 @@ async def rpc(method, params):
 #                               (else a small generated picture). A request with the word "locked" is "not tried".
 #   MOCK_SELFBUILD_VERSION=<v>  that APK's versionName (default 3.0.0-compose.16-dev.2)
 #   MOCK_SELFBUILD_SEED=<n>     start with runs at every stage, for a phone whose release app is 3.0.0-compose.<n>:
-#                               one fix released before that, one after it, a live gateway fix, two ready on dev
+#                               one fix released before that, one after it, a live gateway fix, three ready on dev
+#                               (one not tried on the device, one that does not merge with the others)
+#   MOCK_SELFBUILD_PROMOTE_ALL=0  answer as a gateway that cannot release fixes together: the list
+#                               has no `actions`, and selfbuild.promote_all is "method not found"
 #   MOCK_PUSH=0                 answer as a gateway without /api/push (404)
 #   MOCK_PUSH_FCM=1             /api/push says Firebase is available; else registering is a 409
 #   MOCK_PUSH_PROJECT=<id>      the Firebase project the mock gateway claims (default mock-project)
@@ -44,6 +47,9 @@ SB_ON = os.environ.get("MOCK_SELFBUILD", "1") != "0"
 SB_ENABLED = [os.environ.get("MOCK_SELFBUILD_ENABLED", "1") != "0"]
 SB_OFF = {"code": 5081, "message": "Self-build is turned off (selfbuild.enabled in config.yaml)."}
 SB_PROMOTES = {}       # run id -> promotes tried
+SB_ALL = os.environ.get("MOCK_SELFBUILD_PROMOTE_ALL", "1") != "0"
+SB_CLASH = set()       # run ids that do not merge with other fixes: a combined release leaves them out
+CLASH = "Does not merge with the other fixes in this release"
 def refused(message): return None, {"code": 5081, "message": message}
 SB_APK = os.environ.get("MOCK_SELFBUILD_APK")
 SB_APK_VERSION = os.environ.get("MOCK_SELFBUILD_VERSION", "3.0.0-compose.16-dev.2")
@@ -259,10 +265,61 @@ async def sb_promote(run):
     if (run.get("origin") or {}).get("session_id"): record(run["origin"]["session_id"], "assistant", f"Promoted {run['bead_id']} to main: {build['version']}.")
     await sb_tell(run)
 
+async def sb_promote_all(ids):
+    """selfbuild.promote_all (§4): the ready runs `ids` (all of them when absent) as one release."""
+    ready = {r["id"]: r for r in SB_RUNS.values() if r["state"] == "ready" and "promote" in sb_actions(r)}
+    for rid in ids or []:
+        if rid not in SB_RUNS: return None, {"code": -32004, "message": "unknown self-build run"}
+    not_ready = [rid for rid in ids or [] if rid not in ready]
+    if not_ready: return refused("Only runs with a ready dev build can be released together. Not ready: " + ", ".join(not_ready) + ".")
+    runs = sorted((r for r in ready.values() if not ids or r["id"] in ids), key=lambda r: r["created_at"])
+    if not runs: return refused("No fix is ready to promote.")
+    if len(runs) == 1:
+        run = runs[0]; run["state"] = "promoting"; run["phase_text"] = "Promoting to main"; run["error"] = None; await sb_tell(run)
+        SB_TASKS[run["id"]] = asyncio.create_task(sb_promote(run))
+        return {"runs": [run], "left_out": []}, None
+    leader = runs[0]
+    for run in runs:
+        run["state"] = "promoting"; run["error"] = None
+        run["phase_text"] = "Promoting to main" if run is leader else f"Releasing with {leader['title']}"
+        await sb_tell(run)
+    SB_TASKS[leader["id"]] = asyncio.create_task(sb_release_set(runs))
+    return {"runs": runs, "left_out": []}, None
+
+async def sb_release_set(runs):
+    """One release of several runs: each fix merged on its own, one build, one tag. A fix that does
+    not merge is left out and is ready again, with the reason."""
+    await asyncio.sleep(1.5 / SB_SPEED[0])
+    left = [r for r in runs if r["id"] in SB_CLASH and len(runs) > 1]
+    for run in left:
+        run["state"] = "ready"; run["phase_text"] = CLASH
+        run["error"] = {"phase": "promoting", "summary": CLASH, "log_tail": "CONFLICT (content): Merge conflict in app/src/main/res/values/strings.xml",
+                        "held": True, "next": "Promote it on its own to see why."}
+        SB_LOGS[run["id"]].append(f"[{hms(time.time())}] left out: {CLASH}"); await sb_tell(run)
+    merged = [r for r in runs if r not in left]
+    for target, phases in (("gateway", ("Deploying to the live gateway", "Restarting the gateway")), ("app", ("Building the signed release", "Publishing the release"))):
+        group = [r for r in merged if r["target"] == target]
+        if not group: continue
+        for phase in phases:
+            for run in group:
+                run["phase_text"] = phase; await sb_tell(run)
+            await asyncio.sleep(2.5 / SB_SPEED[0])
+        n = next(SB_BUILD_IDS)
+        version = "3.0.0-compose.%d" % ((sb_release_number(SB_CHANNELS["app"]["stable"]["current"]["version"]) or 16) + 1) if target == "app" else "0.14.3"
+        notes = "\n".join(r["build"]["notes"] for r in group)
+        build = sb_build(target, "stable", version, n, notes, group[0]["bead_id"], device=("passed", "first_run") if target == "app" else None)
+        ch = SB_CHANNELS[target]["stable"]; ch["previous"], ch["current"] = ch["current"], build
+        for run in group:
+            SB_DEV[run["id"]] = run["build"]; SB_WITH[run["id"]] = len(group)
+            run["build"] = build; run["error"] = None; run["state"] = "promoted"; run["phase_text"] = None
+            SB_LOGS[run["id"]].append(f"[{hms(time.time())}] promoted: {build['version']} is on main, with {len(group)} fixes")
+            await sb_tell(run)
+
 def sb_seed(has):
     """MOCK_SELFBUILD_SEED=<n>: runs at every stage for a phone whose release app is 3.0.0-compose.<n>.
     One fix released before that (done on that phone), one after it (on main, not on the phone), a
-    gateway fix that is live, and two that are ready on dev, one of them not tried on the device."""
+    gateway fix that is live, and three that are ready on dev: one of them not tried on the device,
+    and one that does not merge with the others, so a combined release leaves it out."""
     def version(n): return "3.0.0-compose.%d" % n
     stable = SB_CHANNELS["app"]["stable"]
     def add(i, state, target, title, build, dev=None, age=0):
@@ -284,15 +341,20 @@ def sb_seed(has):
     add(4, "ready", "app", "Promote button on the project page", dev(4, "app", "Promote button on the project page"), age=900)
     add(5, "ready", "app", "Shorter titles in the chat list",
         dev(5, "app", "Shorter titles in the chat list", ("not_tried", "", "the test device is away", "Plug it in, or leave it: the build is still offered.")), age=600)
+    add(6, "ready", "app", "Unread dot clears when a chat is opened", dev(6, "app", "Unread dot clears when a chat is opened"), age=300)
+    SB_CLASH.add("sb_s06")
     stable["current"], stable["previous"] = newer, sb_build("app", "stable", version(has), 199, "- Home shows running chats.", age=86400)
     SB_CHANNELS["gateway"]["stable"]["current"] = live
-    SB_CHANNELS["app"]["dev"]["current"] = SB_RUNS["sb_s05"]["build"]
+    SB_CHANNELS["app"]["dev"]["current"] = SB_RUNS["sb_s06"]["build"]
 
 def sb_list(limit=50, include_closed=True):
     runs = sorted(SB_RUNS.values(), key=lambda r: -r["created_at"])
     if not include_closed: runs = [r for r in runs if r["state"] not in ("promoted", "failed", "abandoned", "rolled_back")]
     for r in runs: sb_seen(r)
-    return {"runs": runs[:int(limit or 50)], "channels": SB_CHANNELS, "enabled": SB_ENABLED[0]}
+    body = {"runs": runs[:int(limit or 50)], "channels": SB_CHANNELS, "enabled": SB_ENABLED[0]}
+    # What the owner can do with the list as a whole (§4). An older gateway sends no such list.
+    if SB_ALL: body["actions"] = ["promote_all"] if SB_ENABLED[0] else []
+    return body
 
 async def sb_finish_stable_rollback(target, run):
     """A stable rollback ends later (§8): the app rolls forward to a new release, the gateway swaps back."""
@@ -395,6 +457,9 @@ async def sb_rpc(method, params):
         if params.get("target") not in (None, "app", "gateway"): return refused("target must be app or gateway")
         if not (params.get("text") or "").strip(): return refused("Say what to fix or build.")
         return {"run": sb_new(params["text"], params.get("session_id"), params.get("target"))}, None
+    if method == "selfbuild.promote_all":
+        if not SB_ALL: return None, {"code": -32601, "message": "Method not found"}
+        return await sb_promote_all([str(i) for i in params.get("ids") or []])
     if method == "selfbuild.rollback":
         target, channel = params.get("target"), params.get("channel")
         ch = (SB_CHANNELS.get(target) or {}).get(channel)

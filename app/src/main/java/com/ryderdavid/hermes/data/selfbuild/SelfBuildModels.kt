@@ -229,6 +229,8 @@ data class RunError(
     /** The log's own line that says why, and what to do next (§2; absent on older gateways). */
     val reason: String? = null,
     val next: String? = null,
+    /** Nothing was changed and the dev build is still ready (§2): a held deploy, or a fix left out of a release. */
+    val held: Boolean = false,
 ) {
     /** The reason, when the gateway found one that says more than the summary. */
     val plainReason: String? get() = reason?.trim()?.takeIf { it.isNotEmpty() && it != summary.trim() }
@@ -315,10 +317,18 @@ data class Channels(val app: ChannelPair = ChannelPair(), val gateway: ChannelPa
 }
 
 /** The body of `selfbuild.list` and `GET /api/selfbuild/runs`. */
-data class RunList(val runs: List<Run>, val channels: Channels?, val enabled: Boolean = true)
+data class RunList(
+    val runs: List<Run>,
+    val channels: Channels?,
+    val enabled: Boolean = true,
+    /** What the owner can do with the list as a whole (§4). Empty from a gateway that sends none. */
+    val actions: List<String> = emptyList(),
+)
 
 object SelfBuildWire {
     const val EVENT = "selfbuild.run"
+    /** A list action (§4): the gateway can release several ready fixes as one release. */
+    const val ACTION_PROMOTE_ALL = "promote_all"
     const val CHANNEL_DEV = "dev"
     const val CHANNEL_STABLE = "stable"
 
@@ -335,6 +345,7 @@ object SelfBuildWire {
     fun list(element: JsonElement?): RunList {
         val o = element.obj ?: JsonObject(emptyMap())
         val enabled = (o["enabled"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.lowercase() != "false"
-        return RunList(o.arrAt("runs")?.mapNotNull(::run).orEmpty(), channels(o["channels"]), enabled)
+        val actions = o.arrAt("actions")?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content }.orEmpty()
+        return RunList(o.arrAt("runs")?.mapNotNull(::run).orEmpty(), channels(o["channels"]), enabled, actions)
     }
 }

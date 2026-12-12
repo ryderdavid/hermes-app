@@ -59,6 +59,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -122,6 +123,7 @@ fun ImprovementsScreen(route: ImprovementsRoute, onNavigate: (NavKey) -> Unit, o
     val refreshing by repo.refreshing.collectAsStateWithLifecycle()
     val error by repo.error.collectAsStateWithLifecycle()
     val enabled by repo.enabled.collectAsStateWithLifecycle()
+    val listActions by repo.listActions.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     // The extended button collapses to its icon once the list has moved, as Material lists do.
     val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 24 } }
@@ -191,6 +193,8 @@ fun ImprovementsScreen(route: ImprovementsRoute, onNavigate: (NavKey) -> Unit, o
                     // One Update finishes every fix that is on main and missing only here.
                     val behind = remember(runs, release) { waitingForUpdate(runs, release) }
                     val newest = channels.app.stable.current?.takeIf { it.installable }
+                    val readyCount = remember(runs) { readyTogether(runs).size }
+                    val releaseNote = remember(runs, actions.releasedTogether) { releaseResult(runs, actions.releasedTogether) }
                     LazyColumn(
                         Modifier.fillMaxSize(),
                         state = listState,
@@ -213,6 +217,12 @@ fun ImprovementsScreen(route: ImprovementsRoute, onNavigate: (NavKey) -> Unit, o
                         }
                         if (behind > 0 && newest != null) item(key = "bar-update") {
                             UpdateBar(behind, newest, firstInstall = release == null, actions = actions, modifier = column)
+                        }
+                        if (offersReleaseTogether(readyCount, listActions)) item(key = "bar-release") {
+                            ReleaseTogetherBar(readyCount, busy = actions.working.containsKey(ImprovementActions.RELEASE_TOGETHER), onClick = actions::askReleaseTogether, modifier = column)
+                        }
+                        if (releaseNote != null) item(key = "release-note") {
+                            Text(releaseNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = column.fillMaxWidth().padding(horizontal = 16.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
                         }
                         if (groups.needsYou.isNotEmpty()) {
                             item(key = "h-needs") { GroupTitle("Needs you", groups.needsYou.size, column) }
