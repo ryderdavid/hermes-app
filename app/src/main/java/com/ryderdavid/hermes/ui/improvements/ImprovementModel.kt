@@ -119,7 +119,8 @@ fun chipModel(run: Run, status: InstallStatus?, install: InstallState, selfPacka
             glyph = ChipGlyph.Question,
             asks = run.can(RunAction.ANSWER),
         )
-        RunState.Ready -> withBuild(run, base.copy(detail = chipNotes(build?.notes, base.title), deviceLine = build?.deviceCheck?.line, tone = ChipTone.Ready, glyph = if (run.target == BuildTarget.Gateway) ChipGlyph.ReadyGateway else ChipGlyph.Ready), status, install, selfPackage)
+        // A fix that was held, or left out of a combined release, is ready again and says why (§8).
+        RunState.Ready -> withBuild(run, base.copy(detail = run.error?.summary?.takeIf { it.isNotBlank() } ?: chipNotes(build?.notes, base.title), deviceLine = build?.deviceCheck?.line, tone = ChipTone.Ready, glyph = if (run.target == BuildTarget.Gateway) ChipGlyph.ReadyGateway else ChipGlyph.Ready), status, install, selfPackage)
         RunState.Promoted -> {
             // A rollback that could not finish leaves the run on main, with the reason (§8).
             val failed = run.error?.summary?.takeIf { it.isNotBlank() }
@@ -127,11 +128,13 @@ fun chipModel(run: Run, status: InstallStatus?, install: InstallState, selfPacka
             val rolling = run.phaseText?.takeIf { it.isNotBlank() }
             // On main is not done: one green check is kept for a fix this phone has (or that is live).
             val waits = failed == null && marks != null && !marks.done
+            // A release that carried other fixes has their notes too: they are the release's, not this fix's.
+            val notes = if ((run.marksSource.main.with ?: 1) > 1) null else chipNotes(build?.notes, base.title)
             withBuild(
                 run,
                 base.copy(
                     headline = if (waits) ON_MAIN_NOT_HERE else base.headline,
-                    detail = failed?.let { "Rolling back failed: $it" } ?: rolling ?: chipNotes(build?.notes, base.title),
+                    detail = failed?.let { "Rolling back failed: $it" } ?: rolling ?: notes,
                     // What the test device saw of the released build; a rollback's own news comes first.
                     deviceLine = build?.deviceCheck?.line?.takeIf { failed == null && rolling == null },
                     tone = if (failed != null) ChipTone.Error else if (waits) ChipTone.Ready else ChipTone.Success,
@@ -176,7 +179,8 @@ private fun withBuild(run: Run, done: ChipModel, status: InstallStatus?, install
     val review = ChipButton(ChipAction.Review, "Review")
     val promote = if (run.can(RunAction.PROMOTE)) ChipButton(ChipAction.Promote, if (run.promoteFailed) PROMOTE_AGAIN_LABEL else PROMOTE_LABEL) else null
     // What was said before stays when it is the reason for the chip's colour.
-    val keepsDetail = done.tone == ChipTone.Error
+    // So does the reason a ready fix was held or left out of a release: it is news, the install is not.
+    val keepsDetail = done.tone == ChipTone.Error || (run.state == RunState.Ready && !run.error?.summary.isNullOrBlank())
     if (build == null || !build.installable || status == null) {
         // A gateway build: nothing to install on a phone. The dev gateway is opened as a server.
         val url = build?.gateway?.url?.takeIf { it.isNotBlank() }

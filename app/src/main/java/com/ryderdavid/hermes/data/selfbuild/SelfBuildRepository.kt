@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.data.selfbuild
 
+import com.ryderdavid.hermes.core.json.arrAt
 import com.ryderdavid.hermes.core.json.obj
 import com.ryderdavid.hermes.core.json.str
 import com.ryderdavid.hermes.core.network.GatewayEvent
@@ -66,6 +67,13 @@ class SelfBuildRepository(
     private val _supported = MutableStateFlow(false)
     /** False until a list succeeds, and after the gateway says it does not know self-build. */
     val supported: StateFlow<Boolean> = _supported.asStateFlow()
+
+    private val _listActions = MutableStateFlow<List<String>>(emptyList())
+    /**
+     * What the owner can do with the list as a whole (§4), today only `promote_all`. Empty from
+     * a gateway that does not send it, and whenever there is no socket to act through.
+     */
+    val listActions: StateFlow<List<String>> = _listActions.asStateFlow()
 
     private val _enabled = MutableStateFlow(true)
     /**
@@ -140,6 +148,7 @@ class SelfBuildRepository(
             listed.channels?.let(::setChannels)
             // Without the socket nothing the gateway lists can be done from here: offer none of it.
             val runs = if (backend.hasSocket) listed.runs else listed.runs.map { it.copy(actions = emptyList()) }
+            _listActions.value = if (backend.hasSocket) listed.actions else emptyList()
             _runs.update { replaceRuns(it, runs) }
             listedOnce = true
             tellNew()
@@ -259,6 +268,42 @@ class SelfBuildRepository(
             throw e
         } catch (e: Exception) {
             // The socket went away mid-call (java.io, a timeout): the gateway is restarting.
+            null
+        }
+    }
+
+    /**
+     * Releases the ready runs [ids] together, as one release (`selfbuild.promote_all`, §4). Like
+     * [promote]: the runs show "promoting" from the tap, a dropped connection is not a failure
+     * (a gateway deploy restarts the gateway), and a refusal puts them back as they were.
+     */
+    suspend fun promoteAll(ids: List<String>): List<Run>? {
+        val before = _runs.value.filter { it.id in ids }.associateBy { it.id }
+        fun restore() = _runs.update { runs ->
+            runs.map { now -> before[now.id]?.takeIf { now.state == RunState.Promoting && now.updatedAt == it.updatedAt } ?: now }
+        }
+        _runs.update { runs -> runs.map { if (it.id in before) it.copy(stateWire = RunState.Promoting.wire, phaseText = null, error = null, actions = emptyList()) else it } }
+        return try {
+            val result = call("selfbuild.promote_all", buildJsonObject { put("ids", kotlinx.serialization.json.JsonArray(ids.map { kotlinx.serialization.json.JsonPrimitive(it) })) })
+            val runs = result.obj?.arrAt("runs")?.mapNotNull(SelfBuildWire::run).orEmpty()
+            _runs.update { mergeRuns(it, runs) }
+            tellNew()
+            runs
+        } catch (e: RpcException) {
+            if (e.code == TRANSPORT_LOST) null
+            else {
+                restore()
+                throw e
+            }
+        } catch (e: SelfBuildRefused) {
+            restore()
+            throw e
+        } catch (e: SelfBuildUnavailable) {
+            restore()
+            throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             null
         }
     }
