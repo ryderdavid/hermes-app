@@ -15,6 +15,7 @@ async def rpc(method, params):
     """(result, error) for a tagged prompt.submit or a selfbuild.* call."""
     if method == "prompt.submit":
         # A tagged message files a run: stored, acknowledged later by the run, and no turn starts.
+        if sb_main_down(params.get("text")): return None, SB_DOWN   # nothing is stored: the text stays with the sender
         record(params["session_id"], "user", params.get("text", ""))
         # "lost": the message is stored but no run is filed, as if the gateway dropped it.
         if not _re.search(r"\blost\b", params.get("text", "").lower()): sb_new(params.get("text", ""), params["session_id"])
@@ -37,6 +38,15 @@ async def rpc(method, params):
 #                               (one not tried on the device, one that does not merge with the others)
 #   MOCK_SELFBUILD_PROMOTE_ALL=0  answer as a gateway that cannot release fixes together: the list
 #                               has no `actions`, and selfbuild.promote_all is "method not found"
+#   MOCK_SELFBUILD_ROLE=dev     answer as a dev gateway (protocol §10): the list says so; promote, release together, roll back
+#                               and the release actions are refused and named in a run's `main_actions`; a request with the
+#                               word "down" is refused (5081) as if the main gateway did not answer, and nothing is filed
+#   MOCK_SELFBUILD_DEV_GATEWAY=<url>  what selfbuild.dev_gateway answers (§15), e.g. http://10.0.2.2:18779 for a second mock
+#                               started with MOCK_SELFBUILD_ROLE=dev; "<url> down" says it does not answer; "old" answers
+#                               "method not found"; unset is the refusal of a gateway whose dev gateway is not on the tailnet
+#                               Its sign-in is user "dev" with MOCK_DEV_PASSWORD below: made-up values, good for nothing else.
+#   Words: "onto" builds the fix on the newest fix that is ready on dev (§12); so does a request about the app after a dev
+#   app said which fix it was built for (selfbuild.client). Such a fix waits (§13); stop the one under it and it asks (§13).
 #   MOCK_PUSH=0                 answer as a gateway without /api/push (404)
 #   MOCK_PUSH_FCM=1             /api/push says Firebase is available; else registering is a 409
 #   MOCK_PUSH_PROJECT=<id>      the Firebase project the mock gateway claims (default mock-project)
@@ -51,6 +61,14 @@ SB_ALL = os.environ.get("MOCK_SELFBUILD_PROMOTE_ALL", "1") != "0"
 SB_CLASH = set()       # run ids that do not merge with other fixes: a combined release leaves them out
 CLASH = "Does not merge with the other fixes in this release"
 def refused(message): return None, {"code": 5081, "message": message}
+SB_ROLE = os.environ.get("MOCK_SELFBUILD_ROLE", "main")
+SB_DEV_GATEWAY = os.environ.get("MOCK_SELFBUILD_DEV_GATEWAY", "")
+MOCK_DEV_KEY, MOCK_DEV_PASSWORD = "mock-dev-key", "mock-dev-password"
+SB_DOWN = {"code": 5081, "message": "The main gateway is not answering, so this was not filed. Try again in a moment."}
+SB_MAIN_ONLY = ("promote", "rollback")
+SB_CLIENT = {}         # what the app last said about its build (selfbuild.client); the mock keeps one for all sockets
+SB_ASKS = {}           # run id -> the run it was built on that went away (the rebuild question, §13)
+def sb_main_down(text): return SB_ROLE == "dev" and _re.search(r"\bdown\b", (text or "").lower()) is not None
 SB_APK = os.environ.get("MOCK_SELFBUILD_APK")
 SB_APK_VERSION = os.environ.get("MOCK_SELFBUILD_VERSION", "3.0.0-compose.16-dev.2")
 SB_SPEED = [float(os.environ.get("MOCK_SELFBUILD_SPEED", "4" if "--fast" in sys.argv else "1"))]
@@ -131,7 +149,8 @@ def sb_actions(run):
     """What the server accepts now, as the gateway decides it (service.actions_for)."""
     state, build = run["state"], run.get("build"); actions = list(SB_ACTIONS.get(state, []))
     promote_failed = state == "failed" and (run.get("error") or {}).get("phase") == "promoting"
-    if build and build["channel"] == "dev" and (state == "ready" or promote_failed): actions.append("promote")
+    # A fix built on others has no promote of its own while one of them is not on main (§13).
+    if build and build["channel"] == "dev" and (state == "ready" or promote_failed) and not sb_waits(run): actions.append("promote")
     if state in ("ready", "promoted") and build:
         slot = SB_CHANNELS[build["target"]][build["channel"]]
         if slot["current"] and slot["current"]["id"] == build["id"] and (slot["previous"] is not None or (build["target"], build["channel"]) == ("app", "stable")):
@@ -160,10 +179,41 @@ def sb_progress(run):
     else: main = {"state": "todo"}
     return {"device": device, "main": main}
 
+def sb_ref(run): return {"run_id": run["id"], "bead_id": run.get("bead_id"), "title": run.get("title") or ""}
+
+def sb_waits(run):
+    """The fixes `run` was built on that are not on main now (§13)."""
+    return [ref for ref in run.get("built_on") or [] if (SB_RUNS.get(ref["run_id"]) or {}).get("state") != "promoted"]
+
+def sb_base(run):
+    """What a new fix is built on (§12): the fix the sending dev app was built for, or with "onto"
+    the newest fix that is ready on dev; and what that one still waits for."""
+    client = (run.get("source") or {}).get("app") or {}
+    ready = [r for r in SB_RUNS.values() if r["state"] == "ready" and r["target"] == run["target"] and r is not run]
+    base = next((r for r in ready if run["target"] == "app" and client.get("channel") == "dev" and r.get("bead_id") == client.get("dev_bead")), None)
+    if base is None and _re.search(r"\bonto\b", run["request"].lower()) and ready: base = max(ready, key=lambda r: r["created_at"])
+    return (sb_waits(base) + [sb_ref(base)]) if base else []
+
 def sb_seen(run):
     """The run as a client sees it now."""
     run["actions"] = sb_actions(run); run["progress"] = sb_progress(run)
+    if run.get("built_on"): run["waits_for"] = sb_waits(run)
+    if SB_ROLE == "dev":
+        # A dev gateway does none of these; the run names them so the app can say where they are done (§10).
+        run["main_actions"] = [a for a in run["actions"] if a in SB_MAIN_ONLY]
+        run["actions"] = [a for a in run["actions"] if a not in SB_MAIN_ONLY]
     return run
+
+async def sb_ask_rebuild(dropped, why="stopped"):
+    """Every waiting fix built on `dropped` asks: rebuild without it, or stop too (§13)."""
+    for run in list(SB_RUNS.values()):
+        if run["state"] != "ready" or not any(ref["run_id"] == dropped["id"] for ref in sb_waits(run)): continue
+        name = (dropped.get("title") or "that fix") + (f" ({dropped['bead_id']})" if dropped.get("bead_id") else "")
+        run["question"] = {"text": f"This was built on {name}, which was {why}. Rebuild it without that, or stop it too?",
+                           "options": [{"id": "rebuild", "label": "Rebuild without it"}, {"id": "abandon", "label": "Stop it too"}]}
+        run["state"] = "needs_input"; run["phase_text"] = "Waiting for your answer"; SB_ASKS[run["id"]] = dropped["id"]
+        SB_LOGS[run["id"]].append(f"[{hms(time.time())}] built on {dropped.get('bead_id')}, which was {why}: asking the owner")
+        await sb_tell(run); await sb_ask_rebuild(run, "changed")
 
 async def sb_tell(run):
     run["updated_at"] = time.time(); sb_seen(run)
@@ -204,6 +254,10 @@ async def sb_walk(run, fresh=True):
             run["target"] = run["target"] or ("gateway" if any(w in low for w in ("gateway", "server", "cron")) else "app")
             sid = (run.get("origin") or {}).get("session_id")
             if sid: record(sid, "assistant", f"Filed {run['bead_id']} ({run['target']}). I'll tell you when a dev build is ready.")
+            on = sb_base(run)
+            if on:
+                run["built_on"] = on
+                SB_LOGS[rid].append(f"[{hms(time.time())}] built on: " + ", ".join(ref["bead_id"] or ref["run_id"] for ref in on))
         app = run["target"] == "app"
         await sb_step(run, "working", "Reading the code around it", 1.5)
         if _re.search(r"\binterrupt", low) and run["attempt"] == 1:
@@ -238,7 +292,9 @@ def sb_new(text, session_id=None, target=None):
     run = {"id": rid, "created_at": time.time(), "updated_at": time.time(), "state": "filing", "target": target, "kind": "bug",
            "title": "", "request": text, "bead_id": None,
            "origin": {"session_id": sid, "session_title": BRANCH_TITLES.get(sid) or (rows[0]["content"][:40] if rows else None), "platform": "app", "project_name": None} if sid else None,
-           "phase_text": "Writing up the issue", "attempt": 1, "build": None, "error": None, "question": None, "actions": ["abandon"]}
+           "phase_text": "Writing up the issue", "attempt": 1, "build": None, "error": None, "question": None, "actions": ["abandon"],
+           # Where the request came from (§11): this gateway, and the app build that sent it when it said.
+           "source": {"gateway": SB_ROLE, "app": dict(SB_CLIENT) if SB_CLIENT and sid else None}}
     SB_RUNS[rid] = run; SB_LOGS[rid] = [f"[{hms(time.time())}] request: {text}"]
     SB_TASKS[rid] = asyncio.create_task(sb_walk(run))
     return run
@@ -267,12 +323,21 @@ async def sb_promote(run):
 
 async def sb_promote_all(ids):
     """selfbuild.promote_all (§4): the ready runs `ids` (all of them when absent) as one release."""
-    ready = {r["id"]: r for r in SB_RUNS.values() if r["state"] == "ready" and "promote" in sb_actions(r)}
+    ready = {r["id"]: r for r in SB_RUNS.values() if r["state"] == "ready" and ("promote" in sb_actions(r) or sb_waits(r))}
     for rid in ids or []:
         if rid not in SB_RUNS: return None, {"code": -32004, "message": "unknown self-build run"}
     not_ready = [rid for rid in ids or [] if rid not in ready]
     if not_ready: return refused("Only runs with a ready dev build can be released together. Not ready: " + ", ".join(not_ready) + ".")
     runs = sorted((r for r in ready.values() if not ids or r["id"] in ids), key=lambda r: r["created_at"])
+    # A fix goes with everything it waits for (§13): named ids must hold them; without ids it is left where it is.
+    while True:
+        chosen = {r["id"] for r in runs}
+        alone = [(r, ref) for r in runs for ref in sb_waits(r) if ref["run_id"] not in chosen]
+        if not alone: break
+        if ids:
+            run, ref = alone[0]
+            return None, {"code": 5080, "message": f"{run['title']} was built on {ref['title']} ({ref['bead_id']}), which is not in this release. Release them together."}
+        runs = [r for r in runs if all(r is not a for a, _ in alone)]
     if not runs: return refused("No fix is ready to promote.")
     if len(runs) == 1:
         run = runs[0]; run["state"] = "promoting"; run["phase_text"] = "Promoting to main"; run["error"] = None; await sb_tell(run)
@@ -296,6 +361,13 @@ async def sb_release_set(runs):
         run["error"] = {"phase": "promoting", "summary": CLASH, "log_tail": "CONFLICT (content): Merge conflict in app/src/main/res/values/strings.xml",
                         "held": True, "next": "Promote it on its own to see why."}
         SB_LOGS[run["id"]].append(f"[{hms(time.time())}] left out: {CLASH}"); await sb_tell(run)
+    # What was built on a fix that is left out is left out too (§13).
+    for run in runs:
+        under = next((ref for ref in run.get("built_on") or [] if any(ref["run_id"] == gone["id"] for gone in left)), None)
+        if run in left or under is None: continue
+        why = f"Built on {under['title']} ({under['bead_id']}), which is not in this release"
+        run["state"] = "ready"; run["phase_text"] = why; run["error"] = {"phase": "promoting", "summary": why, "log_tail": None, "held": True, "next": "Release it once that fix is in."}
+        SB_LOGS[run["id"]].append(f"[{hms(time.time())}] left out: {why}"); left.append(run); await sb_tell(run)
     merged = [r for r in runs if r not in left]
     for target, phases in (("gateway", ("Deploying to the live gateway", "Restarting the gateway")), ("app", ("Building the signed release", "Publishing the release"))):
         group = [r for r in merged if r["target"] == target]
@@ -343,9 +415,14 @@ def sb_seed(has):
         dev(5, "app", "Shorter titles in the chat list", ("not_tried", "", "the test device is away", "Plug it in, or leave it: the build is still offered.")), age=600)
     add(6, "ready", "app", "Unread dot clears when a chat is opened", dev(6, "app", "Unread dot clears when a chat is opened"), age=300)
     SB_CLASH.add("sb_s06")
+    # A request sent from the dev app that carried fix 4, on the dev gateway: built on fix 4, so it waits for it (§11 to §13).
+    add(7, "ready", "app", "Promote button on the chat page too", dev(7, "app", "Promote button on the chat page too"), age=120)
+    SB_RUNS["sb_s07"]["built_on"] = [sb_ref(SB_RUNS["sb_s04"])]
+    SB_RUNS["sb_s07"]["source"] = {"gateway": "dev", "app": {"channel": "dev", "version": "%s-dev.4" % version(has + 1), "dev_build": 4, "dev_bead": "hc-s04", "dev_commit": "%040x" % 4}}
+    SB_RUNS["sb_s04"]["source"] = {"gateway": "main", "app": {"channel": "main", "version": version(has), "dev_build": None, "dev_bead": None, "dev_commit": None}}
     stable["current"], stable["previous"] = newer, sb_build("app", "stable", version(has), 199, "- Home shows running chats.", age=86400)
     SB_CHANNELS["gateway"]["stable"]["current"] = live
-    SB_CHANNELS["app"]["dev"]["current"] = SB_RUNS["sb_s06"]["build"]
+    SB_CHANNELS["app"]["dev"]["current"] = SB_RUNS["sb_s07"]["build"]
 
 def sb_list(limit=50, include_closed=True):
     runs = sorted(SB_RUNS.values(), key=lambda r: -r["created_at"])
@@ -353,8 +430,22 @@ def sb_list(limit=50, include_closed=True):
     for r in runs: sb_seen(r)
     body = {"runs": runs[:int(limit or 50)], "channels": SB_CHANNELS, "enabled": SB_ENABLED[0]}
     # What the owner can do with the list as a whole (§4). An older gateway sends no such list.
-    if SB_ALL: body["actions"] = ["promote_all"] if SB_ENABLED[0] else []
+    if SB_ALL: body["actions"] = ["promote_all"] if SB_ENABLED[0] and SB_ROLE != "dev" else []
+    if SB_ROLE == "dev": body["gateway"] = {"role": "dev"}
     return body
+
+def sb_dev_gateway():
+    """selfbuild.dev_gateway (§15): where the dev gateway is and its own sign-in. Made-up values."""
+    if SB_ROLE == "dev": return refused("The dev gateway's address and sign-in are given out by the main gateway only.")
+    words = SB_DEV_GATEWAY.split()
+    if words[:1] == ["old"]: return None, {"code": -32601, "message": "Method not found"}
+    if not words: return refused("The dev gateway is not on the tailnet. Run: hermes selfbuild dev-gateway install --tailnet")
+    from urllib.parse import urlparse
+    u = urlparse(words[0]); https = u.scheme == "https"; port = u.port or (443 if https else 80); down = "down" in words[1:]
+    # The mock serves the API and the dashboard on one port.
+    return {"url": words[0], "host": u.hostname, "https": https, "api_port": port, "dashboard_port": port, "api_key": MOCK_DEV_KEY,
+            "dashboard_username": "dev", "dashboard_password": MOCK_DEV_PASSWORD, "healthy": not down,
+            "problem": f"{words[0]}: not answering yet (still starting, or stopped)" if down else None}, None
 
 async def sb_finish_stable_rollback(target, run):
     """A stable rollback ends later (§8): the app rolls forward to a new release, the gateway swaps back."""
@@ -448,6 +539,14 @@ def rel_action(params):
 async def sb_rpc(method, params):
     """(result, error) for a selfbuild.* call."""
     if not SB_ON: return None, {"code": -32601, "message": "Method not found"}
+    if method == "selfbuild.client":
+        SB_CLIENT.clear(); SB_CLIENT.update({k: params.get(k) for k in ("channel", "version", "dev_build", "dev_bead", "dev_commit")})
+        return {"client": dict(SB_CLIENT)}, None
+    if method == "selfbuild.dev_gateway": return sb_dev_gateway()
+    # From dev, nothing is released (§10).
+    if SB_ROLE == "dev" and method in ("selfbuild.promote", "selfbuild.promote_all", "selfbuild.rollback", "selfbuild.release_action"):
+        return refused("This is done on the main gateway.")
+    if SB_ROLE == "dev" and method == "selfbuild.start" and sb_main_down(params.get("text")): return None, SB_DOWN
     if method == "selfbuild.release_status": return rel_status(), None
     if method == "selfbuild.release_action": return rel_action(params)
     if method == "selfbuild.list": return sb_list(params.get("limit", 50), params.get("include_closed", True)), None
@@ -495,7 +594,19 @@ async def sb_rpc(method, params):
     if action not in sb_actions(run):
         return refused("Only a run with a ready dev build can be promoted." if action == "promote" else "Only a failed or abandoned run can be retried." if action == "retry" else f"A run that is {state} cannot take that.")
     if action == "retry" and not SB_ENABLED[0]: return None, SB_OFF
-    if action == "answer":
+    if action == "answer" and rid in SB_ASKS:
+        # The rebuild question (§13): stop it too, or build it again without the fix that went away.
+        dropped = SB_ASKS.pop(rid); choice = (params.get("option_id") or params.get("text") or "").strip().lower()
+        run["question"] = None
+        if choice in ("abandon", "stop"):
+            run["state"] = "abandoned"; run["phase_text"] = None
+            SB_LOGS[rid].append(f"[{hms(time.time())}] stopped with the fix it was built on"); await sb_tell(run); await sb_ask_rebuild(run)
+        else:
+            run["built_on"] = [ref for ref in sb_waits(run) if ref["run_id"] != dropped]
+            run["build"] = None; run["state"] = "working"; run["phase_text"] = "Rebuilding without that fix"
+            SB_LOGS[rid].append(f"[{hms(time.time())}] rebuilding without {dropped}")
+            await sb_tell(run); SB_TASKS[rid] = asyncio.create_task(sb_walk(run, fresh=False))
+    elif action == "answer":
         fut = SB_ANSWERS.get(rid)
         if fut and not fut.done(): fut.set_result(params.get("option_id") or params.get("text") or "")
         run["question"] = None; run["state"] = "filing"; run["phase_text"] = "Thanks. Carrying on"; await sb_tell(run)
@@ -503,7 +614,8 @@ async def sb_rpc(method, params):
         t = SB_TASKS.pop(rid, None)
         if t: t.cancel()
         SB_ANSWERS.pop(rid, None); run["question"] = None; run["state"] = "abandoned"; run["phase_text"] = None
-        SB_LOGS[rid].append(f"[{hms(time.time())}] abandoned by the owner"); await sb_tell(run)
+        SB_ASKS.pop(rid, None)
+        SB_LOGS[rid].append(f"[{hms(time.time())}] abandoned by the owner"); await sb_tell(run); await sb_ask_rebuild(run)
     elif action == "retry":
         run["attempt"] += 1; run["error"] = None; run["build"] = None; run["state"] = "working"; run["phase_text"] = "Starting again"
         SB_LOGS[rid].append(f"[{hms(time.time())}] retry: attempt {run['attempt']}")
@@ -513,8 +625,12 @@ async def sb_rpc(method, params):
         SB_TASKS[rid] = asyncio.create_task(sb_promote(run))
     return {"run": run}, None
 
-def sb_route(method, p, q):
+def sb_route(method, p, q, data=None):
     """REST: the list for polling, the APK, and the mock's own speed switch. None when not ours."""
+    if p == "/auth/password-login" and SB_ROLE == "dev":
+        # A mock dev gateway has its own sign-in (§15): the made-up user and password, and no other.
+        ok = (data or {}).get("username") == "dev" and (data or {}).get("password") == MOCK_DEV_PASSWORD
+        return Raw(b'{"ok": true}', "application/json", 200, "Set-Cookie: hermes_session_at=mock-dev-session; Path=/\r\n") if ok else Raw(b'{"detail": "wrong"}', "application/json", 401)
     if not p.startswith("/api/selfbuild/"): return None
     if not SB_ON: return Raw(b'{"detail": "not found"}', "application/json", 404)
     if p == "/api/selfbuild/runs": return sb_list(q.get("limit", 50))

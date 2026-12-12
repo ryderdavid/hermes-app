@@ -1040,7 +1040,7 @@ def add_project_folder(params):
 def extra_route(method, path, body):
     u = urlparse(path); p = u.path; q = {k: v[0] for k, v in parse_qs(u.query).items()}
     data = json.loads(body) if body else {}
-    sb = SB.sb_route(method, p, q)
+    sb = SB.sb_route(method, p, q, data)
     if sb is not None: return sb
     push = SB.push_route(method, p, q, data)
     if push is not None: return push

@@ -33,10 +33,13 @@ data class DevGatewayAccess(
     fun isAt(connection: Connection): Boolean =
         connection.host.equals(host, ignoreCase = true) && connection.effectiveDashboardPort == dashboardPort
 
-    /** The server to save for it. Nothing of the server in use is carried over: it is another gateway. */
-    fun connection(id: String, label: String): Connection = Connection(
+    /**
+     * The server to save for it. Nothing of the server in use is carried over: it is another
+     * gateway. [mainId] is the saved server it leads back to.
+     */
+    fun connection(id: String, label: String, mainId: String? = null): Connection = Connection(
         id = id, label = label, host = host, port = apiPort, useHttps = https, dashboardPort = dashboardPort,
-        dashboardUsername = dashboardUsername.ifBlank { null },
+        dashboardUsername = dashboardUsername.ifBlank { null }, mainConnectionId = mainId,
     )
 
     override fun toString(): String = "DevGatewayAccess(url=$url, healthy=$healthy)"
@@ -85,4 +88,24 @@ object DevGateway {
             ),
         )
     }
+}
+
+/**
+ * The dev gateway and the main gateway as two saved servers that lead to each other (§15). No
+ * Android in here: which server to save and which to open is decided as plain values.
+ */
+object DevGatewayLink {
+    /**
+     * The server to save for the dev gateway [access] names, asked from [main]. A saved server
+     * at that address is kept under its id and its name; its address, its user and its way
+     * back are brought up to date. The secrets to save with it are always [DevGatewayAccess.secrets].
+     */
+    fun devServer(access: DevGatewayAccess, main: Connection, saved: List<Connection>, newId: String): Connection {
+        val known = saved.firstOrNull { it.id != main.id && access.isAt(it) }
+        return access.connection(known?.id ?: newId, known?.label ?: "${main.label} dev", mainId = main.id)
+    }
+
+    /** The saved main gateway [current] leads back to; null when it is not a dev gateway or that server is gone. */
+    fun mainOf(current: Connection, saved: List<Connection>): Connection? =
+        current.mainConnectionId?.let { id -> saved.firstOrNull { it.id == id && it.id != current.id } }
 }

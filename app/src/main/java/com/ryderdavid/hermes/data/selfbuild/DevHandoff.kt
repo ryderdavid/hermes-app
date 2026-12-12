@@ -32,11 +32,40 @@ object DevHandoff {
     fun accepts(action: String?, fromPackage: String?, self: String): Boolean =
         action == ACTION && self == ApkInstaller.DEV_PACKAGE && fromPackage == ApkInstaller.MAIN_PACKAGE
 
+    private const val EXTRA_OTHER_CONNECTION = "hermes.dev.other_connection"
+    private const val EXTRA_OTHER_API_KEY = "hermes.dev.other_api_key"
+    private const val EXTRA_OTHER_DASHBOARD_PASSWORD = "hermes.dev.other_dashboard_password"
+    private const val EXTRA_NOTE = "hermes.dev.note"
+    const val DEV_NOT_ANSWERING = "The dev gateway is not answering. This is the main gateway."
+
     /** The server as the dev build keeps it: the same one, named so it is told apart. */
     fun forDev(connection: Connection): Connection = connection.copy(id = "dev-handoff-${connection.id}")
 
-    /** Opens the dev build with the server in use; false when the handoff is not allowed or failed. */
-    fun open(context: Context, target: String, server: ResolvedConnection): Boolean {
+    /**
+     * What a dev build is opened with: the server it starts on, the other one saved beside it,
+     * and a line to say when it does not start where it usually would.
+     */
+    data class Servers(val selected: ResolvedConnection, val other: ResolvedConnection? = null, val note: String? = null)
+
+    /**
+     * A dev build starts on the dev gateway, with the main gateway saved one tap away. When the
+     * dev gateway is not healthy it starts on the main gateway and says so. When the main
+     * gateway gave no dev gateway ([access] null: an older gateway, or none on the tailnet) it
+     * gets the server in use, as before.
+     */
+    fun servers(main: ResolvedConnection, access: DevGatewayAccess?): Servers {
+        if (access == null) return Servers(main)
+        // The dev build keeps each server under forDev's id, so the way back names that id.
+        val dev = ResolvedConnection(
+            access.connection("dev-${main.connection.id}", "${main.connection.label} dev", mainId = forDev(main.connection).id),
+            access.secrets,
+        )
+        return if (access.healthy) Servers(dev, main) else Servers(main, dev, DEV_NOT_ANSWERING)
+    }
+
+    /** Opens the dev build with [servers]; false when the handoff is not allowed or failed. */
+    fun open(context: Context, target: String, servers: Servers): Boolean {
+        val server = servers.selected
         if (AndroidBuild.VERSION.SDK_INT < AndroidBuild.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
         val installedBy = runCatching { context.packageManager.getInstallSourceInfo(target).installingPackageName }.getOrNull()
         if (!mayHandTo(target, installedBy, context.packageName)) return false
@@ -45,20 +74,28 @@ object DevHandoff {
             .putExtra(EXTRA_CONNECTION, HermesJson.encodeToString(Connection.serializer(), server.connection))
             .putExtra(EXTRA_API_KEY, server.secrets.apiKey)
             .putExtra(EXTRA_DASHBOARD_PASSWORD, server.secrets.dashboardPassword)
+        // An older dev build reads the three above and nothing else: it starts on the selected server.
+        servers.other?.let { other ->
+            intent.putExtra(EXTRA_OTHER_CONNECTION, HermesJson.encodeToString(Connection.serializer(), other.connection))
+                .putExtra(EXTRA_OTHER_API_KEY, other.secrets.apiKey)
+                .putExtra(EXTRA_OTHER_DASHBOARD_PASSWORD, other.secrets.dashboardPassword)
+        }
+        servers.note?.let { intent.putExtra(EXTRA_NOTE, it) }
         val options = ActivityOptions.makeBasic().setShareIdentityEnabled(true)
         return runCatching { context.startActivity(intent, options.toBundle()) }.isSuccess
     }
 
     /** What the dev build takes from a handoff it accepts; null for anything else. */
-    fun received(activity: Activity, intent: Intent?): ResolvedConnection? {
+    fun received(activity: Activity, intent: Intent?): Servers? {
         if (AndroidBuild.VERSION.SDK_INT < AndroidBuild.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
         if (!accepts(intent?.action, activity.launchedFromPackage, activity.packageName)) return null
-        val connection = intent?.getStringExtra(EXTRA_CONNECTION)?.let {
-            runCatching { HermesJson.decodeFromString(Connection.serializer(), it) }.getOrNull()
-        } ?: return null
-        return ResolvedConnection(
-            forDev(connection),
-            ConnectionSecrets(intent.getStringExtra(EXTRA_API_KEY).orEmpty(), intent.getStringExtra(EXTRA_DASHBOARD_PASSWORD)),
-        )
+        fun server(connection: String, key: String, password: String): ResolvedConnection? {
+            val parsed = intent?.getStringExtra(connection)?.let {
+                runCatching { HermesJson.decodeFromString(Connection.serializer(), it) }.getOrNull()
+            } ?: return null
+            return ResolvedConnection(forDev(parsed), ConnectionSecrets(intent.getStringExtra(key).orEmpty(), intent.getStringExtra(password)))
+        }
+        val selected = server(EXTRA_CONNECTION, EXTRA_API_KEY, EXTRA_DASHBOARD_PASSWORD) ?: return null
+        return Servers(selected, server(EXTRA_OTHER_CONNECTION, EXTRA_OTHER_API_KEY, EXTRA_OTHER_DASHBOARD_PASSWORD), intent?.getStringExtra(EXTRA_NOTE))
     }
 }

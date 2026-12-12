@@ -37,7 +37,7 @@ class DevGatewayAccessTest {
 
     @Test fun `the answer becomes a server of its own with the dev gateway's own sign-in`() = runTest {
         val backend = Backend { _, _ -> HermesJson.parseToJsonElement(ANSWER) }
-        val access = repo(backend, backgroundScope).devGateway()
+        val access = repo(backend, backgroundScope).devGateway()!!
         assertEquals("selfbuild.dev_gateway", backend.sent.single().first)
 
         val server = access.connection("new-id", "Hermes dev")
@@ -75,14 +75,23 @@ class DevGatewayAccessTest {
         }
     }
 
-    @Test fun `the dev gateway's refusal and an older gateway are said in words`() = runTest {
+    @Test fun `the dev gateway's refusal is said in its words, and an older gateway has none to give`() = runTest {
         val backend = Backend { _, _ -> throw RpcException(5081, "The dev gateway's address and sign-in are given out by the main gateway only.", null) }
         try { repo(backend, backgroundScope).devGateway(); fail("a refusal was taken for an answer") } catch (e: SelfBuildRefused) {
             assertEquals("The dev gateway's address and sign-in are given out by the main gateway only.", e.message)
         }
         backend.answer = { _, _ -> throw RpcException(-32601, "Method not found", null) }
-        try { repo(backend, backgroundScope).devGateway(); fail("an older gateway was taken for an answer") } catch (e: SelfBuildUnavailable) {
-            assertEquals("This gateway cannot do that yet.", e.message)
-        }
+        assertNull(repo(backend, backgroundScope).devGateway())
+    }
+
+    @Test fun `the repository says when the gateway that answers is a dev gateway`() = runTest {
+        val backend = Backend { _, _ -> HermesJson.parseToJsonElement("""{"runs": [], "gateway": {"role": "dev"}}""") }
+        val repo = repo(backend, backgroundScope)
+        assertFalse(repo.onDevGateway.value)
+        repo.refresh()
+        assertTrue(repo.onDevGateway.value)
+        backend.answer = { _, _ -> HermesJson.parseToJsonElement("""{"runs": []}""") }
+        repo.refresh()
+        assertFalse(repo.onDevGateway.value)
     }
 }

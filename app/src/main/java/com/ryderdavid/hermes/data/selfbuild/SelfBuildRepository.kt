@@ -35,7 +35,10 @@ interface SelfBuildBackend {
     suspend fun restList(limit: Int): JsonElement
 }
 
-class SelfBuildUnavailable(message: String) : Exception(message)
+open class SelfBuildUnavailable(message: String) : Exception(message)
+
+/** The gateway does not know the method (-32601): it is older than this app. */
+class SelfBuildTooOld : SelfBuildUnavailable("This gateway cannot do that yet.")
 
 /** The gateway refused a request (code 5081); [message] is its own sentence for the owner. */
 class SelfBuildRefused(message: String) : Exception(message)
@@ -74,6 +77,13 @@ class SelfBuildRepository(
      * a gateway that does not send it, and whenever there is no socket to act through.
      */
     val listActions: StateFlow<List<String>> = _listActions.asStateFlow()
+
+    private val _onDevGateway = MutableStateFlow(false)
+    /**
+     * True when the gateway that answers is a dev gateway (§10): it shows the main gateway's runs
+     * and hands requests to it, and it promotes, releases and rolls back nothing.
+     */
+    val onDevGateway: StateFlow<Boolean> = _onDevGateway.asStateFlow()
 
     private val _enabled = MutableStateFlow(true)
     /**
@@ -145,6 +155,7 @@ class SelfBuildRepository(
             _error.value = null
             // The feature switch travels with the list; a gateway that does not send it is on.
             _enabled.value = listed.enabled
+            _onDevGateway.value = listed.fromDevGateway
             listed.channels?.let(::setChannels)
             // Without the socket nothing the gateway lists can be done from here: offer none of it.
             val runs = if (backend.hasSocket) listed.runs else listed.runs.map { it.copy(actions = emptyList()) }
@@ -364,12 +375,18 @@ class SelfBuildRepository(
 
     /**
      * Where the dev gateway is and what opens it (§15 `selfbuild.dev_gateway`). Only the main
-     * gateway answers; the dev gateway refuses with its own sentence. The answer is not kept
-     * here: the caller saves it as a server and lets go of it.
+     * gateway answers; the dev gateway refuses with its own sentence. Null from a gateway that
+     * is older than the method. The answer is not kept here: the caller saves it as a server
+     * and lets go of it.
      */
-    suspend fun devGateway(): DevGatewayAccess =
-        DevGatewayAccess.from(call("selfbuild.dev_gateway", buildJsonObject { }))
-            ?: throw SelfBuildUnavailable("The gateway did not say where the dev gateway is.")
+    suspend fun devGateway(): DevGatewayAccess? {
+        val answer = try {
+            call("selfbuild.dev_gateway", buildJsonObject { })
+        } catch (e: SelfBuildTooOld) {
+            return null
+        }
+        return DevGatewayAccess.from(answer) ?: throw SelfBuildUnavailable("The gateway did not say where the dev gateway is.")
+    }
 
     suspend fun log(id: String, tail: Int = 200): String =
         call("selfbuild.log", buildJsonObject { put("id", id); put("tail", tail) }).obj?.str("text").orEmpty()
@@ -389,7 +406,7 @@ class SelfBuildRepository(
             backend.rpc(method, params)
         } catch (e: RpcException) {
             throw when (e.code) {
-                METHOD_NOT_FOUND -> SelfBuildUnavailable("This gateway cannot do that yet.")
+                METHOD_NOT_FOUND -> SelfBuildTooOld()
                 UNKNOWN_ID -> SelfBuildUnavailable("That improvement is no longer on the gateway.")
                 REFUSED -> {
                     if (isTurnedOff(e.message)) _enabled.value = false
