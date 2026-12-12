@@ -36,6 +36,10 @@ async def rpc(method, params):
 #   MOCK_SELFBUILD_SEED=<n>     start with runs at every stage, for a phone whose release app is 3.0.0-compose.<n>:
 #                               one fix released before that, one after it, a live gateway fix, three ready on dev
 #                               (one not tried on the device, one that does not merge with the others)
+#   MOCK_SELFBUILD_EPIC=1       with the seed: work that goes through the gate (protocol §16). An epic run being worked
+#                               with a bead in every state, an epic run that is ready, a submitted branch that is
+#                               ready, a fix that is stuck and asks "Keep trying / Stop", and a submitted branch held
+#                               because it removes tests ("Allow / Send back"). The answers are taken.
 #   MOCK_SELFBUILD_PROMOTE_ALL=0  answer as a gateway that cannot release fixes together: the list
 #                               has no `actions`, and selfbuild.promote_all is "method not found"
 #   MOCK_SELFBUILD_ROLE=dev     answer as a dev gateway (protocol §10): the list says so; promote, release together, roll back
@@ -68,6 +72,7 @@ SB_DOWN = {"code": 5081, "message": "The main gateway is not answering, so this 
 SB_MAIN_ONLY = ("promote", "rollback")
 SB_CLIENT = {}         # what the app last said about its build (selfbuild.client); the mock keeps one for all sockets
 SB_ASKS = {}           # run id -> the run it was built on that went away (the rebuild question, §13)
+SB_SEEDED_ASKS = {}    # run id -> "loop" (a stuck fix) or "tests" (removed tests): a seeded question and how it is answered
 def sb_main_down(text): return SB_ROLE == "dev" and _re.search(r"\bdown\b", (text or "").lower()) is not None
 SB_APK = os.environ.get("MOCK_SELFBUILD_APK")
 SB_APK_VERSION = os.environ.get("MOCK_SELFBUILD_VERSION", "3.0.0-compose.16-dev.2")
@@ -426,9 +431,11 @@ def sb_seed(has):
         add(8, "working", "app", "Drafts, pins and projects on the chat list", None, age=3 * 3600)
         working = beads("hermes-agent-q2f", [("Drafts are kept per chat", "done"), ("A draft shows in the chat list", "done"), ("Pin a chat to the top", "done"),
                                               ("Pinned chats keep their order", "working"), ("Projects fold in the list", "waiting"),
-                                              ("Move a chat between projects", "asked"), ("Search covers drafts", "waiting")])
+                                              ("Move a chat between projects", "asked"), ("Search covers drafts", "waiting"),
+                                              ("Drafts sync between devices", "left_out")])
         SB_RUNS["sb_s08"].update({"bead_id": "hermes-agent-q2f", "kind": "epic", "entry": "epic", "beads": working,
-                                  "epic": {"id": "hermes-agent-q2f", "title": "Drafts, pins and projects on the chat list", "done": 3, "total": 7},
+                                  "origin": {"session_id": "s1", "session_title": "Refactor the build script", "platform": "app", "project_name": None},
+                                  "epic": {"id": "hermes-agent-q2f", "title": "Drafts, pins and projects on the chat list", "done": 3, "total": 8},
                                   "phase_text": "Working on hermes-agent-q2f.4: Pinned chats keep their order",
                                   "request": "/epic start hermes-agent-q2f"})
         add(9, "ready", "app", "Voice input everywhere a message is typed", dev(9, "app", "Voice input in the composer, the search field and the improvement form"), age=1800)
@@ -437,6 +444,27 @@ def sb_seed(has):
         SB_RUNS["sb_s09"].update({"bead_id": "hermes-agent-v7c", "kind": "epic", "entry": "epic", "beads": ready,
                                   "epic": {"id": "hermes-agent-v7c", "title": "Voice input everywhere a message is typed", "done": 4, "total": 5},
                                   "request": "/epic start hermes-agent-v7c"})
+        # A chat's finished branch, handed to the gate: ready on dev like any fix.
+        add(10, "ready", "app", "The composer keeps a draft", dev(10, "app", "The composer keeps a draft"), age=240)
+        SB_RUNS["sb_s10"].update({"entry": "submit", "kind": "feature", "request": "hermes selfbuild submit hermes/chat-1"})
+        # A fix whose last round changed nothing and failed the same way: it asks.
+        add(11, "needs_input", "app", "Send button stays aligned when folded", None, age=5400)
+        SB_RUNS["sb_s11"].update({"phase_text": "Waiting for your answer", "question": {
+            "text": "Round 4 changed nothing and ended the same way as the round before: A check failed (exit 1): "
+                    "./gradlew :app:testDebugUnitTest. Keep trying, or stop?",
+            "options": [{"id": "keep", "label": "Keep trying"}, {"id": "stop", "label": "Stop"}]}})
+        SB_SEEDED_ASKS["sb_s11"] = "loop"
+        # A submitted branch that removes existing tests: held before any check or build.
+        add(12, "needs_input", "gateway", "Faster session search", None, age=700)
+        SB_RUNS["sb_s12"].update({"entry": "submit", "kind": "feature", "request": "hermes selfbuild submit hermes/chat-2",
+                                  "phase_text": "Waiting for your answer", "question": {
+            "text": "This change removes or switches off 3 existing tests:\n"
+                    "- tests/gateway/test_search.py::test_search_is_case_insensitive is gone\n"
+                    "- tests/gateway/test_search.py::test_search_skips_archived_sessions has a skip or expected-failure marker added\n"
+                    "- tests/gateway/test_search_ranking.py: the file is deleted (1 test)\n"
+                    "Nothing was built yet. Allow it, or send it back?",
+            "options": [{"id": "allow", "label": "Allow"}, {"id": "send_back", "label": "Send back"}]}})
+        SB_SEEDED_ASKS["sb_s12"] = "tests"
     stable["current"], stable["previous"] = newer, sb_build("app", "stable", version(has), 199, "- Home shows running chats.", age=86400)
     SB_CHANNELS["gateway"]["stable"]["current"] = live
     SB_CHANNELS["app"]["dev"]["current"] = SB_RUNS["sb_s07"]["build"]
@@ -625,6 +653,21 @@ async def sb_rpc(method, params):
             run["build"] = None; run["state"] = "working"; run["phase_text"] = "Rebuilding without that fix"
             SB_LOGS[rid].append(f"[{hms(time.time())}] rebuilding without {dropped}")
             await sb_tell(run); SB_TASKS[rid] = asyncio.create_task(sb_walk(run, fresh=False))
+    elif action == "answer" and rid in SB_SEEDED_ASKS:
+        # A stuck fix ("Keep trying / Stop") and removed tests ("Allow / Send back"): go on, or fail with what was kept.
+        kind = SB_SEEDED_ASKS.pop(rid); choice = (params.get("option_id") or params.get("text") or "").strip().lower().replace(" ", "_")
+        question = (run.get("question") or {}).get("text") or ""; run["question"] = None
+        if choice in ("stop", "send_back", "send_it_back"):
+            run["state"] = "failed"; run["phase_text"] = None
+            run["error"] = ({"phase": "checking", "summary": "A check failed (exit 1): ./gradlew :app:testDebugUnitTest",
+                             "log_tail": "ComposerTest > send button stays aligned FAILED\n    expected:<48> but was:<44>\n\n412 tests completed, 1 failed"}
+                            if kind == "loop" else
+                            {"phase": "checking", "summary": "Existing tests were removed or switched off",
+                             "log_tail": "\n".join(line[2:] for line in question.splitlines() if line.startswith("- "))})
+        else:
+            run["state"] = "working" if kind == "loop" else "checking"
+            run["phase_text"] = "Round 5: 1 test still failing, as many as at the start" if kind == "loop" else "Running checks"
+        SB_LOGS[rid].append(f"[{hms(time.time())}] answered: {choice}"); await sb_tell(run)
     elif action == "answer":
         fut = SB_ANSWERS.get(rid)
         if fut and not fut.done(): fut.set_result(params.get("option_id") or params.get("text") or "")

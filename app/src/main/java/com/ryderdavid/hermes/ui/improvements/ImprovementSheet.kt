@@ -192,7 +192,9 @@ private fun SheetBody(run: Run, actions: ImprovementActions, onNavigate: (NavKey
         ElsewhereNotes(run, actions)
 
         if (run.beads.isNotEmpty()) {
-            Section("In this epic") { EpicBeadsList(run.beads, onOpenChat = {}) }
+            // A bead that waits for an answer opens the chat the epic run was started in.
+            val openChat: (() -> Unit)? = run.origin?.sessionId?.let { sid -> { onDismiss(); onNavigate(ChatRoute(sessionId = sid)) } }
+            Section("In this epic") { EpicBeadsList(run.beads, onOpenChat = openChat) }
         }
 
         rememberProgressMarks(run)?.let { marks ->
