@@ -56,7 +56,22 @@ private fun WebSettings.lockDown() {
  * The chrome client both plugin views share: no permissions, no file choosers, no dialogs. A
  * new window asked for by a tap (a `target=_blank` link) opens in the browser instead.
  */
-private open class QuietChrome(private val context: Context) : WebChromeClient() {
+private open class QuietChrome(private val context: Context, private val logTag: String) : WebChromeClient() {
+    private val debuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
+    /** Debug builds only: the page's console in logcat (tag [logTag]), so a page that fails says why. */
+    override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+        if (debuggable) {
+            val line = "${message.messageLevel()} ${message.sourceId().take(80)}:${message.lineNumber()} ${message.message().take(2000)}"
+            when (message.messageLevel()) {
+                android.webkit.ConsoleMessage.MessageLevel.ERROR -> android.util.Log.e(logTag, line)
+                android.webkit.ConsoleMessage.MessageLevel.WARNING -> android.util.Log.w(logTag, line)
+                else -> android.util.Log.i(logTag, line)
+            }
+        }
+        return true
+    }
+
     override fun onPermissionRequest(request: PermissionRequest) = request.deny()
     override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback) = callback.invoke(origin, false, false)
     override fun onShowFileChooser(view: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
@@ -97,7 +112,12 @@ private open class QuietChrome(private val context: Context) : WebChromeClient()
  *    the browser. The host page's `frame-src` keeps the canvas frame on its own origin.
  */
 class AtlasCanvasWebView(context: Context, private val onEvent: (AtlasEvent) -> Unit) {
-    val view: WebView = WebView(context)
+    val view: WebView = WebView(context).apply {
+        // Without exact (match-parent) layout params the WebView treats its height as
+        // wrap-content and lays the page out with a zero-height viewport: the host page's
+        // `height:100%` frame was 0 px tall and the canvas never showed.
+        layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+    }
     private var hostHtml: String? = null
     private var canvasHtml: String? = null
     private var destroyed = false
@@ -117,7 +137,7 @@ class AtlasCanvasWebView(context: Context, private val onEvent: (AtlasEvent) -> 
         view.setBackgroundColor(Color.TRANSPARENT)
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
         view.setDownloadListener { _, _, _, _, _ -> }
-        view.webChromeClient = QuietChrome(context)
+        view.webChromeClient = QuietChrome(context, "HermesAtlas")
         view.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(v: WebView, request: WebResourceRequest): WebResourceResponse? = respond(request)
 
@@ -191,7 +211,9 @@ class AtlasCanvasWebView(context: Context, private val onEvent: (AtlasEvent) -> 
  * [loadReadOnly] shows the plugin's read-only page (a `data:` URL) instead, with the network off.
  */
 class MockBoardWebView(context: Context) {
-    val view: WebView = WebView(context)
+    val view: WebView = WebView(context).apply {
+        layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+    }
     private var origin: String? = null
     private var destroyed = false
 
@@ -206,7 +228,7 @@ class MockBoardWebView(context: Context) {
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
         view.setDownloadListener { url, _, _, _, _ -> openExternally(context, url) }
-        view.webChromeClient = QuietChrome(context)
+        view.webChromeClient = QuietChrome(context, "HermesMockBoard")
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
