@@ -80,9 +80,9 @@ Epic: `hermes-agent-i48d`. Each section names its bead. Close a bead with
 
 ## 11. Leave the fork (`hermes-agent-i48d.11`)
 
-- [ ] 11.1 Release scripts no longer call fork commands.
-- [ ] 11.2 Move the app, with history, to its own private repository.
-- [ ] 11.3 With Ryder's yes: remove dead Tailscale forwards (9119, 9129) and the stale 1Password item.
+- [x] 11.1 Release scripts no longer call fork commands.
+- [x] 11.2 Move the app, with history, to its own private repository.
+- [x] 11.3 With Ryder's yes: remove dead Tailscale forwards (9119, 9129) and the stale 1Password item.
 
 ## 12. Remove self-build from the app (bead: see epic)
 
@@ -105,5 +105,5 @@ Epic: `hermes-agent-i48d`. Each section names its bead. Close a bead with
 
 ## 15. Owner (not done by the agent)
 
-- [ ] 15.1 Decide the open questions in the proposal (`hermes-agent-i48d.12`).
-- [ ] 15.2 Fold check (`hermes-agent-i48d.13`): chat, resume, approvals, subagents, board, a run with its bead, a push, a rich card.
+- [x] 15.1 Decide the open questions in the proposal (`hermes-agent-i48d.12`).
+- [x] 15.2 Fold check (`hermes-agent-i48d.13`): chat, resume, approvals, subagents, board, a run with its bead, a push, a rich card.
