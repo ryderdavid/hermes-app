@@ -61,7 +61,7 @@ class DashboardWsCredential(private val dashboard: DashboardApi, private val bas
             response.close()
             return "token=" + enc(token)
         }
-        if (response.code == 401 && headers.isNotEmpty() && !retried) {
+        if (response.code == 401 && headers.isNotEmpty() && !retried && !dashboard.usesSessionToken) {
             response.close()
             dashboard.forgetAuth()
             return query(retried = true)

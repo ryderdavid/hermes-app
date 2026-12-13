@@ -29,6 +29,8 @@ data class ServerForm(
     val dashboardProxied: Boolean = false,
     val dashboardUsername: String = "",
     val dashboardPassword: String = "",
+    /** Stock Hermes's dashboard session token; blank = sign in with the username and password. */
+    val dashboardSessionToken: String = "",
     val desktopGatewayUrl: String = "",
     val profile: String = "",
     /** The push relay as this phone reaches it; blank = the dashboard host on port 9140. */
@@ -69,11 +71,12 @@ class ServerEditViewModel(private val container: AppContainer, private val id: S
                 dashboardProxied = c.dashboardProxied,
                 dashboardUsername = c.dashboardUsername.orEmpty(),
                 dashboardPassword = s.dashboardPassword.orEmpty(),
+                dashboardSessionToken = s.dashboardSessionToken.orEmpty(),
                 desktopGatewayUrl = c.desktopGatewayUrl.orEmpty(),
                 profile = c.gatewayProfile.orEmpty(),
                 pushRelayUrl = c.pushRelayUrl.orEmpty(),
                 showAdvanced = c.dashboardProxied || !c.desktopGatewayUrl.isNullOrBlank() || !c.pushRelayUrl.isNullOrBlank() ||
-                    !c.dashboardUsername.isNullOrBlank() || !c.gatewayPrefix.isNullOrBlank(),
+                    !c.dashboardUsername.isNullOrBlank() || !c.gatewayPrefix.isNullOrBlank() || !s.dashboardSessionToken.isNullOrBlank(),
             )
             _state.value = ServerEditState(isNew = false, loaded = true, form = form, initial = form)
         }
@@ -111,13 +114,13 @@ class ServerEditViewModel(private val container: AppContainer, private val id: S
             gatewayProfile = f.profile.trim().ifEmpty { null },
             pushRelayUrl = com.ryderdavid.hermes.data.push.RelayUrls.normalize(f.pushRelayUrl),
         )
-        val secrets = ConnectionSecrets(f.apiKey.trim(), f.dashboardPassword.ifEmpty { null })
+        val secrets = ConnectionSecrets(f.apiKey.trim(), f.dashboardPassword.ifEmpty { null }, f.dashboardSessionToken.trim().ifEmpty { null })
         _state.update { it.copy(verifying = true, error = null) }
         viewModelScope.launch {
             try {
                 val resolved = ResolvedConnection(connection, secrets)
                 GatewayApi(resolved).verify()
-                val dashboardConfigured = connection.dashboardProxied || connection.dashboardUsername != null ||
+                val dashboardConfigured = connection.dashboardProxied || connection.dashboardUsername != null || secrets.dashboardSessionToken != null ||
                     connection.desktopGatewayUrl != null || connection.dashboardPort != null
                 if (dashboardConfigured) {
                     runCatching { DashboardApi(resolved).modelInfo() }.onFailure { e ->

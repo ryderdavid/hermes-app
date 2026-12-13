@@ -52,7 +52,8 @@ class ConfigBackupService(private val container: AppContainer) {
                 id = c.id, label = c.label, host = c.host, port = c.port, apiKey = s.apiKey, useHttps = c.useHttps,
                 gatewayPrefix = c.gatewayPrefix, dashboardPrefix = c.dashboardPrefix, dashboardProxied = c.dashboardProxied,
                 desktopGatewayUrl = c.desktopGatewayUrl, dashboardPort = c.dashboardPort,
-                dashboardUsername = c.dashboardUsername, dashboardPassword = s.dashboardPassword, gatewayProfile = c.gatewayProfile,
+                dashboardUsername = c.dashboardUsername, dashboardPassword = s.dashboardPassword,
+                dashboardSessionToken = s.dashboardSessionToken, gatewayProfile = c.gatewayProfile,
             )
         }
         val prefs = BackupPreferences.export(container.preferences.settings.first(), client.current(), readPassthrough() + liveSharedPrefs())
@@ -78,7 +79,7 @@ class ConfigBackupService(private val container: AppContainer) {
         val activeBefore = active?.let { repo.resolve(it) }
 
         try {
-            repo.importConnections(backup.connections.map { it.toConnection() to ConnectionSecrets(it.apiKey, it.dashboardPassword) }, mode == ImportMode.Replace)
+            repo.importConnections(backup.connections.map { it.toConnection() to ConnectionSecrets(it.apiKey, it.dashboardPassword, it.dashboardSessionToken) }, mode == ImportMode.Replace)
         } catch (_: Exception) {
             throw ConfigBackupException("The connections could not be saved securely on this device.")
         }

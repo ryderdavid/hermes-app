@@ -34,8 +34,10 @@ import okhttp3.Request
 
 /**
  * The Hermes dashboard (default port 9119). Auth is one of: a proxy in
- * front adds it; username/password login for a session cookie; or the open
- * dashboard's page token. Logins are single-flight and reset on a 401.
+ * front adds it; a saved session token sent as `Authorization: Bearer` (stock
+ * Hermes); username/password login for a session cookie; or the open
+ * dashboard's page token. Logins are single-flight and reset on a 401; a
+ * refused session token is final (signing in again cannot change it).
  */
 class DashboardApi(private val resolved: ResolvedConnection, baseOverride: String? = null) {
     private val connection = resolved.connection
@@ -45,9 +47,19 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
 
     private val profile get() = connection.gatewayProfile?.takeIf { it.isNotBlank() }
 
+    private val sessionToken = resolved.secrets.dashboardSessionToken?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** Sign-in is a saved session token: a 401 is final, so callers do not sign in again and retry. */
+    val usesSessionToken: Boolean get() = sessionToken != null && !connection.dashboardProxied
+
     private suspend fun ensureAuth(): Pair<String, String>? = authLock.withLock {
         authHeader?.let { return it }
         if (connection.dashboardProxied) return null
+        sessionToken?.let { token ->
+            val bearer = "Authorization" to "Bearer $token"
+            authHeader = bearer
+            return bearer
+        }
         val user = connection.dashboardUsername
         val password = resolved.secrets.dashboardPassword
         val header = if (!user.isNullOrBlank() && !password.isNullOrBlank()) {
@@ -121,6 +133,7 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
         try {
             Http.client.newCall(builder.build()).await().jsonOrThrow()
         } catch (e: HttpException) {
+            if (e.code == 401 && usesSessionToken) throw HttpException(401, TOKEN_REFUSED)
             if (e.code == 401 && !retried) {
                 authLock.withLock { authHeader = null }
                 call(method, endpoint, query, body, scoped, retried = true)
@@ -234,7 +247,7 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
         val builder = Request.Builder().url(url).get()
         ensureAuth()?.let { (k, v) -> builder.header(k, v) }
         val response = Http.client.newCall(builder.build()).await()
-        if (response.code == 401 && !retried) {
+        if (response.code == 401 && !retried && !usesSessionToken) {
             response.close()
             authLock.withLock { authHeader = null }
             return@withContext bytes(endpoint, query, scoped, retried = true)
@@ -264,7 +277,7 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
         val builder = Request.Builder().url(url).get()
         ensureAuth()?.let { (k, v) -> builder.header(k, v) }
         val response = Http.streaming.newCall(builder.build()).await()
-        if (response.code == 401 && !retried) {
+        if (response.code == 401 && !retried && !usesSessionToken) {
             response.close()
             authLock.withLock { authHeader = null }
             return@withContext download(endpoint, target, scoped, retried = true, onProgress = onProgress)
@@ -296,6 +309,7 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
 
     companion object {
         const val SESSION_TOKEN_HEADER = "X-Hermes-Session-Token"
+        const val TOKEN_REFUSED = "The dashboard refused the session token."
         // The gateway's own Webapp names the cookie hermes_session_at_<gateway id>; the standalone dashboard uses the bare name.
         private val COOKIE = Regex("""((?:__Host-|__Secure-)?)hermes_session_at((?:_[0-9a-f]+)?)=([^;]+)""")
         private val TOKEN = Regex("""window\.__HERMES_SESSION_TOKEN__\s*=\s*"([^"]+)"""")

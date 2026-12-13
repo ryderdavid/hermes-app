@@ -28,7 +28,10 @@ object ChatPushIntents {
 
     fun action(push: ChatPush): String? = if (push.sessionId != null) TurnNotifier.ACTION_OPEN_CHAT else null
 
-    fun notificationId(push: ChatPush): Int = ("push:" + push.key).hashCode()
+    /** The same slot the live socket uses for this chat and kind (see [ChatNotificationIds]). */
+    fun slot(push: ChatPush): ChatNotificationIds.Slot = ChatNotificationIds.forPush(push)
+
+    fun notificationId(push: ChatPush): Int = slot(push).id
 
     fun channel(push: ChatPush): String = when (push.channel) {
         PushChannel.Attention -> TurnNotifier.CHANNEL_ATTENTION
@@ -42,7 +45,8 @@ object ChatPushIntents {
  * Posts chat pushes from the relay on the chat channels ("Replies" and "Needs you", made by
  * [TurnNotifier]), not on server notices. Follows the notification settings: the master switch,
  * the per-kind toggles and "hide content". Nothing is posted while the app is on screen: the
- * open chat already shows it.
+ * open chat already shows it. It shares its notification slot with the live socket's
+ * notification for the same chat and kind, and stays quiet when that one already alerted.
  */
 class ChatPushNotifier(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
@@ -55,7 +59,12 @@ class ChatPushNotifier(private val context: Context) {
         if (!prefs.kindEnabled(push.notificationKind) || inForeground || !mayPost()) return
         val (title, text) = if (prefs.hideContent) PushRouting.hiddenText(push)
             else push.title to push.body.ifBlank { PushRouting.hiddenText(push).second }
-        val id = ChatPushIntents.notificationId(push)
+        val slot = ChatPushIntents.slot(push)
+        val decision = ChatNotificationLedger.shared.decide(
+            slot, NotificationSource.Push, System.currentTimeMillis(), ChatNotificationSlots.isShowing(context, slot),
+        )
+        if (decision == PostDecision.Skip) return
+        val id = slot.id
         val intent = Intent(context, MainActivity::class.java).apply {
             ChatPushIntents.action(push)?.let { action = it }
             ChatPushIntents.extras(push).forEach { (k, v) -> if (v != null) putExtra(k, v) }
@@ -70,8 +79,9 @@ class ChatPushNotifier(private val context: Context) {
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(if (push.channel == PushChannel.Attention) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_MESSAGE)
+            .setOnlyAlertOnce(decision == PostDecision.Replace)
             .build()
-        runCatching { manager.notify(id, notification) }
+        runCatching { manager.notify(slot.tag, id, notification) }
     }
 
     private fun mayPost(): Boolean =
