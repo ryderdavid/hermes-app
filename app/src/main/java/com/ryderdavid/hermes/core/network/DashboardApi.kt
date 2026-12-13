@@ -69,9 +69,16 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
         response.use { r ->
             if (r.code == 401) throw HttpException(401, "Dashboard username or password is wrong.")
             if (!r.isSuccessful) throw HttpException(r.code, "Dashboard login failed (HTTP ${r.code})")
-            val cookie = r.headers("Set-Cookie").firstNotNullOfOrNull { COOKIE.find(it) }
-                ?: throw HttpException(r.code, "Dashboard login returned no session cookie.")
-            return "Cookie" to "${cookie.groupValues[1]}hermes_session_at${cookie.groupValues[2]}=${cookie.groupValues[3]}"
+            // Send back every cookie the login set, as a browser would. The gateway's own Webapp needs
+            // its sign-in binding cookie (hermes_webapp_signin_<gateway id>) beside the session cookie
+            // and answers 401 without it. Cookies the login clears (an empty value) are left out.
+            val cookies = r.headers("Set-Cookie")
+                .map { it.substringBefore(';').trim() }
+                .filter { it.substringAfter('=', "").isNotEmpty() }
+            if (cookies.none { COOKIE.containsMatchIn(it) }) {
+                throw HttpException(r.code, "Dashboard login returned no session cookie.")
+            }
+            return "Cookie" to cookies.joinToString("; ")
         }
     }
 
