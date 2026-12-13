@@ -250,7 +250,16 @@ private fun MockReviewCard(api: PluginUiApi, review: MockReview, link: MockRevie
     }
 }
 
-/** The live board when its server answers; otherwise the plugin's read-only page, with a line saying so. */
+/**
+ * The live board when its server answers; otherwise the plugin's read-only page, with a line saying so.
+ *
+ * No sign-in yet: the board server treats loopback as its owner, so a phone on `adb reverse
+ * tcp:8790 tcp:8790` gets the owner's board. Over the tailnet the board would need (not done):
+ * the board server published there (`tailscale serve --https=8790 http://127.0.0.1:8790`), the
+ * plugin's `public_base` (or `default_host: tailnet`) so the links it writes name that address,
+ * and an owner sign-in: a one-time `hermes mockreview login` link opened in this WebView, whose
+ * `mr_session` cookie the WebView then keeps (cookies are on and flushed here for that reason).
+ */
 @Composable
 private fun MockBoardView(api: PluginUiApi, review: MockReview, url: String?, modifier: Modifier) {
     val context = LocalContext.current
