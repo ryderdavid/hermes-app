@@ -22,7 +22,8 @@ data class DeliveryChoice(val mode: DeliveryMode, val title: String, val cost: S
 object Delivery {
     /**
      * Firebase is offered only when this build carries the extension ([compiledIn]) and the
-     * gateway says it can send ([gatewayAvailable]; null while unknown, or with no `/api/push`).
+     * server's push relay says it can send ([gatewayAvailable]; null while unknown, or when the
+     * server has no mobile connector).
      */
     fun firebaseOffered(compiledIn: Boolean, gatewayAvailable: Boolean?): Boolean = compiledIn && gatewayAvailable == true
 
@@ -40,7 +41,7 @@ object Delivery {
             ),
         )
         if (firebaseOffered) {
-            add(DeliveryChoice(DeliveryMode.Firebase, "Firebase", "Google wakes the app. Nothing stays open. Tells Google that something changed, not what."))
+            add(DeliveryChoice(DeliveryMode.Firebase, "Firebase", "Google wakes the app. Nothing stays open. Notifications pass through your push relay and Google, and may include a preview of the message."))
         } else if (current == DeliveryMode.Firebase) {
             add(DeliveryChoice(DeliveryMode.Firebase, "Firebase", "Not available on this server.", enabled = false))
         }

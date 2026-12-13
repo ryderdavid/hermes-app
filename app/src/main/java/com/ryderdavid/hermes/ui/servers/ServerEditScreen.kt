@@ -161,6 +161,11 @@ fun ServerEditScreen(id: String?, onDone: () -> Unit, onBack: (() -> Unit)? = on
                             Field("Gateway path prefix", f.gatewayPrefix, { v -> vm.update { it.copy(gatewayPrefix = v) } }, placeholder = "/hermes")
                             Field("Dashboard path prefix", f.dashboardPrefix, { v -> vm.update { it.copy(dashboardPrefix = v) } })
                             Field("Hermes profile", f.profile, { v -> vm.update { it.copy(profile = v) } }, supporting = "Optional. A plain name, no spaces.")
+                            Field(
+                                "Push relay URL", f.pushRelayUrl, { v -> vm.update { it.copy(pushRelayUrl = v) } },
+                                placeholder = "http://127.0.0.1:9140", keyboardType = KeyboardType.Uri,
+                                supporting = "Where Firebase notifications are registered. Blank: this server's host on port 9140.",
+                            )
                         }
                     }
                 }

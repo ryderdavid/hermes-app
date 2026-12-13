@@ -78,8 +78,14 @@ class StockCallShapesTest {
     private fun JsonObject.s(key: String) = (this[key] as? JsonPrimitive)?.content
 
     @Test fun clientCapabilitiesSendsOnlyWhatStockTakes() {
-        val caps = fake.calls("client.capabilities").single()
-        assertEquals(setOf("server_requests"), caps.sentKeys())
+        // Two calls, each with only what stock takes: the capabilities, then the client's identity
+        // on its own (an older backend refuses only that one).
+        val calls = fake.calls("client.capabilities")
+        assertEquals(listOf(setOf("server_requests"), setOf("client")), calls.map { it.sentKeys() })
+        val client = calls[1]["client"] as JsonObject
+        assertEquals("hermes-android", client.s("name"))
+        assertEquals("mobile", client.s("kind"))
+        assertEquals(setOf("name", "version", "kind"), client.keys)
     }
 
     @Test fun promptSubmitAsksForTheClarifyBatchAndSendsNoRoute() = runBlocking {

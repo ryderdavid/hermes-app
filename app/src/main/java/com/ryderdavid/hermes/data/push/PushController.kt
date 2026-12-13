@@ -45,7 +45,16 @@ class PushController(private val context: Context, private val container: AppCon
     /** Whether this build carries a push extension that can work for this app's package. */
     val extensionAvailable: Boolean = provider?.isAvailable(context) == true
 
-    private val gateway = DashboardPushGateway { id -> container.connections.resolve(id)?.let(::DashboardApi) }
+    /** Pairings with each server's mobile connector (install key sealed by the Keystore). */
+    private val pairings: PairingStore = DataStorePairingStore(prefs)
+
+    /** Stock Hermes: pair through the gateway's mobile connector, register with the push relay. */
+    private val gateway = RelayPushGateway(
+        dashboard = { id -> container.connections.resolve(id)?.let(::DashboardApi) },
+        connection = { id -> container.connections.get(id) },
+        store = pairings,
+    )
+    private val chatPushes = com.ryderdavid.hermes.service.ChatPushNotifier(context)
     val registrar = PushRegistrar(
         source = provider?.takeIf { extensionAvailable }?.let { p ->
             object : PushSource {
@@ -62,7 +71,7 @@ class PushController(private val context: Context, private val container: AppCon
     )
 
     private val _gatewayFcm = MutableStateFlow<Boolean?>(null)
-    /** Whether the current server says it can send through Firebase; null while unknown or without `/api/push`. */
+    /** Whether the current server's push relay says it can send through Firebase; null while unknown or without a mobile connector. */
     val gatewayFcm: StateFlow<Boolean?> = _gatewayFcm.asStateFlow()
 
     /** Call once, when the process starts. */
@@ -140,7 +149,24 @@ class PushController(private val context: Context, private val container: AppCon
     }
 
     override fun onMessage(providerId: String, data: Map<String, String>) {
-        PushMessages.serverNotice(data)?.let { notice -> container.serverNotices.post(notice) }
+        container.appScope.launch(Dispatchers.IO) {
+            val preview = data["sealed"]?.let { sealedPreviewFor(data["install_id"]) }
+            when (val route = PushRouting.route(data, preview)) {
+                is PushRoute.Chat -> chatPushes.post(route.push, prefs.current().notifications)
+                is PushRoute.Server -> container.serverNotices.post(route.notice)
+                null -> Unit
+            }
+        }
+    }
+
+    /** The preview key of the paired server whose install sent a sealed message. */
+    private suspend fun sealedPreviewFor(installId: String?): SealedPreview? {
+        val ids = (registrar.targets() + listOfNotNull(container.workspace.value?.connection?.id)).distinct()
+        for (id in ids) {
+            val p = runCatching { pairings.get(id) }.getOrNull() ?: continue
+            if (p.previewKey != null && (installId == null || installId == p.installId)) return SealedPreview(p.previewKey, p.installId)
+        }
+        return null
     }
 }
 

@@ -178,11 +178,22 @@ fun AssistantMessage(
             // A finished reply shows each MEDIA: HTML file as a card, not as its path.
             // Link rules from the packs in force apply once the reply is whole, so a
             // half-written id never flickers between text and link.
-            val shown = if (item.streaming) item.text else remember(item.text, extensions.linkRules) {
-                linkify(com.ryderdavid.hermes.data.surfaces.HtmlArtifacts.prose(item.text), extensions.linkRules)
+            // Extension markers (::richui, ::atlas) become cards in place; while streaming they are hidden.
+            val segments = if (item.streaming) null else remember(item.text) {
+                com.ryderdavid.hermes.data.pluginui.TranscriptMarkers.segments(item.text).takeIf { s -> s.any { it !is com.ryderdavid.hermes.data.pluginui.TranscriptSegment.Text } }
             }
-            if (shown.isNotBlank()) SelectionContainer { MarkdownText(shown) }
+            if (segments != null) {
+                com.ryderdavid.hermes.ui.pluginui.TranscriptSegments(segments, extensions.linkRules)
+            } else {
+                val shown = if (item.streaming) com.ryderdavid.hermes.data.pluginui.TranscriptMarkers.withoutMarkers(item.text) else remember(item.text, extensions.linkRules) {
+                    linkify(com.ryderdavid.hermes.data.surfaces.HtmlArtifacts.prose(item.text), extensions.linkRules)
+                }
+                if (shown.isNotBlank()) SelectionContainer { MarkdownText(shown) }
+            }
             if (!item.streaming) com.ryderdavid.hermes.ui.artifacts.HtmlArtifactCards(item.text)
+            if (!item.streaming) com.ryderdavid.hermes.ui.pluginui.MockReviewCards(
+                item.text, isLatestReply = com.ryderdavid.hermes.ui.pluginui.LocalChatPluginContext.current?.latestReplyKey == item.key,
+            )
         }
         if (!item.streaming && item.text.isNotBlank()) {
             ReplyActions(item.text, item.key, branching, onBranch, if (onReplyAction != null) extensions.replyActions else emptyList(), onReplyAction)

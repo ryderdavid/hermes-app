@@ -31,6 +31,8 @@ data class ServerForm(
     val dashboardPassword: String = "",
     val desktopGatewayUrl: String = "",
     val profile: String = "",
+    /** The push relay as this phone reaches it; blank = the dashboard host on port 9140. */
+    val pushRelayUrl: String = "",
 )
 
 data class ServerEditState(
@@ -69,7 +71,8 @@ class ServerEditViewModel(private val container: AppContainer, private val id: S
                 dashboardPassword = s.dashboardPassword.orEmpty(),
                 desktopGatewayUrl = c.desktopGatewayUrl.orEmpty(),
                 profile = c.gatewayProfile.orEmpty(),
-                showAdvanced = c.dashboardProxied || !c.desktopGatewayUrl.isNullOrBlank() ||
+                pushRelayUrl = c.pushRelayUrl.orEmpty(),
+                showAdvanced = c.dashboardProxied || !c.desktopGatewayUrl.isNullOrBlank() || !c.pushRelayUrl.isNullOrBlank() ||
                     !c.dashboardUsername.isNullOrBlank() || !c.gatewayPrefix.isNullOrBlank(),
             )
             _state.value = ServerEditState(isNew = false, loaded = true, form = form, initial = form)
@@ -89,6 +92,10 @@ class ServerEditViewModel(private val container: AppContainer, private val id: S
             _state.update { it.copy(error = "The profile name can't contain spaces or slashes.") }
             return
         }
+        if (f.pushRelayUrl.isNotBlank() && com.ryderdavid.hermes.data.push.RelayUrls.normalize(f.pushRelayUrl) == null) {
+            _state.update { it.copy(error = "The push relay URL must be an http or https address, such as http://127.0.0.1:9140.") }
+            return
+        }
         val connection = Connection(
             id = id ?: UUID.randomUUID().toString(),
             label = f.label.trim().ifEmpty { parsed.host },
@@ -102,6 +109,7 @@ class ServerEditViewModel(private val container: AppContainer, private val id: S
             desktopGatewayUrl = f.desktopGatewayUrl.trim().ifEmpty { null },
             dashboardUsername = f.dashboardUsername.trim().ifEmpty { null },
             gatewayProfile = f.profile.trim().ifEmpty { null },
+            pushRelayUrl = com.ryderdavid.hermes.data.push.RelayUrls.normalize(f.pushRelayUrl),
         )
         val secrets = ConnectionSecrets(f.apiKey.trim(), f.dashboardPassword.ifEmpty { null })
         _state.update { it.copy(verifying = true, error = null) }
