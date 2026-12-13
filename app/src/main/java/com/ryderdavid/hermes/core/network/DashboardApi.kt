@@ -71,7 +71,7 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
             if (!r.isSuccessful) throw HttpException(r.code, "Dashboard login failed (HTTP ${r.code})")
             val cookie = r.headers("Set-Cookie").firstNotNullOfOrNull { COOKIE.find(it) }
                 ?: throw HttpException(r.code, "Dashboard login returned no session cookie.")
-            return "Cookie" to "${cookie.groupValues[1]}hermes_session_at=${cookie.groupValues[2]}"
+            return "Cookie" to "${cookie.groupValues[1]}hermes_session_at${cookie.groupValues[2]}=${cookie.groupValues[3]}"
         }
     }
 
@@ -276,7 +276,8 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
 
     companion object {
         const val SESSION_TOKEN_HEADER = "X-Hermes-Session-Token"
-        private val COOKIE = Regex("""((?:__Host-|__Secure-)?)hermes_session_at=([^;]+)""")
+        // The gateway's own Webapp names the cookie hermes_session_at_<gateway id>; the standalone dashboard uses the bare name.
+        private val COOKIE = Regex("""((?:__Host-|__Secure-)?)hermes_session_at((?:_[0-9a-f]+)?)=([^;]+)""")
         private val TOKEN = Regex("""window\.__HERMES_SESSION_TOKEN__\s*=\s*"([^"]+)"""")
 
         fun parseCron(o: JsonObject): CronJob? {
