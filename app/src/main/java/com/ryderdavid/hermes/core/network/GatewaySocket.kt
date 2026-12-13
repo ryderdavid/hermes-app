@@ -274,6 +274,9 @@ class GatewaySocket(
             // Only what stock accepts: a key it does not know refuses the whole call. Keys features
             // registered with ClientCapabilities (the fork's `surfaces`) are no longer sent.
             runCatching { call("client.capabilities", buildJsonObject { put("server_requests", true) }, timeoutMs = 3_000, scoped = false) }
+            // Who this client is (attribution only; its own call, so an older backend refuses just this).
+            // Plugins read it: Atlas writes its ::atlas line, not a Desktop MEDIA file, for a mobile client.
+            runCatching { call("client.capabilities", buildJsonObject { put("client", CLIENT_IDENTITY) }, timeoutMs = 3_000, scoped = false) }
             // What features say about this client before anything else is sent (ConnectCalls). An
             // older gateway answers "unknown method" to one it does not have, which is ignored.
             ConnectCalls.all().forEach { (method, params) -> runCatching { call(method, params, timeoutMs = 3_000, scoped = false) } }
@@ -406,6 +409,13 @@ class GatewaySocket(
     companion object {
         private const val TAG = "GatewaySocket"
         private const val PROBE_TIMEOUT_MS = 3_000L
+
+        /** `client.capabilities` `client` (stock CanonicalClientIdentity): name, version, kind. */
+        internal val CLIENT_IDENTITY = buildJsonObject {
+            put("name", "hermes-android")
+            com.ryderdavid.hermes.BuildConfig.VERSION_NAME.filter { it in '!'..'~' }.take(64).takeIf { it.isNotEmpty() }?.let { put("version", it) }
+            put("kind", "mobile")
+        }
     }
 }
 
