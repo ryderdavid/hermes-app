@@ -59,7 +59,10 @@ data class ServerRequest(val id: String, val method: String, val params: JsonObj
 
 class RpcException(val code: Int, message: String, val reason: String? = null) : Exception(message) {
     val sessionGone: Boolean
-        get() = code == 4001 || code == 4007 ||
+        // Stock uses 4001 for a refused parameter too (reason "invalid_params"): that is a client
+        // bug, never a lost session, and treating it as one silently starts a new chat.
+        // Only "not_found" and "permission_denied" (resume required) mean the session must be resumed.
+        get() = ((code == 4001 || code == 4007) && (reason == null || reason == "not_found" || reason == "permission_denied")) ||
             message.orEmpty().contains("not found", ignoreCase = true) ||
             message.orEmpty().contains("not in memory", ignoreCase = true)
 }

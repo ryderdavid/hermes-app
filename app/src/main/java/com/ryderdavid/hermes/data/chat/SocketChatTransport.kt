@@ -111,7 +111,7 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
         val r = socket.call(
             "session.resume",
             buildJsonObject {
-                put("session_id", stored); put("omit_messages", true); put("defer_history", true); put("inline_images", false)
+                put("session_id", stored); put("omit_messages", true); put("defer_history", true)
             },
         ).obj ?: JsonObject(emptyMap())
         binding.resumed(r.str("session_id") ?: stored, r.str("stored_session_id") ?: stored, r.long("message_count"), r.bool("running") == true)
