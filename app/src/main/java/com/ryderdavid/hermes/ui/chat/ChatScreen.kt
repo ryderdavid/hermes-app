@@ -391,6 +391,20 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
         )
     }
     val workspaceComposer: @Composable (Modifier) -> Unit = { modifier -> chatComposer(modifier, true) }
+    // Extension cards (rich-ui, Atlas, mock-review): this chat's id, its composer, and which boards are linked already.
+    val finishedReplies = state.items.filter { it is TranscriptItem.Message && it.role != Role.User && !it.streaming }
+        .map { it as TranscriptItem.Message }
+    val linkedReviews = remember(finishedReplies.size, finishedReplies.lastOrNull()?.text) {
+        com.ryderdavid.hermes.ui.pluginui.linkedReviewIds(finishedReplies.map { it.text })
+    }
+    val pluginContext = remember(state.sessionId, finishedReplies.lastOrNull()?.key, linkedReviews) {
+        com.ryderdavid.hermes.ui.pluginui.ChatPluginContext(
+            sessionId = state.sessionId,
+            putInComposer = putInBox,
+            latestReplyKey = finishedReplies.lastOrNull()?.key,
+            linkedReviewIds = linkedReviews,
+        )
+    }
     Scaffold(
         // Fold detection sits outside the header so it sees every drag before the header consumes it.
         modifier = Modifier.nestedScroll(foldOnScrollUp),
@@ -420,6 +434,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                 CompositionLocalProvider(
                     androidx.compose.ui.platform.LocalUriHandler provides chatUri,
                     com.ryderdavid.hermes.ui.surfaces.LocalChatComposer provides workspaceComposer,
+                    com.ryderdavid.hermes.ui.pluginui.LocalChatPluginContext provides pluginContext,
                 ) {
                 when {
                     state.loadingHistory && state.items.isEmpty() -> Box(Modifier.padding(top = headerInset, bottom = composerArea)) { LoadingState() }
