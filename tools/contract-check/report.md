@@ -38,13 +38,13 @@ Key notation: `k?` = sent only under a condition (e.g. `profile?` when a profile
 | unknown method (gated) | `ui.surface.get` | profile?, session_id, surface_id | live: -32601 unknown_method | `data/chat/ChatController.kt:171` | ChatController.surfaceRpc -> SocketChatTransport.rpc -> GatewaySocket.call (adds session_id) |
 | ok | `approval.respond` | choice, execution_generation, profile?, prompt_id, session_id |  | `data/chat/SocketChatTransport.kt:277` | GatewaySocket.call |
 | ok | `clarify.respond` | answer, execution_generation, profile?, prompt_id, session_id |  | `data/chat/SocketChatTransport.kt:321` | GatewaySocket.call |
-| ok | `client.capabilities` | server_requests |  | `core/network/GatewaySocket.kt:276` | GatewaySocket.call (connect) (scoped = false) |
-| ok | `client.capabilities` | client |  | `core/network/GatewaySocket.kt:279` | GatewaySocket.call (connect) (scoped = false) |
+| ok | `client.capabilities` | server_requests |  | `core/network/GatewaySocket.kt:278` | GatewaySocket.call (connect) (scoped = false) |
+| ok | `client.capabilities` | client |  | `core/network/GatewaySocket.kt:281` | GatewaySocket.call (connect) (scoped = false) |
 | ok | `delegation.pause` | paused, profile? |  | `data/threads/ThreadsGateway.kt:59` | SocketThreadsGateway.call -> GatewaySocket.call |
 | ok | `delegation.status` | profile? |  | `data/threads/ThreadsGateway.kt:56` | SocketThreadsGateway.call -> GatewaySocket.call |
 | ok | `file.attach` | data_url, name, path, profile?, session_id |  | `data/chat/SocketChatTransport.kt:183` | GatewaySocket.call |
 | ok | `gateway.ping` | (none) |  | `core/network/GatewaySocket.kt:176` | raw ws.send (no profile; any answering frame counts as alive) |
-| ok | `gateway.ping` | (none) |  | `core/network/GatewaySocket.kt:298` | raw ws.send (no profile; any answering frame counts as alive) |
+| ok | `gateway.ping` | (none) |  | `core/network/GatewaySocket.kt:300` | raw ws.send (no profile; any answering frame counts as alive) |
 | ok | `projects.add_folder` | id, is_primary, label, path, profile? |  | `data/files/ProjectFolders.kt:162` | GatewaySocket.call |
 | ok | `projects.archive` | id, profile?, restore? |  | `data/workspace/Workspace.kt:260` | GatewaySocket.call |
 | ok | `projects.create` | description?, folders?, name, primary_path?, profile? |  | `data/files/ProjectFolders.kt:147` | GatewaySocket.call |
@@ -87,13 +87,13 @@ Call-site paths are relative to `apps/android/app/src/main/java/com/ryderdavid/h
 - `assist.triage` at `data/assist/AssistClient.kt:108`: neither the session authority nor the legacy sidecar registers it: -32601; `params` is the local value at line 101
 - `assist.wiki.search` at `data/assist/AssistClient.kt:82`: neither the session authority nor the legacy sidecar registers it: -32601
 - `clarify.respond` at `data/chat/SocketChatTransport.kt:321`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler; handler requires exactly {answer, execution_generation, prompt_id, session_id} (gateway/session_controls.py); else 4001 invalid_params
-- `client.capabilities` at `core/network/GatewaySocket.kt:276`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
-- `client.capabilities` at `core/network/GatewaySocket.kt:279`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
+- `client.capabilities` at `core/network/GatewaySocket.kt:278`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
+- `client.capabilities` at `core/network/GatewaySocket.kt:281`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
 - `delegation.pause` at `data/threads/ThreadsGateway.kt:59`: authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks; handler refuses keys outside {paused, profile, session_id} (gateway/session_tui_ops.py)
 - `delegation.status` at `data/threads/ThreadsGateway.kt:56`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
 - `file.attach` at `data/chat/SocketChatTransport.kt:183`: authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks; handler refuses keys outside {data_url, name, path, profile, session_id, staged_upload} (gateway/session_ancillary.py)
 - `gateway.ping` at `core/network/GatewaySocket.kt:176`: answered by the /api/ws read loop itself (tui_gateway/ws.py), params ignored
-- `gateway.ping` at `core/network/GatewaySocket.kt:298`: answered by the /api/ws read loop itself (tui_gateway/ws.py), params ignored
+- `gateway.ping` at `core/network/GatewaySocket.kt:300`: answered by the /api/ws read loop itself (tui_gateway/ws.py), params ignored
 - `kanban.threads` at `data/threads/ThreadsGateway.kt:97`: neither the session authority nor the legacy sidecar registers it: -32601; params built by scoped() at data/threads/ThreadsGateway.kt:49
 - `keys.list` at `data/workspace/Workspace.kt:311`: neither the session authority nor the legacy sidecar registers it: -32601
 - `keys.test` at `data/workspace/Workspace.kt:417`: neither the session authority nor the legacy sidecar registers it: -32601
@@ -133,10 +133,10 @@ Call-site paths are relative to `apps/android/app/src/main/java/com/ryderdavid/h
 | file:line | callee | known wrapper |
 |---|---|---|
 | `AppContainer.kt:49` | `assist.call(method, …)` | yes |
-| `core/network/DashboardApi.kt:126` | `call(method, …)` | yes |
-| `core/network/DashboardApi.kt:221` | `call(method, …)` | yes |
+| `core/network/DashboardApi.kt:139` | `call(method, …)` | yes |
+| `core/network/DashboardApi.kt:234` | `call(method, …)` | yes |
 | `core/network/GatewayApi.kt:36` | `request(path, …)` | yes |
-| `core/network/GatewaySocket.kt:282` | `call(method, …)` | yes |
+| `core/network/GatewaySocket.kt:284` | `call(method, …)` | yes |
 | `data/assist/AssistClient.kt:37` | `rpc(method, …)` | yes |
 | `data/chat/ChatController.kt:97` | `transport.rpc(method, …)` | yes |
 | `data/chat/ChatController.kt:178` | `transport.rpc(method, …)` | yes |
@@ -162,17 +162,17 @@ Call-site paths are relative to `apps/android/app/src/main/java/com/ryderdavid/h
 | API server :8642 | GET | `/health` | yes | 200 | `core/network/GatewayApi.kt:42` |
 | API server :8642 | POST | `/v1/chat/completions` | yes (405: path exists, GET not allowed) | 405 | `data/chat/SseChatTransport.kt:72` |
 | API server :8642 | GET | `/v1/models` | yes | 200 | `core/network/GatewayApi.kt:78` |
-| dashboard :9120 | GET | `/` | no (not in the gateway's OpenAPI route table) | 404 | `core/network/DashboardApi.kt:94` |
-| dashboard :9120 | POST | `/api/auth/ws-ticket` | yes (POST) |  | `core/network/GatewaySocket.kt:230` |
-| dashboard :9120 | GET | `/api/config` | yes (GET) | 200 | `core/network/DashboardApi.kt:182` |
-| dashboard :9120 | GET | `/api/cron/jobs` | yes (GET) | 200 | `core/network/DashboardApi.kt:148` |
-| dashboard :9120 | POST | `/api/cron/jobs` | yes (POST) |  | `core/network/DashboardApi.kt:151` |
-| dashboard :9120 | DELETE | `/api/cron/jobs/$id` | yes (DELETE) |  | `core/network/DashboardApi.kt:167` |
-| dashboard :9120 | PUT | `/api/cron/jobs/$id` | yes (PUT) |  | `core/network/DashboardApi.kt:157` |
-| dashboard :9120 | POST | `/api/cron/jobs/$id/pause` | yes (POST) |  | `core/network/DashboardApi.kt:164` |
-| dashboard :9120 | POST | `/api/cron/jobs/$id/resume` | yes (POST) |  | `core/network/DashboardApi.kt:165` |
-| dashboard :9120 | GET | `/api/cron/jobs/$id/runs` | yes (GET) | 200 | `core/network/DashboardApi.kt:170` |
-| dashboard :9120 | POST | `/api/cron/jobs/$id/trigger` | yes (POST) |  | `core/network/DashboardApi.kt:166` |
+| dashboard :9120 | GET | `/` | no (not in the gateway's OpenAPI route table) | 404 | `core/network/DashboardApi.kt:106` |
+| dashboard :9120 | POST | `/api/auth/ws-ticket` | yes (POST) |  | `core/network/GatewaySocket.kt:232` |
+| dashboard :9120 | GET | `/api/config` | yes (GET) | 200 | `core/network/DashboardApi.kt:195` |
+| dashboard :9120 | GET | `/api/cron/jobs` | yes (GET) | 200 | `core/network/DashboardApi.kt:161` |
+| dashboard :9120 | POST | `/api/cron/jobs` | yes (POST) |  | `core/network/DashboardApi.kt:164` |
+| dashboard :9120 | DELETE | `/api/cron/jobs/$id` | yes (DELETE) |  | `core/network/DashboardApi.kt:180` |
+| dashboard :9120 | PUT | `/api/cron/jobs/$id` | yes (PUT) |  | `core/network/DashboardApi.kt:170` |
+| dashboard :9120 | POST | `/api/cron/jobs/$id/pause` | yes (POST) |  | `core/network/DashboardApi.kt:177` |
+| dashboard :9120 | POST | `/api/cron/jobs/$id/resume` | yes (POST) |  | `core/network/DashboardApi.kt:178` |
+| dashboard :9120 | GET | `/api/cron/jobs/$id/runs` | yes (GET) | 200 | `core/network/DashboardApi.kt:183` |
+| dashboard :9120 | POST | `/api/cron/jobs/$id/trigger` | yes (POST) |  | `core/network/DashboardApi.kt:179` |
 | dashboard :9120 | GET | `/api/files` | yes (GET) | 200 | `data/files/ProjectFolders.kt:71` |
 | dashboard :9120 | GET | `/api/files` | yes (GET) | 200 | `data/files/ProjectFolders.kt:82` |
 | dashboard :9120 | GET | `/api/files` | yes (GET) | 200 | `data/files/ProjectFolders.kt:91` |
@@ -193,10 +193,10 @@ Call-site paths are relative to `apps/android/app/src/main/java/com/ryderdavid/h
 | dashboard :9120 | POST | `/api/gemini/ultra/signin/start` | no (not in the gateway's OpenAPI route table) |  | `data/gemini/GeminiRoutes.kt:171` |
 | dashboard :9120 | POST | `/api/gemini/ultra/signout` | no (not in the gateway's OpenAPI route table) |  | `data/gemini/GeminiRoutes.kt:180` |
 | dashboard :9120 | GET | `/api/mcp/servers` | yes (GET) | 200 | `data/surfaces/SurfaceDashboard.kt:37` |
-| dashboard :9120 | GET | `/api/memory` | yes (GET) | 200 | `core/network/DashboardApi.kt:179` |
-| dashboard :9120 | GET | `/api/model/info` | yes (GET) | 200 | `core/network/DashboardApi.kt:135` |
-| dashboard :9120 | GET | `/api/model/options` | yes (GET) | 200 | `core/network/DashboardApi.kt:139` |
-| dashboard :9120 | POST | `/api/model/set` | yes (POST) |  | `core/network/DashboardApi.kt:142` |
+| dashboard :9120 | GET | `/api/memory` | yes (GET) | 200 | `core/network/DashboardApi.kt:192` |
+| dashboard :9120 | GET | `/api/model/info` | yes (GET) | 200 | `core/network/DashboardApi.kt:148` |
+| dashboard :9120 | GET | `/api/model/options` | yes (GET) | 200 | `core/network/DashboardApi.kt:152` |
+| dashboard :9120 | POST | `/api/model/set` | yes (POST) |  | `core/network/DashboardApi.kt:155` |
 | dashboard :9120 | GET | `/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}` | yes (GET) | 404 | `data/pluginui/PluginUiApi.kt:59` |
 | dashboard :9120 | GET | `/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}/draft` | yes (GET) | 200 | `data/pluginui/PluginUiApi.kt:70` |
 | dashboard :9120 | PUT | `/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}/draft` | yes (PUT) |  | `data/pluginui/PluginUiApi.kt:76` |
@@ -204,7 +204,7 @@ Call-site paths are relative to `apps/android/app/src/main/java/com/ryderdavid/h
 | dashboard :9120 | GET | `/api/plugins/hermes-rich-ui/cards/${seg(cardId)}` | yes (GET) | 404 | `data/pluginui/PluginUiApi.kt:53` |
 | dashboard :9120 | GET | `/api/plugins/mock-review/reviews` | yes (GET) | 200 | `data/pluginui/PluginUiApi.kt:85` |
 | dashboard :9120 | GET | `/api/plugins/mock-review/reviews/${seg(reviewId)}/view` | yes (GET) | 404 | `data/pluginui/PluginUiApi.kt:92` |
-| dashboard :9120 | GET | `/api/sessions` | yes (GET) | 200 | `core/network/DashboardApi.kt:211` |
-| dashboard :9120 | GET | `/api/sessions/search` | yes (GET) | 200 | `core/network/DashboardApi.kt:204` |
-| dashboard :9120 | GET | `/api/skills` | yes (GET) | 200 | `core/network/DashboardApi.kt:173` |
-| dashboard :9120 | POST | `/auth/password-login` | yes (POST) |  | `core/network/DashboardApi.kt:67` |
+| dashboard :9120 | GET | `/api/sessions` | yes (GET) | 200 | `core/network/DashboardApi.kt:224` |
+| dashboard :9120 | GET | `/api/sessions/search` | yes (GET) | 200 | `core/network/DashboardApi.kt:217` |
+| dashboard :9120 | GET | `/api/skills` | yes (GET) | 200 | `core/network/DashboardApi.kt:186` |
+| dashboard :9120 | POST | `/auth/password-login` | yes (POST) |  | `core/network/DashboardApi.kt:79` |
