@@ -1,0 +1,89 @@
+{
+ "link": {
+  "task_id": "t_af5870a6",
+  "board": "ext-trial",
+  "store": "/work/ext-trial",
+  "bead_id": "ext-trial-1lq",
+  "state": "completed",
+  "created_at": 1797197033,
+  "updated_at": 1797197111,
+  "last_run": 2,
+  "last_note": "Created hello.txt containing 'hello' at the repository root and committed it to git (commit dd7c072).",
+  "last_error": null
+ },
+ "bead": {
+  "id": "ext-trial-1lq",
+  "title": "Add hello.txt containing hello",
+  "description": "Create a file hello.txt at the repository root whose content is the single line: hello. Commit it.",
+  "status": "closed",
+  "priority": 2,
+  "issue_type": "task",
+  "assignee": "hermes-kanban/default",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-13T21:19:41Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-13T21:25:11Z",
+  "started_at": "2026-12-13T21:24:54Z",
+  "closed_at": "2026-12-13T21:25:11Z",
+  "close_reason": "Completed by Kanban card t_af5870a6: Created hello.txt containing 'hello' at the repository root and committed it to git (commit dd7c072).",
+  "labels": [
+   "kanban"
+  ],
+  "dependent_count": 0,
+  "dependency_count": 0,
+  "comment_count": 3
+ },
+ "comments": [
+  {
+   "id": "01a2714a-6f81-74b3-97f3-20526a86ced4",
+   "issue_id": "ext-trial-1lq",
+   "author": "beads-bridge",
+   "text": "beads-bridge: Kanban card t_af5870a6 created on board 'ext-trial' (assignee default).",
+   "created_at": "2026-12-13T21:23:53Z"
+  },
+  {
+   "id": "01a2714b-5e13-75e3-9b78-f711b0791bf5",
+   "issue_id": "ext-trial-1lq",
+   "author": "hermes-kanban/default",
+   "text": "beads-bridge: Kanban worker started on card t_af5870a6 (run 2, hermes-kanban/default).",
+   "created_at": "2026-12-13T21:24:54Z"
+  },
+  {
+   "id": "01a2714b-9b59-78be-910c-b703d12d3c45",
+   "issue_id": "ext-trial-1lq",
+   "author": "hermes-kanban/default",
+   "text": "beads-bridge: Kanban card t_af5870a6 completed (run 2): Created hello.txt containing 'hello' at the repository root and committed it to git (commit dd7c072).",
+   "created_at": "2026-12-13T21:25:10Z"
+  }
+ ],
+ "bead_error": null,
+ "events": [
+  {
+   "id": 3,
+   "at": 1797197111,
+   "task_id": "t_af5870a6",
+   "bead_id": "ext-trial-1lq",
+   "kind": "close",
+   "ok": 1,
+   "detail": ""
+  },
+  {
+   "id": 2,
+   "at": 1797197094,
+   "task_id": "t_af5870a6",
+   "bead_id": "ext-trial-1lq",
+   "kind": "claim",
+   "ok": 1,
+   "detail": "hermes-kanban/default"
+  },
+  {
+   "id": 1,
+   "at": 1797197033,
+   "task_id": "t_af5870a6",
+   "bead_id": "ext-trial-1lq",
+   "kind": "card",
+   "ok": 1,
+   "detail": "ext-trial"
+  }
+ ]
+}

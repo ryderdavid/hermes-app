@@ -1,0 +1,46 @@
+{
+ "boards": [
+  {
+   "slug": "default",
+   "name": "Default",
+   "description": "",
+   "icon": "",
+   "color": "",
+   "default_workdir": null,
+   "project_id": null,
+   "project_profile": null,
+   "created_at": null,
+   "archived": false,
+   "db_path": "/home/owner/.hermes/kanban.db",
+   "is_current": true,
+   "counts": {},
+   "total": 0,
+   "default_workspace_kind": "scratch",
+   "project_name": null,
+   "project_owner_missing": false
+  },
+  {
+   "slug": "ext-trial",
+   "name": "Ext trial (scratch)",
+   "description": "",
+   "icon": "",
+   "color": "",
+   "default_workdir": "/work/ext-trial",
+   "project_id": null,
+   "project_profile": null,
+   "created_at": 1797196791,
+   "archived": false,
+   "db_path": "/home/owner/.hermes/kanban/boards/ext-trial/kanban.db",
+   "is_current": false,
+   "counts": {
+    "blocked": 1,
+    "done": 2
+   },
+   "total": 3,
+   "default_workspace_kind": "worktree",
+   "project_name": null,
+   "project_owner_missing": false
+  }
+ ],
+ "current": "default"
+}

@@ -27,7 +27,6 @@ object ThreadRpc {
     const val SESSION_MODE_SET = "session.mode.set"
     /** The Kanban cards this chat's agent launched, read only. */
     const val KANBAN_THREADS = "kanban.threads"
-    const val KANBAN_TRANSCRIPT = "kanban.thread.transcript"
 }
 
 /** Capability keys advertised in `session.info.capabilities`. */
@@ -704,25 +703,6 @@ data class KanbanThreadsPage(val threads: List<KanbanThread> = emptyList(), val 
         fun parse(result: JsonObject) = KanbanThreadsPage(
             (result["threads"] as? JsonArray)?.mapNotNull(KanbanThread::parse).orEmpty(),
             result["next_cursor"].optionalString(),
-        )
-    }
-}
-
-/** The `kanban.thread.transcript` result: the worker's own replies, oldest first. */
-data class KanbanTranscriptSnapshot(
-    val available: Boolean,
-    val running: Boolean = false,
-    val runId: Int? = null,
-    val replies: List<String> = emptyList(),
-    val truncated: Boolean = false,
-) {
-    companion object {
-        fun parse(result: JsonObject) = KanbanTranscriptSnapshot(
-            available = result["available"].isTrue(),
-            running = result["running"].isTrue(),
-            runId = result["run_id"].strictInt(),
-            replies = (result["rows"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.get("text").optionalString() }.orEmpty(),
-            truncated = result["truncated"].isTrue(),
         )
     }
 }

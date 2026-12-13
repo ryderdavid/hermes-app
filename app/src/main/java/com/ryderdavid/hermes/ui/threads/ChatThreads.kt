@@ -54,7 +54,7 @@ import com.ryderdavid.hermes.ui.components.ListGroup
 import com.ryderdavid.hermes.ui.components.SwitchRow
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import com.ryderdavid.hermes.ui.components.segmentShape
-import com.ryderdavid.hermes.ui.navigation.KanbanThreadRoute
+import com.ryderdavid.hermes.ui.navigation.KanbanCardRoute
 import com.ryderdavid.hermes.ui.navigation.ThreadRoute
 import com.ryderdavid.hermes.ui.util.LocalWorkspace
 import kotlinx.coroutines.CoroutineScope
@@ -99,7 +99,7 @@ fun rememberChatThreads(
             notify = { text -> scope.launch { snackbar.showSnackbar(text) } },
         )
     }
-    return remember(state, actions) { ChatThreadsUi(state, actions, { key -> onNavigate(KanbanThreadRoute(chat.key, key)) }, scope) }
+    return remember(state, actions) { ChatThreadsUi(state, actions, { key -> kanbanCardRoute(key)?.let(onNavigate) }, scope) }
 }
 
 /** The pill joined to the top of the composer; opens the Threads sheet. Shows nothing without threads. */
@@ -244,4 +244,11 @@ private fun ThreadGroup(title: String, threads: List<AgentThread>, state: Thread
             )
         }
     }
+}
+
+/** A chat-launched card's key (`board/task_id`) as the stock Kanban card screen's route. */
+internal fun kanbanCardRoute(cardKey: String): KanbanCardRoute? {
+    val board = cardKey.substringBefore('/', "").takeIf { it.isNotEmpty() } ?: return null
+    val task = cardKey.substringAfter('/', "").takeIf { it.isNotEmpty() } ?: return null
+    return KanbanCardRoute(board, task)
 }
