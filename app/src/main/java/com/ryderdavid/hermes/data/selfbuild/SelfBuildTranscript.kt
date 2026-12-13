@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.data.selfbuild
 
+import androidx.compose.runtime.Immutable
 import com.ryderdavid.hermes.core.model.Role
 import com.ryderdavid.hermes.core.model.TranscriptItem
 
@@ -11,11 +12,47 @@ data class SelfBuildDecoration(
     val pending: Set<String> = emptySet(),
     /** Tagged messages whose run never came: "Hermes did not pick this up", with "Send again". */
     val missed: Set<String> = emptySet(),
-    /** Gateway acknowledgement rows the chips already say. */
+    /** Gateway rows (acknowledgements, notices) of runs whose card is shown: the card already says them. */
     val hidden: Set<String> = emptySet(),
+    /** Row key -> a run of this chat no message carries: its card is drawn in that row's place. */
+    val cards: Map<String, Run> = emptyMap(),
+    /** Runs of this chat with no row here at all: their cards stand where they were filed. */
+    val loose: List<Run> = emptyList(),
 ) {
     companion object {
         val None = SelfBuildDecoration()
+    }
+}
+
+/** A run's card standing on its own in a chat (no message of the chat carries it). Display only, never stored. */
+@Immutable
+data class SelfBuildCard(override val key: String, val run: Run) : TranscriptItem.Decoration
+
+/**
+ * The gateway's keys on self-build rows (`display_metadata.selfbuild_message`) and notices
+ * (`notification.show` `key`): docs/self-build-protocol.md §1 and §5. Every key starts with its
+ * run's id and a `-`. Rows are told apart by these keys, never by their wording.
+ */
+object SelfBuildKeys {
+    fun of(item: TranscriptItem): String? = when (item) {
+        is TranscriptItem.Message -> item.selfBuildKey
+        is TranscriptItem.Notice -> item.selfBuildKey
+        else -> null
+    }
+
+    fun belongsTo(key: String, runId: String): Boolean = key.startsWith("$runId-")
+
+    /** [items] with a live [notice] added, unless a row with its self-build key is already there. */
+    fun appendLive(items: List<TranscriptItem>, notice: TranscriptItem.Notice): List<TranscriptItem> {
+        val key = notice.selfBuildKey ?: return items + notice
+        return if (items.any { of(it) == key }) items else items + notice
+    }
+
+    /** Stored [history], then the [live] rows it does not hold: by row key, and by self-build key. */
+    fun withLive(history: List<TranscriptItem>, live: List<TranscriptItem>): List<TranscriptItem> {
+        val rows = history.mapTo(HashSet()) { it.key }
+        val keyed = history.mapNotNullTo(HashSet()) { of(it) }
+        return history + live.filter { it.key !in rows && of(it)?.let { k -> k in keyed } != true }
     }
 }
 
@@ -27,8 +64,9 @@ object SelfBuildTranscript {
 
     /**
      * Attaches runs to the tagged user messages of one chat. Each run goes to one message at
-     * most; a message sent twice gets the run created closest to it. Acknowledgement rows are
-     * hidden only for beads whose chip is shown (see [SelfBuildAck]).
+     * most: the stored request row that names it by key, else the message with its words, else
+     * the one sent when it was filed. A run of this chat no message carries still shows: in place
+     * of its first gateway row, or where it was filed. Gateway rows of a shown run are hidden.
      */
     fun decorate(
         items: List<TranscriptItem>,
@@ -43,9 +81,16 @@ object SelfBuildTranscript {
         val pending = mutableSetOf<String>()
         val missed = mutableSetOf<String>()
         val free = runs.toMutableList()
-        val tagged = items.filterIsInstance<TranscriptItem.Message>()
-            .filter { it.role == Role.User && !it.failed && SelfBuildTag.isTag(it.text) }
-        // First by the request's own words.
+        val users = items.filterIsInstance<TranscriptItem.Message>().filter { it.role == Role.User && !it.failed }
+        // The gateway's own key first: a stored request row names its run.
+        for (item in users) {
+            val key = item.selfBuildKey ?: continue
+            val run = free.firstOrNull { SelfBuildKeys.belongsTo(key, it.id) } ?: continue
+            attached[item.key] = run
+            free.remove(run)
+        }
+        val tagged = users.filter { it.key !in attached && it.selfBuildKey == null && SelfBuildTag.isTag(it.text) }
+        // Then by the request's own words.
         for (item in tagged) {
             val run = SelfBuildRepository.runFor(free, sessionIds, item.text, item.timestamp) ?: continue
             attached[item.key] = run
@@ -76,18 +121,44 @@ object SelfBuildTranscript {
             if (age <= PENDING_WINDOW_MS) pending += item.key
             else if (age <= MISSED_WINDOW_MS) missed += item.key
         }
-        if (attached.isEmpty()) return SelfBuildDecoration(pending = pending, missed = missed)
-        val beads = attached.values.mapNotNull { it.beadId }.toSet()
-        val hidden = if (beads.isEmpty()) emptySet() else items.mapNotNull { item ->
-            val text = when (item) {
-                is TranscriptItem.Message -> if (item.role == Role.Assistant && !item.streaming) item.text else null
-                is TranscriptItem.Notice -> if (!item.isError) item.text else null
-                else -> null
-            } ?: return@mapNotNull null
-            if (SelfBuildAck.isAckFor(text, beads)) item.key else null
-        }.toSet()
-        return SelfBuildDecoration(attached, pending, missed, hidden)
+        // Gateway rows (acknowledgement, notices), never a person's message, even one quoting them.
+        val gatewayRows = items.filter { SelfBuildKeys.of(it) != null && !(it is TranscriptItem.Message && it.role == Role.User) }
+        // Runs of this chat no message carries (the request row never reached this transcript).
+        val cards = LinkedHashMap<String, Run>()
+        val loose = mutableListOf<Run>()
+        for (run in free) {
+            if (run.origin?.sessionId?.let { it in sessionIds } != true) continue
+            val anchor = gatewayRows.firstOrNull { SelfBuildKeys.belongsTo(SelfBuildKeys.of(it)!!, run.id) }
+            if (anchor != null) cards[anchor.key] = run else loose += run
+        }
+        val shown = (attached.values + cards.values + loose).map { it.id }.toSet()
+        val hidden = gatewayRows.filter { row -> shown.any { SelfBuildKeys.belongsTo(SelfBuildKeys.of(row)!!, it) } }
+            .mapTo(LinkedHashSet()) { it.key }
+        return SelfBuildDecoration(attached, pending, missed, hidden, cards, loose.sortedBy { it.createdAt })
     }
+
+    /**
+     * [rows] as drawn: hidden gateway rows left out, a card in place of its anchor row, and each
+     * loose card before the first message sent after its run was filed (at the end when none was).
+     */
+    fun layout(rows: List<TranscriptItem>, decoration: SelfBuildDecoration): List<TranscriptItem> {
+        if (decoration.hidden.isEmpty() && decoration.cards.isEmpty() && decoration.loose.isEmpty()) return rows
+        val out = ArrayList<TranscriptItem>(rows.size + decoration.loose.size)
+        val loose = ArrayDeque(decoration.loose)
+        for (row in rows) {
+            val at = (row as? TranscriptItem.Message)?.timestamp
+            while (at != null && loose.isNotEmpty() && loose.first().createdAt * 1000 < at) out += card(loose.removeFirst())
+            val run = decoration.cards[row.key]
+            when {
+                run != null -> out += card(run)
+                row.key !in decoration.hidden -> out += row
+            }
+        }
+        loose.forEach { out += card(it) }
+        return out
+    }
+
+    private fun card(run: Run) = SelfBuildCard("selfbuild-card-${run.id}", run)
 
     /** Keys of messages the chat sent itself (not yet reloaded from stored history). */
     const val LOCAL_PREFIX = "local-"

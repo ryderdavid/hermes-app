@@ -329,7 +329,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
         vm.updateDraft(draft, cursor, cursor)
         composerFolded = false
     }
-    val reversed = remember(state.items, threads?.state, improvements.decoration.hidden) {
+    val reversed = remember(state.items, threads?.state, improvements.decoration) {
         improvements.visible(com.ryderdavid.hermes.ui.threads.decorateTranscript(state.items, threads?.state)).asReversed()
     }
 
@@ -506,6 +506,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                                 is TranscriptItem.Tools -> if (settings.showToolActivity) ToolGroup(item, m)
                                 is TranscriptItem.Notice -> NoticeRow(item, m)
                                 is TranscriptItem.Request -> RequestCard(item, state.canAnswerRequests, { a, label -> vm.answer(item, a, label) }, m)
+                                is com.ryderdavid.hermes.data.selfbuild.SelfBuildCard -> improvements.StandaloneCard(item, m)
                                 is TranscriptItem.Decoration -> if (threads != null) com.ryderdavid.hermes.ui.threads.ThreadDecorationRow(item, threads.state, threads.actions, m)
                                 is TranscriptItem.Surface -> com.ryderdavid.hermes.ui.surfaces.ChatSurface(item, vm.controller, m)
                             }

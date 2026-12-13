@@ -21,7 +21,8 @@ sealed interface ChatEvent {
     data class Usage(val used: Long?, val max: Long?) : ChatEvent
     data class Request(val request: PendingRequest) : ChatEvent
     data class RequestCancelled(val wireId: String) : ChatEvent
-    data class Notice(val text: String, val isError: Boolean = false) : ChatEvent
+    /** [selfBuildKey]: a self-build notice's key, shared with the row the gateway stores for it (§5). */
+    data class Notice(val text: String, val isError: Boolean = false, val selfBuildKey: String? = null) : ChatEvent
     /** The gateway assigned or confirmed the durable session id. */
     data class Bound(val storedSessionId: String) : ChatEvent
     /** The socket under this chat dropped; a running turn continues on the server. */

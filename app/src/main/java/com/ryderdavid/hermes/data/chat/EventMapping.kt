@@ -61,7 +61,10 @@ fun mapGatewayEvent(type: String, p: JsonObject): List<ChatEvent> = when (type) 
     }.orEmpty()
     "session.title" -> p.str("title")?.let { listOf(ChatEvent.Title(it)) }.orEmpty()
     "session.usage", "session.info" -> listOfNotNull(usage(p.objAt("usage")), if (type == "session.info") ChatEvent.ThreadSignal(type, p) else null)
-    "notification.show" -> p.str("text")?.let { listOf(ChatEvent.Notice(it, p.str("level") == "error")) }.orEmpty()
+    // A self-build notice carries its key, the same one its stored row has (self-build protocol §5).
+    "notification.show" -> p.str("text")?.let {
+        listOf(ChatEvent.Notice(it, p.str("level") == "error", selfBuildKey = p.objAt("selfbuild")?.let { p.str("key") }))
+    }.orEmpty()
     "background.complete", "review.summary" -> (p.str("headline") ?: p.str("text"))?.let { listOf(ChatEvent.Notice(it)) }.orEmpty()
     "model.progress" -> {
         val phase = if (p.str("phase") == "load") "Loading model" else "Reading prompt"

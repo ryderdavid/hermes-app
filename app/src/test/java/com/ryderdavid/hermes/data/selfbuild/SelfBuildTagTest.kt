@@ -91,17 +91,6 @@ class SelfBuildTagTest {
         assertNull(SelfBuildTag.completeOnSeparator("hello "))
     }
 
-    @Test fun acknowledgementRowsAreRecognizedOnlyForShownBeads() {
-        val beads = setOf("hc-123")
-        assertTrue(SelfBuildAck.isAckFor("Filed hc-123 (app). I'll tell you when a dev build is ready.", beads))
-        assertTrue(SelfBuildAck.isAckFor("Dev build ready for hc-123: 3.0.0-compose.16-dev.7.", beads))
-        assertTrue(SelfBuildAck.isAckFor("Improvement failed for hc-123: 2 unit tests failed.", beads))
-        assertTrue(SelfBuildAck.isAckFor("Promoted hc-123 to main.", beads))
-        assertFalse(SelfBuildAck.isAckFor("Filed hc-999 (app). I'll tell you when a dev build is ready.", beads))
-        assertFalse(SelfBuildAck.isAckFor("Filed the report as you asked.", beads))
-        assertFalse(SelfBuildAck.isAckFor("I filed hc-123 for you.", beads))
-    }
-
     @Test fun reportingAMessageQuotesItsStart() {
         val draft = SelfBuildQuote.draft("The list\njumps  to the top")
         assertEquals("@Hermes \n> The list jumps to the top", draft)
