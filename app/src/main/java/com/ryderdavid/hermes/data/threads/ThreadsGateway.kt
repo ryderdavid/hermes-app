@@ -25,7 +25,6 @@ interface ThreadsGateway {
     suspend fun setCoordinatorMode(coordinator: Boolean): Boolean
     /** The Kanban cards this chat launched, or null when the gateway has no `kanban.threads`. */
     suspend fun listKanbanThreads(): List<KanbanThread>?
-    suspend fun kanbanTranscript(board: String, taskId: String, runId: Int?): KanbanTranscriptSnapshot
 }
 
 /** A method the gateway does not know (JSON-RPC -32601). */
@@ -108,10 +107,6 @@ class SocketThreadsGateway(
         }
         return all
     }
-
-    override suspend fun kanbanTranscript(board: String, taskId: String, runId: Int?) = KanbanTranscriptSnapshot.parse(
-        call(ThreadRpc.KANBAN_TRANSCRIPT, scoped { put("board", board); put("task_id", taskId); runId?.let { put("run_id", it) } }),
-    )
 
     private companion object {
         const val MAX_KANBAN_PAGES = 5

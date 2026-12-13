@@ -47,6 +47,7 @@ import com.ryderdavid.hermes.ui.util.LocalWorkspace
 fun MoreScreen(onNavigate: (NavKey) -> Unit) {
     val workspace = LocalWorkspace.current
     val uri = LocalUriHandler.current
+    val hasKeys = com.ryderdavid.hermes.ui.util.hasFeature(com.ryderdavid.hermes.core.network.GatewayFeature.Keys)
     HermesScaffold(title = "More", topLevel = true, actions = { ServerMenuButton(onNavigate) }) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
@@ -64,7 +65,8 @@ fun MoreScreen(onNavigate: (NavKey) -> Unit) {
             item {
                 ListGroup(title = "Workspace") {
                     item { GroupRow("Archived chats", icon = Icons.Rounded.Inventory2, onClick = { onNavigate(ArchivedRoute) }) }
-                    if (workspace.usesSocket) item {
+                    // Keys live on the fork's gateway (keys.*); hidden where the server has none.
+                    if (workspace.usesSocket && hasKeys) item {
                         GroupRow("Keys", supporting = "Provider keys and sign-ins on the gateway", icon = Icons.Rounded.Key, onClick = { onNavigate(KeysRoute) })
                     }
                     item {

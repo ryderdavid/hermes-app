@@ -1,0 +1,261 @@
+{
+ "columns": [
+  {
+   "name": "triage",
+   "tasks": []
+  },
+  {
+   "name": "todo",
+   "tasks": []
+  },
+  {
+   "name": "scheduled",
+   "tasks": []
+  },
+  {
+   "name": "ready",
+   "tasks": []
+  },
+  {
+   "name": "running",
+   "tasks": [
+    {
+     "id": "t_c78504ba",
+     "title": "App trial: slow card",
+     "body": "Run the shell command `sleep 50`, then reply with the single word: done. Do not create or change any files. Then complete this card with the summary 'slept 50 s'.",
+     "assignee": "default",
+     "status": "running",
+     "priority": 0,
+     "created_by": "user",
+     "created_at": 1797198264,
+     "started_at": 1797198269,
+     "completed_at": null,
+     "workspace_kind": "scratch",
+     "workspace_path": "/home/owner/.hermes/kanban/boards/ext-trial/workspaces/t_c78504ba",
+     "claim_lock": "host.local:30379",
+     "claim_expires": 1797199176,
+     "tenant": null,
+     "branch_name": null,
+     "project_id": null,
+     "result": null,
+     "idempotency_key": null,
+     "consecutive_failures": 0,
+     "worker_pid": 83747,
+     "last_failure_error": null,
+     "max_runtime_seconds": 300,
+     "last_heartbeat_at": 1797198276,
+     "current_run_id": 4,
+     "workflow_template_id": null,
+     "current_step_key": null,
+     "skills": null,
+     "model_override": null,
+     "provider_override": null,
+     "reasoning_effort": null,
+     "max_retries": null,
+     "goal_mode": false,
+     "goal_max_turns": null,
+     "session_id": null,
+     "block_kind": null,
+     "block_recurrences": 0,
+     "completion_contract": "local-only",
+     "scheduled_until": null,
+     "age": {
+      "created_age_seconds": 25,
+      "started_age_seconds": 20,
+      "time_to_complete_seconds": null
+     },
+     "latest_summary": null,
+     "current_run_started_at": 1797198269,
+     "link_counts": {
+      "parents": 0,
+      "children": 0
+     },
+     "comment_count": 0,
+     "progress": null
+    }
+   ]
+  },
+  {
+   "name": "blocked",
+   "tasks": [
+    {
+     "id": "t_418eb331",
+     "title": "ext-trial-wui: Deploy to the staging server",
+     "body": "This needs a staging hostname that nobody has provided yet. Do not guess and do not create any files: immediately block this Kanban card with the reason 'need staging hostname'.\n\n---\nLinked bead: ext-trial-wui (Beads store /work/ext-trial).\nbeads-bridge claims this bead when the worker starts, comments on it and closes it when you complete this card (kanban_complete), and comments on it and marks it blocked when you block the card. Do not run `bd close` or `bd update --claim` on it yourself.",
+     "assignee": "default",
+     "status": "blocked",
+     "priority": 0,
+     "created_by": "beads-bridge",
+     "created_at": 1797197128,
+     "started_at": 1797197132,
+     "completed_at": null,
+     "workspace_kind": "dir",
+     "workspace_path": "/work/ext-trial",
+     "claim_lock": null,
+     "claim_expires": null,
+     "tenant": null,
+     "branch_name": null,
+     "project_id": null,
+     "result": null,
+     "idempotency_key": "beads-bridge:ext-trial-wui",
+     "consecutive_failures": 0,
+     "worker_pid": null,
+     "last_failure_error": null,
+     "max_runtime_seconds": 600,
+     "last_heartbeat_at": 1797197137,
+     "current_run_id": null,
+     "workflow_template_id": null,
+     "current_step_key": null,
+     "skills": null,
+     "model_override": null,
+     "provider_override": null,
+     "reasoning_effort": null,
+     "max_retries": null,
+     "goal_mode": false,
+     "goal_max_turns": null,
+     "session_id": null,
+     "block_kind": "needs_input",
+     "block_recurrences": 1,
+     "completion_contract": "local-only",
+     "scheduled_until": null,
+     "age": {
+      "created_age_seconds": 1161,
+      "started_age_seconds": 1157,
+      "time_to_complete_seconds": null
+     },
+     "latest_summary": "need staging hostname",
+     "current_run_started_at": null,
+     "link_counts": {
+      "parents": 0,
+      "children": 0
+     },
+     "comment_count": 0,
+     "progress": null
+    }
+   ]
+  },
+  {
+   "name": "review",
+   "tasks": []
+  },
+  {
+   "name": "done",
+   "tasks": [
+    {
+     "id": "t_af5870a6",
+     "title": "ext-trial-1lq: Add hello.txt containing hello",
+     "body": "Create a file hello.txt at the repository root whose content is the single line: hello. Commit it.\n\n---\nLinked bead: ext-trial-1lq (Beads store /work/ext-trial).\nbeads-bridge claims this bead when the worker starts, comments on it and closes it when you complete this card (kanban_complete), and comments on it and marks it blocked when you block the card. Do not run `bd close` or `bd update --claim` on it yourself.",
+     "assignee": "default",
+     "status": "done",
+     "priority": 0,
+     "created_by": "beads-bridge",
+     "created_at": 1797197033,
+     "started_at": 1797197093,
+     "completed_at": 1797197109,
+     "workspace_kind": "dir",
+     "workspace_path": "/work/ext-trial",
+     "claim_lock": null,
+     "claim_expires": null,
+     "tenant": null,
+     "branch_name": null,
+     "project_id": null,
+     "result": null,
+     "idempotency_key": "beads-bridge:ext-trial-1lq",
+     "consecutive_failures": 0,
+     "worker_pid": null,
+     "last_failure_error": null,
+     "max_runtime_seconds": 600,
+     "last_heartbeat_at": 1797197098,
+     "current_run_id": null,
+     "workflow_template_id": null,
+     "current_step_key": null,
+     "skills": null,
+     "model_override": null,
+     "provider_override": null,
+     "reasoning_effort": null,
+     "max_retries": null,
+     "goal_mode": false,
+     "goal_max_turns": null,
+     "session_id": null,
+     "block_kind": null,
+     "block_recurrences": 0,
+     "completion_contract": "local-only",
+     "scheduled_until": null,
+     "age": {
+      "created_age_seconds": 1256,
+      "started_age_seconds": 1196,
+      "time_to_complete_seconds": 16
+     },
+     "latest_summary": "Created hello.txt containing 'hello' at the repository root and committed it to git (commit dd7c072).",
+     "current_run_started_at": null,
+     "link_counts": {
+      "parents": 0,
+      "children": 0
+     },
+     "comment_count": 0,
+     "progress": null
+    },
+    {
+     "id": "t_57965d31",
+     "title": "ext-trial-pjg: Add base.txt containing base",
+     "body": "Bead: ext-trial-pjg (Beads store /work/ext-trial). Create a file base.txt at the repository root whose content is the single line: base. Commit it with git.",
+     "assignee": "default",
+     "status": "done",
+     "priority": 0,
+     "created_by": "user",
+     "created_at": 1797196795,
+     "started_at": 1797196798,
+     "completed_at": 1797196824,
+     "workspace_kind": "dir",
+     "workspace_path": "/work/ext-trial",
+     "claim_lock": null,
+     "claim_expires": null,
+     "tenant": null,
+     "branch_name": null,
+     "project_id": null,
+     "result": null,
+     "idempotency_key": "bead:ext-trial-pjg",
+     "consecutive_failures": 0,
+     "worker_pid": null,
+     "last_failure_error": null,
+     "max_runtime_seconds": 600,
+     "last_heartbeat_at": 1797196812,
+     "current_run_id": null,
+     "workflow_template_id": null,
+     "current_step_key": null,
+     "skills": null,
+     "model_override": null,
+     "provider_override": null,
+     "reasoning_effort": null,
+     "max_retries": null,
+     "goal_mode": false,
+     "goal_max_turns": null,
+     "session_id": null,
+     "block_kind": null,
+     "block_recurrences": 0,
+     "completion_contract": "local-only",
+     "scheduled_until": null,
+     "age": {
+      "created_age_seconds": 1494,
+      "started_age_seconds": 1491,
+      "time_to_complete_seconds": 26
+     },
+     "latest_summary": "Created base.txt containing 'base' at the repository root and committed it to git (commit 36fe107).",
+     "current_run_started_at": null,
+     "link_counts": {
+      "parents": 0,
+      "children": 0
+     },
+     "comment_count": 0,
+     "progress": null
+    }
+   ]
+  }
+ ],
+ "tenants": [],
+ "assignees": [
+  "default"
+ ],
+ "latest_event_id": 31,
+ "now": 1797198289
+}

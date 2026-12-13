@@ -1,0 +1,316 @@
+{
+ "events": [
+  {
+   "id": 1,
+   "task_id": "t_57965d31",
+   "run_id": null,
+   "kind": "created",
+   "payload": {
+    "assignee": "default",
+    "status": "ready",
+    "parents": [],
+    "creator_task_id": null,
+    "tenant": null,
+    "workspace_kind": "dir",
+    "workspace_path": "/work/ext-trial",
+    "branch_name": null,
+    "project_id": null,
+    "skills": null,
+    "goal_mode": null,
+    "model_override": null,
+    "provider_override": null
+   },
+   "created_at": 1797196795
+  },
+  {
+   "id": 2,
+   "task_id": "t_57965d31",
+   "run_id": 1,
+   "kind": "claimed",
+   "payload": {
+    "lock": "host.local:62981",
+    "expires": 1797197698,
+    "run_id": 1
+   },
+   "created_at": 1797196798
+  },
+  {
+   "id": 3,
+   "task_id": "t_57965d31",
+   "run_id": 1,
+   "kind": "spawned",
+   "payload": {
+    "pid": 27018,
+    "started_at": "|179719679856"
+   },
+   "created_at": 1797196798
+  },
+  {
+   "id": 4,
+   "task_id": "t_57965d31",
+   "run_id": 1,
+   "kind": "owner_admitted",
+   "payload": {
+    "db": "/home/owner/.hermes/state.db",
+    "session_id": "local-812f8ca8e39c713177b650eab441d4489910c9f386c1ff6598352b69ba399262",
+    "request_id": "kanban:[\"ext-trial\",\"t_57965d31\",1]",
+    "pid": 62981,
+    "birth": 1797194909.771019
+   },
+   "created_at": 1797196799
+  },
+  {
+   "id": 5,
+   "task_id": "t_57965d31",
+   "run_id": 1,
+   "kind": "worker_bound",
+   "payload": {
+    "pid": 27077,
+    "claim_lock": "host.local:62981",
+    "started_at": "|179719680008"
+   },
+   "created_at": 1797196801
+  },
+  {
+   "id": 6,
+   "task_id": "t_57965d31",
+   "run_id": 1,
+   "kind": "heartbeat",
+   "payload": null,
+   "created_at": 1797196812
+  },
+  {
+   "id": 7,
+   "task_id": "t_57965d31",
+   "run_id": 1,
+   "kind": "completed",
+   "payload": {
+    "result_len": 0,
+    "summary": "Created base.txt containing 'base' at the repository root and committed it to git (commit 36fe107)."
+   },
+   "created_at": 1797196824
+  },
+  {
+   "id": 8,
+   "task_id": "t_57965d31",
+   "run_id": 1,
+   "kind": "worker_result",
+   "payload": {
+    "pid": 27077,
+    "claim_lock": "host.local:62981",
+    "exit_code": 0,
+    "last_output": "Created `/work/ext-trial/base.txt` containing `base`, committed it to git (`36fe107`), and completed Kanban task `t_57965d31`."
+   },
+   "created_at": 1797196826
+  },
+  {
+   "id": 9,
+   "task_id": "t_af5870a6",
+   "run_id": null,
+   "kind": "created",
+   "payload": {
+    "assignee": "default",
+    "status": "ready",
+    "parents": [],
+    "creator_task_id": null,
+    "tenant": null,
+    "workspace_kind": "dir",
+    "workspace_path": "/work/ext-trial",
+    "branch_name": null,
+    "project_id": null,
+    "skills": null,
+    "goal_mode": null,
+    "model_override": null,
+    "provider_override": null
+   },
+   "created_at": 1797197033
+  },
+  {
+   "id": 10,
+   "task_id": "t_af5870a6",
+   "run_id": 2,
+   "kind": "claimed",
+   "payload": {
+    "lock": "host.local:30379",
+    "expires": 1797197993,
+    "run_id": 2
+   },
+   "created_at": 1797197093
+  },
+  {
+   "id": 11,
+   "task_id": "t_af5870a6",
+   "run_id": 2,
+   "kind": "spawned",
+   "payload": {
+    "pid": 40020,
+    "started_at": "|179719709453"
+   },
+   "created_at": 1797197094
+  },
+  {
+   "id": 12,
+   "task_id": "t_af5870a6",
+   "run_id": 2,
+   "kind": "owner_admitted",
+   "payload": {
+    "db": "/home/owner/.hermes/state.db",
+    "session_id": "local-864e6da658f6a322a3bff9e617d22eb5b4b7f5a88d27b82ffa4f1e28a4bebf27",
+    "request_id": "kanban:[\"ext-trial\",\"t_af5870a6\",2]",
+    "pid": 30379,
+    "birth": 1797196873.611094
+   },
+   "created_at": 1797197095
+  },
+  {
+   "id": 13,
+   "task_id": "t_af5870a6",
+   "run_id": 2,
+   "kind": "worker_bound",
+   "payload": {
+    "pid": 40073,
+    "claim_lock": "host.local:30379",
+    "started_at": "|179719709535"
+   },
+   "created_at": 1797197096
+  },
+  {
+   "id": 14,
+   "task_id": "t_af5870a6",
+   "run_id": 2,
+   "kind": "heartbeat",
+   "payload": null,
+   "created_at": 1797197098
+  },
+  {
+   "id": 15,
+   "task_id": "t_af5870a6",
+   "run_id": 2,
+   "kind": "completed",
+   "payload": {
+    "result_len": 0,
+    "summary": "Created hello.txt containing 'hello' at the repository root and committed it to git (commit dd7c072)."
+   },
+   "created_at": 1797197109
+  },
+  {
+   "id": 16,
+   "task_id": "t_af5870a6",
+   "run_id": 2,
+   "kind": "worker_result",
+   "payload": {
+    "pid": 40073,
+    "claim_lock": "host.local:30379",
+    "exit_code": 0,
+    "last_output": "Created `/work/ext-trial/hello.txt` containing `hello`, committed it (`dd7c072`), and completed task `t_af5870a6`."
+   },
+   "created_at": 1797197113
+  },
+  {
+   "id": 17,
+   "task_id": "t_418eb331",
+   "run_id": null,
+   "kind": "created",
+   "payload": {
+    "assignee": "default",
+    "status": "ready",
+    "parents": [],
+    "creator_task_id": null,
+    "tenant": null,
+    "workspace_kind": "dir",
+    "workspace_path": "/work/ext-trial",
+    "branch_name": null,
+    "project_id": null,
+    "skills": null,
+    "goal_mode": null,
+    "model_override": null,
+    "provider_override": null
+   },
+   "created_at": 1797197128
+  },
+  {
+   "id": 18,
+   "task_id": "t_418eb331",
+   "run_id": 3,
+   "kind": "claimed",
+   "payload": {
+    "lock": "host.local:30379",
+    "expires": 1797198032,
+    "run_id": 3
+   },
+   "created_at": 1797197132
+  },
+  {
+   "id": 19,
+   "task_id": "t_418eb331",
+   "run_id": 3,
+   "kind": "spawned",
+   "payload": {
+    "pid": 42110,
+    "started_at": "|179719713369"
+   },
+   "created_at": 1797197133
+  },
+  {
+   "id": 20,
+   "task_id": "t_418eb331",
+   "run_id": 3,
+   "kind": "owner_admitted",
+   "payload": {
+    "db": "/home/owner/.hermes/state.db",
+    "session_id": "local-71743fdcd64850a1fbb86ba1662d1e51057fc5edb512c18dce136989087c34fd",
+    "request_id": "kanban:[\"ext-trial\",\"t_418eb331\",3]",
+    "pid": 30379,
+    "birth": 1797196873.611094
+   },
+   "created_at": 1797197134
+  },
+  {
+   "id": 21,
+   "task_id": "t_418eb331",
+   "run_id": 3,
+   "kind": "worker_bound",
+   "payload": {
+    "pid": 42137,
+    "claim_lock": "host.local:30379",
+    "started_at": "|179719713457"
+   },
+   "created_at": 1797197135
+  },
+  {
+   "id": 22,
+   "task_id": "t_418eb331",
+   "run_id": 3,
+   "kind": "heartbeat",
+   "payload": null,
+   "created_at": 1797197137
+  },
+  {
+   "id": 23,
+   "task_id": "t_418eb331",
+   "run_id": 3,
+   "kind": "blocked",
+   "payload": {
+    "reason": "need staging hostname",
+    "kind": "needs_input",
+    "recurrences": 1,
+    "source_status": "ready"
+   },
+   "created_at": 1797197142
+  },
+  {
+   "id": 24,
+   "task_id": "t_418eb331",
+   "run_id": 3,
+   "kind": "worker_result",
+   "payload": {
+    "pid": 42137,
+    "claim_lock": "host.local:30379",
+    "exit_code": 0,
+    "last_output": "Blocked Kanban task `t_418eb331` (`kind: needs_input`) with reason: `need staging hostname`. No files were created or modified."
+   },
+   "created_at": 1797197147
+  }
+ ],
+ "cursor": 24
+}

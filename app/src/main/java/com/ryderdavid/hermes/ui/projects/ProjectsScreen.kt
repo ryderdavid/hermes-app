@@ -25,8 +25,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.window.core.layout.WindowSizeClass
-import com.ryderdavid.hermes.data.boards.BoardColumn
-import com.ryderdavid.hermes.data.boards.BoardLoad
+import com.ryderdavid.hermes.data.kanban.KanbanColumn
+import com.ryderdavid.hermes.data.kanban.KanbanLoad
 import com.ryderdavid.hermes.ui.boards.BoardSectionActions
 import com.ryderdavid.hermes.ui.boards.InlineNote
 import com.ryderdavid.hermes.ui.boards.ProjectBoardViewModel
@@ -37,7 +37,7 @@ import com.ryderdavid.hermes.ui.chats.SessionRow
 import com.ryderdavid.hermes.ui.components.Load
 import com.ryderdavid.hermes.ui.components.segmentShape
 import com.ryderdavid.hermes.ui.navigation.ProjectBoardRoute
-import com.ryderdavid.hermes.ui.navigation.ProjectIssueRoute
+import com.ryderdavid.hermes.ui.navigation.KanbanCardRoute
 import com.ryderdavid.hermes.ui.threads.rememberNow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -391,10 +391,10 @@ class ProjectViewModel(workspace: Workspace, id: String) : LoadViewModel<List<Se
 /** Chats the project page shows before "Show all". */
 private const val CHATS_SHOWN = 4
 
-/** What "Ask Hermes to set up Beads" types into a new project chat. */
-private const val SET_UP_BEADS_PROMPT = "Set up Beads issue tracking in this project's folder (bd init), so its board shows on the project page."
+/** What "Ask Hermes to set up a board" types into a new project chat. */
+private const val SET_UP_BOARD_PROMPT = "Create a Kanban board for this project, scoped to it (its default folder is the project's folder), so its cards show on the project page."
 
-/** A project: its chats, newest first, above its always-visible Beads board (hc-81a). */
+/** A project: its chats, newest first, above its always-visible Kanban board (hc-81a). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
@@ -403,10 +403,10 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     val state by vm.state.collectAsStateWithLifecycle()
     val boardVm = viewModel(key = "board-$id") { ProjectBoardViewModel(workspace, id) }
     val controller = boardVm.controller
-    val boardState = controller?.state?.collectAsStateWithLifecycle()?.value
+    val boardState by controller.state.collectAsStateWithLifecycle()
     val socketState by workspace.socketState.collectAsStateWithLifecycle()
     ReloadWhenReconnected(socketState, loadFailed = state.error != null, reload = vm::refresh)
-    ReloadWhenReconnected(socketState, loadFailed = boardState?.load == BoardLoad.Failed || boardState?.staleSince != null, reload = boardVm::refresh)
+    ReloadWhenReconnected(socketState, loadFailed = boardState.load == KanbanLoad.Failed || boardState.staleSince != null, reload = boardVm::refresh)
     val tryNow = remember(workspace) { { workspace.reconnectNow("try now") } }
     val chatsWaiting = socketState != SocketState.Ready && state.data == null
     val boardReconnect = if (socketState != SocketState.Ready) {
@@ -417,24 +417,24 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     }
     var startedOnce by remember(id) { mutableStateOf(false) }
     LifecycleStartEffect(controller, vm) {
-        controller?.setVisible(true)
+        controller.setVisible(true)
         if (startedOnce) vm.refresh() else startedOnce = true
-        onStopOrDispose { controller?.setVisible(false) }
+        onStopOrDispose { controller.setVisible(false) }
     }
     val coroutines = rememberCoroutineScope()
     val now = rememberNow(true)
     val wide = currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     var showAllChats by rememberSaveable { mutableStateOf(false) }
-    var chosenColumn by rememberSaveable { mutableStateOf<BoardColumn?>(null) }
+    var chosenColumn by rememberSaveable { mutableStateOf<KanbanColumn?>(null) }
     val openBoard = { onNavigate(ProjectBoardRoute(id, name)) }
+    // The board reads the fork's projects.beads; on a gateway without it the project shows its chats only.
     val actions = remember(controller, id, name) {
         BoardSectionActions(
             refresh = boardVm::refresh,
             selectColumn = { chosenColumn = it },
-            toggleRun = { run -> controller?.let { c -> c.setRunFilter(if (c.state.value.runFilter == run) null else run) } },
-            openIssue = { row -> onNavigate(ProjectIssueRoute(id, row.id, row.title)) },
+            openCard = { task -> controller.state.value.target?.let { onNavigate(KanbanCardRoute(it.slug, task.id, task.title)) } },
             openFullBoard = openBoard,
-            askToSetUpBeads = { onNavigate(ChatRoute(projectId = id, prefill = SET_UP_BEADS_PROMPT)) },
+            askToSetUpBoard = { onNavigate(ChatRoute(projectId = id, prefill = SET_UP_BOARD_PROMPT)) },
         )
     }
 
@@ -456,7 +456,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
         },
     ) { padding ->
         val pull = rememberPullToRefreshState()
-        val refreshing = state.refreshing || boardState?.refreshing == true
+        val refreshing = state.refreshing || boardState.refreshing
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { vm.refresh(); boardVm.refresh() },
@@ -472,7 +472,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
                     vm::refresh,
                     reconnecting = if (chatsWaiting) workspace.serverName to tryNow else null,
                 ) { onNavigate(ChatRoute(sessionId = it.id)) }
-                boardSection(boardState?.takeIf { controller != null }, defaultColumn(boardState, chosenColumn), wide, now, actions, boardReconnect)
+                boardSection(boardState, defaultColumn(boardState, chosenColumn), wide, now, actions, boardReconnect)
             }
         }
     }

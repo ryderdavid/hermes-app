@@ -1,0 +1,26 @@
+{
+ "run": {
+  "id": 2,
+  "task_id": "t_af5870a6",
+  "profile": "default",
+  "step_key": null,
+  "status": "done",
+  "claim_lock": "host.local:30379",
+  "claim_expires": null,
+  "worker_pid": null,
+  "max_runtime_seconds": 600,
+  "last_heartbeat_at": 1797197098,
+  "started_at": 1797197093,
+  "ended_at": 1797197109,
+  "outcome": "completed",
+  "summary": "Created hello.txt containing 'hello' at the repository root and committed it to git (commit dd7c072).",
+  "metadata": {
+   "changed_files": [
+    "hello.txt"
+   ],
+   "commit": "dd7c072",
+   "worker_session_id": "local-864e6da658f6a322a3bff9e617d22eb5b4b7f5a88d27b82ffa4f1e28a4bebf27"
+  },
+  "error": null
+ }
+}

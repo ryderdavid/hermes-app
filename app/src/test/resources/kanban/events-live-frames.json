@@ -1,0 +1,168 @@
+[
+ {
+  "events": [
+   {
+    "id": 25,
+    "task_id": "t_c78504ba",
+    "run_id": null,
+    "kind": "created",
+    "payload": {
+     "assignee": "default",
+     "status": "ready",
+     "parents": [],
+     "creator_task_id": null,
+     "tenant": null,
+     "workspace_kind": "scratch",
+     "workspace_path": null,
+     "branch_name": null,
+     "project_id": null,
+     "skills": null,
+     "goal_mode": null,
+     "model_override": null,
+     "provider_override": null
+    },
+    "created_at": 1797198264
+   }
+  ],
+  "cursor": 25
+ },
+ {
+  "events": [
+   {
+    "id": 26,
+    "task_id": "t_c78504ba",
+    "run_id": 4,
+    "kind": "claimed",
+    "payload": {
+     "lock": "host.local:30379",
+     "expires": 1797199169,
+     "run_id": 4
+    },
+    "created_at": 1797198269
+   },
+   {
+    "id": 27,
+    "task_id": "t_c78504ba",
+    "run_id": null,
+    "kind": "tip_scratch_workspace",
+    "payload": {
+     "message": "scratch workspaces are ephemeral \u2014 they're deleted when the task completes. Use --workspace worktree: (git worktree) or --workspace dir:/abs/path (existing dir) to preserve worker output."
+    },
+    "created_at": 1797198269
+   },
+   {
+    "id": 28,
+    "task_id": "t_c78504ba",
+    "run_id": 4,
+    "kind": "spawned",
+    "payload": {
+     "pid": 83747,
+     "started_at": "|179719826966"
+    },
+    "created_at": 1797198269
+   }
+  ],
+  "cursor": 28
+ },
+ {
+  "events": [
+   {
+    "id": 29,
+    "task_id": "t_c78504ba",
+    "run_id": 4,
+    "kind": "owner_admitted",
+    "payload": {
+     "db": "/home/owner/.hermes/state.db",
+     "session_id": "local-90b7cd83039db40764f6f723a9b736ff852f7a592ea4f8f40fd0b61afd7abed1",
+     "request_id": "kanban:[\"ext-trial\",\"t_c78504ba\",4]",
+     "pid": 30379,
+     "birth": 1797196873.611094
+    },
+    "created_at": 1797198271
+   }
+  ],
+  "cursor": 29
+ },
+ {
+  "events": [
+   {
+    "id": 30,
+    "task_id": "t_c78504ba",
+    "run_id": 4,
+    "kind": "worker_bound",
+    "payload": {
+     "pid": 83982,
+     "claim_lock": "host.local:30379",
+     "started_at": "|179719827167"
+    },
+    "created_at": 1797198272
+   }
+  ],
+  "cursor": 30
+ },
+ {
+  "events": [
+   {
+    "id": 31,
+    "task_id": "t_c78504ba",
+    "run_id": 4,
+    "kind": "heartbeat",
+    "payload": null,
+    "created_at": 1797198276
+   }
+  ],
+  "cursor": 31
+ },
+ {
+  "events": [
+   {
+    "id": 32,
+    "task_id": "t_c78504ba",
+    "run_id": null,
+    "kind": "commented",
+    "payload": {
+     "author": "owner",
+     "len": 78
+    },
+    "created_at": 1797198297
+   }
+  ],
+  "cursor": 32
+ },
+ {
+  "events": [
+   {
+    "id": 33,
+    "task_id": "t_c78504ba",
+    "run_id": 4,
+    "kind": "reclaimed",
+    "payload": {
+     "manual": true,
+     "reason": "Stopped from the Hermes app",
+     "prev_lock": "host.local:30379",
+     "retry_status": "ready",
+     "prev_pid": 83747,
+     "host_local": true,
+     "termination_attempted": true,
+     "terminated": true,
+     "sigkill": false
+    },
+    "created_at": 1797198309
+   }
+  ],
+  "cursor": 33
+ },
+ {
+  "events": [
+   {
+    "id": 34,
+    "task_id": "t_c78504ba",
+    "run_id": null,
+    "kind": "archived",
+    "payload": null,
+    "created_at": 1797198314
+   }
+  ],
+  "cursor": 34
+ }
+]

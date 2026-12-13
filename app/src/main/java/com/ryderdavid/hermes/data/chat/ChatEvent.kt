@@ -73,8 +73,13 @@ interface ChatTransport {
     suspend fun rpc(method: String, params: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonElement? = null
     /** As [rpc], waiting up to [timeoutMs] for calls that run a model. */
     suspend fun rpc(method: String, params: kotlinx.serialization.json.JsonObject, timeoutMs: Long): kotlinx.serialization.json.JsonElement? = rpc(method, params)
-    /** True when the transport can copy a chat into a new one (`session.branch`). */
+    /** True when the transport can copy a chat into a new one ([branch]). */
     val supportsBranching: Boolean get() = false
+    /**
+     * Copies this chat into a new one, through stored message [throughMessageId] or whole when null.
+     * Returns the new chat's id; null when the transport cannot branch.
+     */
+    suspend fun branch(throughMessageId: Long?): String? = null
     fun close()
     /** Whether a turn can outlive its connection and be resumed (the socket gateway); see TurnRecovery. */
     val supportsRecovery: Boolean get() = false

@@ -82,9 +82,20 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
         }
     }
 
+    /** Set once `GET /` answered 404: this server serves no dashboard page to read a token from. */
+    @Volatile private var noTokenPage = false
+
+    /**
+     * The open dashboard's page token, read from its page (the fork's dashboard). Stock serves no
+     * page at `/` (404): that is remembered, and the page is never asked for again on this server.
+     */
     private suspend fun pageToken(): String? {
+        if (noTokenPage) return null
         val response = Http.client.newCall(Request.Builder().url("$base/").get().build()).await()
-        val html = response.use { if (it.isSuccessful) it.body.string() else return null }
+        val html = response.use {
+            if (it.code == 404) noTokenPage = true
+            if (it.isSuccessful) it.body.string() else return null
+        }
         return TOKEN.find(html)?.groupValues?.get(1)
     }
 

@@ -41,7 +41,6 @@ private class FakeGateway : ThreadsGateway {
         ThreadContinueResult(ThreadContinueStatus.Dispatched, delegationId = "d2")
     override suspend fun setCoordinatorMode(coordinator: Boolean) = coordinator
     override suspend fun listKanbanThreads() = kanban
-    override suspend fun kanbanTranscript(board: String, taskId: String, runId: Int?) = KanbanTranscriptSnapshot(available = false)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

@@ -509,22 +509,10 @@ class ChatController(
             val row = saved.lastOrNull { it is TranscriptItem.Message && it.role == Role.Assistant && it.text == item.text }?.key?.toLongOrNull()
             cutoff = row?.let { BranchCutoff.Through(it) } ?: throw IllegalStateException("This reply is not saved yet. Try again in a moment.")
         }
-        val params = kotlinx.serialization.json.buildJsonObject {
-            put("idempotency_key", kotlinx.serialization.json.JsonPrimitive(UUID.randomUUID().toString()))
-            (cutoff as? BranchCutoff.Through)?.let { put("through_message_id", kotlinx.serialization.json.JsonPrimitive(it.rowId)) }
-        }
-        val result = try {
-            transport.rpc("session.branch_whole", params)
-        } catch (e: com.ryderdavid.hermes.core.network.RpcException) {
-            // An older gateway has only the form that echoes the copied history back.
-            if (e.code == -32601) transport.rpc("session.branch", params) else throw e
-        }
-        val o = result as? kotlinx.serialization.json.JsonObject
-            ?: throw IllegalStateException("Branching needs the desktop gateway connection.")
-        val child = (o["stored_session_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
-            ?: (o["session_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+        val child = transport.branch((cutoff as? BranchCutoff.Through)?.rowId)
             ?: throw IllegalStateException("The gateway did not return the new chat.")
-        return BranchResult(child, (o["title"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content)
+        // Stock's branch receipt names no title; the new chat takes its parent's until it is renamed.
+        return BranchResult(child, null)
     }
 
     private fun reduce(event: ChatEvent) {

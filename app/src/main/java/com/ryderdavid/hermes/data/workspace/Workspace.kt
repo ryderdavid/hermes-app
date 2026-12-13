@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.UUID
@@ -64,6 +65,14 @@ class Workspace(
     val socket: GatewaySocket? = if (usesSocket) GatewaySocket(resolved, DashboardApi(resolved)) else null
 
     val socketState: StateFlow<SocketState> = socket?.state ?: MutableStateFlow(SocketState.Ready)
+
+    /**
+     * Which optional backends this server has (spec app-on-stock-hermes: features without a
+     * backend are hidden). The socket probes its families after every connect; the dashboard's
+     * (`/api/gemini/...`) is read here. A connection without the socket has none of the socket ones.
+     */
+    val featureGate: com.ryderdavid.hermes.core.network.GatewayFeatures = socket?.features ?: com.ryderdavid.hermes.core.network.GatewayFeatures()
+    val features: StateFlow<Map<com.ryderdavid.hermes.core.network.GatewayFeature, Boolean>> get() = featureGate.known
 
     /** The server's name as the person saved it, for "Reconnecting to …". */
     val serverName: String get() = connection.label.ifBlank { connection.host }
@@ -118,10 +127,22 @@ class Workspace(
 
     init {
         socket?.start()
-        // Learn once per connection whether the gateway has the assist service.
+        // The assist service follows the feature gate: its settings are read when the gateway has it
+        // (again after each reconnect's probe), and it is off when the gateway has none.
         if (socket != null) scope.launch {
-            socket.state.first { it == SocketState.Ready }
-            runCatching { assist.refresh() }
+            featureGate.known.map { it[com.ryderdavid.hermes.core.network.GatewayFeature.Assist] }
+                .distinctUntilChanged()
+                .collect { present ->
+                    when (present) {
+                        true -> runCatching { assist.refresh(force = true) }
+                        false -> assist.markUnavailable()
+                        null -> Unit
+                    }
+                }
+        }
+        // REST families: read once per (re)connect.
+        scope.launch {
+            socketState.collect { st -> if (st == SocketState.Ready) probeRestFeatures() }
         }
         // Turn recovery: reopen chats whose turn was in flight when the app last died.
         com.ryderdavid.hermes.data.chat.recoverJournaledTurns(this)
@@ -333,6 +354,46 @@ class Workspace(
                 }
             }
             return byId.values.toList()
+        }
+    }
+
+    /** Probes the dashboard's optional route families (GET; 404 means the server has none). */
+    private suspend fun probeRestFeatures() {
+        val gemini = com.ryderdavid.hermes.core.network.GatewayFeature.Gemini
+        try {
+            dashboard.request("GET", "gemini/routes")
+            featureGate.set(gemini, true)
+        } catch (e: com.ryderdavid.hermes.core.network.HttpException) {
+            if (e.code == 404) featureGate.set(gemini, false)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+        }
+    }
+
+    /**
+     * Moves chat [sessionId] to folder [cwd]: stock's `session.mutate` operation `workspace`, fenced
+     * on the session's revision and generation, which a resume (without the transcript) reads first.
+     */
+    suspend fun moveSessionToFolder(sessionId: String, cwd: String) {
+        val s = socket ?: error("Projects need the desktop gateway")
+        s.awaitReady()
+        val snapshot = s.call("session.resume", buildJsonObject { put("session_id", sessionId); put("omit_messages", true) }).obj
+        val fences = com.ryderdavid.hermes.data.chat.SessionFences().also { f -> snapshot?.let(f::adoptSnapshot) }
+        val target = snapshot?.str("session_id") ?: sessionId
+        suspend fun attempt() = s.call(
+            "session.mutate",
+            buildJsonObject {
+                put("session_id", target); put("request_id", UUID.randomUUID().toString())
+                put("expected_revision", fences.revision ?: 0L); put("expected_generation", fences.generation ?: 0L)
+                put("operation", "workspace"); put("payload", buildJsonObject { put("cwd", cwd) })
+            },
+        )
+        try {
+            attempt()
+        } catch (e: RpcException) {
+            if (e.reason !in com.ryderdavid.hermes.data.chat.SessionFences.FENCE_REASONS) throw e
+            fences.adoptRefusal(e.data)
+            attempt()
         }
     }
 

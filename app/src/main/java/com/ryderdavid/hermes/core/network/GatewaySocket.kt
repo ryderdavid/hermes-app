@@ -50,6 +50,8 @@ data class GatewayEvent(
     val sessionId: String?,
     val payload: JsonObject,
     val turnId: String?,
+    /** The session's execution generation the frame was stamped with (stock puts it beside `payload`). */
+    val generation: Long? = null,
 )
 
 /** A request the gateway sent us (approval, clarify, sudo, secret); answer with [GatewaySocket.respond]. */
@@ -57,7 +59,13 @@ data class ServerRequest(val id: String, val method: String, val params: JsonObj
     val sessionId: String? get() = params.str("session_id")
 }
 
-class RpcException(val code: Int, message: String, val reason: String? = null) : Exception(message) {
+open class RpcException(
+    val code: Int,
+    message: String,
+    val reason: String? = null,
+    /** The error's `data` object: a fence refusal names the session's current `revision` and `execution_generation` there. */
+    val data: JsonObject? = null,
+) : Exception(message) {
     val sessionGone: Boolean
         // Stock uses 4001 for a refused parameter too (reason "invalid_params"): that is a client
         // bug, never a lost session, and treating it as one silently starts a new chat.
@@ -104,6 +112,9 @@ class GatewaySocket(
 
     var lastError: String? = null
         private set
+
+    /** Which optional backends this server has; probed after every connect (see [GatewayFeatures]). */
+    val features = GatewayFeatures()
 
     private val nextId = AtomicLong(1)
     private val pending = ConcurrentHashMap<Long, CompletableDeferred<JsonElement>>()
@@ -260,8 +271,9 @@ class GatewaySocket(
         var heartbeat: Job? = null
         try {
             withTimeout(15_000) { ready.await() }
-            val extras = ClientCapabilities.extras()
-            runCatching { call("client.capabilities", buildJsonObject { put("server_requests", true); extras.forEach { (k, v) -> put(k, v) } }, timeoutMs = 3_000, scoped = false) }
+            // Only what stock accepts: a key it does not know refuses the whole call. Keys features
+            // registered with ClientCapabilities (the fork's `surfaces`) are no longer sent.
+            runCatching { call("client.capabilities", buildJsonObject { put("server_requests", true) }, timeoutMs = 3_000, scoped = false) }
             // What features say about this client before anything else is sent (ConnectCalls). An
             // older gateway answers "unknown method" to one it does not have, which is ignored.
             ConnectCalls.all().forEach { (method, params) -> runCatching { call(method, params, timeoutMs = 3_000, scoped = false) } }
@@ -269,6 +281,8 @@ class GatewaySocket(
             _state.value = SocketState.Ready
             if (connectedOnce) _reconnects.value++
             connectedOnce = true
+            // Learn (again) which optional backends this server has. Gated calls wait for it.
+            scope.launch { features.probeSocket { method -> send(method, JsonObject(emptyMap()), 10_000, scoped = true) } }
             heartbeat = scope.launch {
                 var n = 0
                 while (isActive) {
@@ -305,7 +319,10 @@ class GatewaySocket(
                     return
                 }
                 _events.tryEmit(
-                    GatewayEvent(type, params.str("session_id", "sid") ?: payload.str("session_id"), payload, params.str("turn_id")),
+                    GatewayEvent(
+                        type, params.str("session_id", "sid") ?: payload.str("session_id"), payload, params.str("turn_id"),
+                        params.long("execution_generation") ?: payload.long("execution_generation"),
+                    ),
                 )
             }
             method != null && idElement is JsonPrimitive -> {
@@ -322,6 +339,7 @@ class GatewaySocket(
                             error.long("code")?.toInt() ?: -1,
                             error.str("message") ?: "Gateway error",
                             error.objAt("data")?.str("reason"),
+                            error.objAt("data"),
                         ),
                     )
                 } else {
@@ -331,7 +349,23 @@ class GatewaySocket(
         }
     }
 
+    /**
+     * Calls [method]. A method of an optional family ([GatewayFeature]) is sent only once this
+     * server is known to have it; otherwise a [FeatureAbsentException] ("unknown method") is thrown
+     * and nothing is sent. An "unknown method" answer turns the method's family off.
+     */
     suspend fun call(method: String, params: JsonObject = JsonObject(emptyMap()), timeoutMs: Long = 30_000, scoped: Boolean = true): JsonElement {
+        val feature = GatewayFeature.of(method)
+        if (feature != null) features.require(method, feature)
+        return try {
+            send(method, params, timeoutMs, scoped)
+        } catch (e: RpcException) {
+            if (feature != null && e.code == UNKNOWN_METHOD) features.markAbsent(feature)
+            throw e
+        }
+    }
+
+    private suspend fun send(method: String, params: JsonObject, timeoutMs: Long, scoped: Boolean): JsonElement {
         val ws = socket ?: throw RpcException(-1, "Not connected to the gateway", "transport_closed")
         val id = nextId.getAndIncrement()
         val scopedParams = if (scoped && profile != null && "profile" !in params) {

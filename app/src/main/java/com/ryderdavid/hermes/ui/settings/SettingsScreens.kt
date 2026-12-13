@@ -113,6 +113,10 @@ fun SettingsScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
     val clientPrefs = remember { ClientPreferences(context) }
     val client by clientPrefs.settings.collectAsStateWithLifecycle(initialValue = ClientSettings())
 
+    // Sections for backends only some gateways have (the fork's); hidden where the server has none.
+    val hasGemini = com.ryderdavid.hermes.ui.util.hasFeature(com.ryderdavid.hermes.core.network.GatewayFeature.Gemini)
+    val hasSurfaces = com.ryderdavid.hermes.ui.util.hasFeature(com.ryderdavid.hermes.core.network.GatewayFeature.Surfaces)
+    val hasAssist = com.ryderdavid.hermes.ui.util.hasFeature(com.ryderdavid.hermes.core.network.GatewayFeature.Assist)
     HermesScaffold(title = "Settings", onBack = onBack) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
@@ -132,7 +136,7 @@ fun SettingsScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
                     item { SwitchRow("Show tool activity", settings.showToolActivity, { v -> scope.launch { prefs.setShowToolActivity(v) } }, supporting = "Each tool the agent uses, as it runs", icon = Icons.Rounded.Build) }
                     item { SwitchRow("Haptics", settings.haptics, { v -> scope.launch { prefs.setHaptics(v) } }, icon = Icons.Rounded.Vibration) }
                     item { GroupRow("Session sources", supporting = "Which kinds of chat appear in Chats", icon = Icons.Rounded.FilterList, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.SessionSourcesRoute) }) }
-                    item { GroupRow("Gemini", supporting = "Antigravity and the Gemini API", icon = Icons.Rounded.AutoAwesome, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.GeminiRoute) }) }
+                    if (hasGemini) item { GroupRow("Gemini", supporting = "Antigravity and the Gemini API", icon = Icons.Rounded.AutoAwesome, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.GeminiRoute) }) }
                     item {
                         SwitchRow(
                             "Compact messages", client.chatDensity == ChatDensity.Compact,
@@ -147,8 +151,8 @@ fun SettingsScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
                             supporting = "For debugging: shows each message's stored fields", icon = Icons.Rounded.BugReport,
                         )
                     }
-                    item { GroupRow("Interactive cards", supporting = "Cards, charts, canvases and MCP apps Hermes shows in chats", icon = Icons.Rounded.Widgets, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.SurfacesSettingsRoute) }) }
-                    item { GroupRow("Intelligence", supporting = "Auto-route, topic branches, wiki capture and how rich answers get", icon = Icons.Rounded.AutoAwesome, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.IntelligenceRoute) }) }
+                    if (hasSurfaces) item { GroupRow("Interactive cards", supporting = "Cards, charts, canvases and MCP apps Hermes shows in chats", icon = Icons.Rounded.Widgets, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.SurfacesSettingsRoute) }) }
+                    if (hasAssist) item { GroupRow("Intelligence", supporting = "Auto-route, topic branches, wiki capture and how rich answers get", icon = Icons.Rounded.AutoAwesome, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.IntelligenceRoute) }) }
                 }
             }
             item {

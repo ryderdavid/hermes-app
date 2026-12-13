@@ -1,0 +1,169 @@
+{
+ "task": {
+  "id": "t_c78504ba",
+  "title": "App trial: slow card",
+  "body": "Run the shell command `sleep 50`, then reply with the single word: done. Do not create or change any files. Then complete this card with the summary 'slept 50 s'.",
+  "assignee": "default",
+  "status": "running",
+  "priority": 0,
+  "created_by": "user",
+  "created_at": 1797198264,
+  "started_at": 1797198269,
+  "completed_at": null,
+  "workspace_kind": "scratch",
+  "workspace_path": "/home/owner/.hermes/kanban/boards/ext-trial/workspaces/t_c78504ba",
+  "claim_lock": "host.local:30379",
+  "claim_expires": 1797199176,
+  "tenant": null,
+  "branch_name": null,
+  "project_id": null,
+  "result": null,
+  "idempotency_key": null,
+  "consecutive_failures": 0,
+  "worker_pid": 83747,
+  "last_failure_error": null,
+  "max_runtime_seconds": 300,
+  "last_heartbeat_at": 1797198276,
+  "current_run_id": 4,
+  "workflow_template_id": null,
+  "current_step_key": null,
+  "skills": null,
+  "model_override": null,
+  "provider_override": null,
+  "reasoning_effort": null,
+  "max_retries": null,
+  "goal_mode": false,
+  "goal_max_turns": null,
+  "session_id": null,
+  "block_kind": null,
+  "block_recurrences": 0,
+  "completion_contract": "local-only",
+  "scheduled_until": null,
+  "age": {
+   "created_age_seconds": 25,
+   "started_age_seconds": 20,
+   "time_to_complete_seconds": null
+  },
+  "latest_summary": null,
+  "current_run_started_at": 1797198269
+ },
+ "comments": [],
+ "events": [
+  {
+   "id": 25,
+   "task_id": "t_c78504ba",
+   "kind": "created",
+   "payload": {
+    "assignee": "default",
+    "status": "ready",
+    "parents": [],
+    "creator_task_id": null,
+    "tenant": null,
+    "workspace_kind": "scratch",
+    "workspace_path": null,
+    "branch_name": null,
+    "project_id": null,
+    "skills": null,
+    "goal_mode": null,
+    "model_override": null,
+    "provider_override": null
+   },
+   "created_at": 1797198264,
+   "run_id": null
+  },
+  {
+   "id": 26,
+   "task_id": "t_c78504ba",
+   "kind": "claimed",
+   "payload": {
+    "lock": "host.local:30379",
+    "expires": 1797199169,
+    "run_id": 4
+   },
+   "created_at": 1797198269,
+   "run_id": 4
+  },
+  {
+   "id": 27,
+   "task_id": "t_c78504ba",
+   "kind": "tip_scratch_workspace",
+   "payload": {
+    "message": "scratch workspaces are ephemeral \u2014 they're deleted when the task completes. Use --workspace worktree: (git worktree) or --workspace dir:/abs/path (existing dir) to preserve worker output."
+   },
+   "created_at": 1797198269,
+   "run_id": null
+  },
+  {
+   "id": 28,
+   "task_id": "t_c78504ba",
+   "kind": "spawned",
+   "payload": {
+    "pid": 83747,
+    "started_at": "|179719826966"
+   },
+   "created_at": 1797198269,
+   "run_id": 4
+  },
+  {
+   "id": 29,
+   "task_id": "t_c78504ba",
+   "kind": "owner_admitted",
+   "payload": {
+    "db": "/home/owner/.hermes/state.db",
+    "session_id": "local-90b7cd83039db40764f6f723a9b736ff852f7a592ea4f8f40fd0b61afd7abed1",
+    "request_id": "kanban:[\"ext-trial\",\"t_c78504ba\",4]",
+    "pid": 30379,
+    "birth": 1797196873.611094
+   },
+   "created_at": 1797198271,
+   "run_id": 4
+  },
+  {
+   "id": 30,
+   "task_id": "t_c78504ba",
+   "kind": "worker_bound",
+   "payload": {
+    "pid": 83982,
+    "claim_lock": "host.local:30379",
+    "started_at": "|179719827167"
+   },
+   "created_at": 1797198272,
+   "run_id": 4
+  },
+  {
+   "id": 31,
+   "task_id": "t_c78504ba",
+   "kind": "heartbeat",
+   "payload": null,
+   "created_at": 1797198276,
+   "run_id": 4
+  }
+ ],
+ "attachments": [],
+ "links": {
+  "parents": [],
+  "children": []
+ },
+ "link_tasks": [],
+ "child_results": [],
+ "runs": [
+  {
+   "id": 4,
+   "task_id": "t_c78504ba",
+   "profile": "default",
+   "step_key": null,
+   "status": "running",
+   "claim_lock": "host.local:30379",
+   "claim_expires": 1797199176,
+   "worker_pid": 83747,
+   "max_runtime_seconds": 300,
+   "last_heartbeat_at": 1797198276,
+   "started_at": 1797198269,
+   "ended_at": null,
+   "outcome": null,
+   "summary": null,
+   "metadata": null,
+   "error": null
+  }
+ ]
+}

@@ -68,8 +68,6 @@ import com.ryderdavid.hermes.ui.components.SwitchRow
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import com.ryderdavid.hermes.ui.util.LocalWorkspace
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 /** The chat spaces store for the current server. */
 @Composable
@@ -272,11 +270,7 @@ class WorkspaceMigrationTarget(private val workspace: Workspace) : SpaceMigratio
         return Project(created.id, created.name, null, created.folders.firstOrNull(), archived = false, color = null)
     }
 
-    override suspend fun moveSession(sessionId: String, cwd: String) {
-        val socket = workspace.socket ?: error("Projects need the desktop gateway")
-        socket.awaitReady()
-        socket.call("session.workspace.move", buildJsonObject { put("session_key", sessionId); put("cwd", cwd) })
-    }
+    override suspend fun moveSession(sessionId: String, cwd: String) = workspace.moveSessionToFolder(sessionId, cwd)
 }
 
 /** Shows the plan first (what is created, what is reused), runs it on confirm, then reports what happened. */

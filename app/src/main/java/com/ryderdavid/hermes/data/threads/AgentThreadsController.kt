@@ -617,9 +617,6 @@ class AgentThreadsController(
 
     fun kanbanThread(key: String): KanbanThread? = kanban.firstOrNull { it.key == key }
 
-    suspend fun kanbanTranscript(thread: KanbanThread, runId: Int? = null): KanbanTranscriptSnapshot =
-        gateway?.kanbanTranscript(thread.board, thread.taskId, runId) ?: KanbanTranscriptSnapshot(available = false)
-
     // ── Actions ────────────────────────────────────────────────────────────
 
     /** Interrupts one thread. Returns whether the gateway found it running. */
