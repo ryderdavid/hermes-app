@@ -1,6 +1,6 @@
 {
   "summary": {
-    "call_sites": 56,
+    "call_sites": 57,
     "methods": 49,
     "failing_call_sites": 0,
     "failing_methods": [],
@@ -91,6 +91,52 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/core/network/GatewaySocket.kt",
+      "line": 279,
+      "method": "client.capabilities",
+      "method_source": "literal",
+      "route": "GatewaySocket.call (connect) (scoped = false)",
+      "app_keys": {
+        "client": "always"
+      },
+      "sent_keys": {
+        "client": "always"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"client.capabilities\", buildJsonObject { put(\"client\", CLIENT_IDENTITY) }, timeoutMs = 3_000, scoped = false)",
+      "check": {
+        "method": "client.capabilities",
+        "served_by": "legacy",
+        "contract": "shared",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "served by the legacy sidecar fallback (authority answers -32601 first)",
+          "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "client",
+          "desktop_local",
+          "device",
+          "server_requests"
+        ],
+        "required_keys": []
+      },
+      "verdict": "ok",
+      "detail": [
+        "served by the legacy sidecar fallback (authority answers -32601 first)",
+        "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/core/network/GatewaySocket.kt",
       "line": 176,
       "method": "gateway.ping",
       "method_source": "raw frame literal",
@@ -123,7 +169,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/core/network/GatewaySocket.kt",
-      "line": 295,
+      "line": 298,
       "method": "gateway.ping",
       "method_source": "raw frame literal",
       "route": "raw ws.send (no profile; any answering frame counts as alive)",
@@ -2764,7 +2810,7 @@
     },
     {
       "file": "core/network/GatewaySocket.kt",
-      "line": 279,
+      "line": 282,
       "callee": "call",
       "receiver": "",
       "arg": "method",
@@ -3358,31 +3404,84 @@
     {
       "host": "dashboard",
       "method": "GET",
-      "path": "/api/push",
-      "file": "data/push/PushApi.kt",
-      "line": 55,
-      "probe_path": "/api/push",
-      "exists": "no (404 No such API endpoint)",
+      "path": "/api/plugins/hermes-rich-ui/cards/${seg(cardId)}",
+      "file": "data/pluginui/PluginUiApi.kt",
+      "line": 53,
+      "probe_path": "/api/plugins/hermes-rich-ui/cards/contract-check-probe",
+      "openapi": "/api/plugins/hermes-rich-ui/cards/{card_id}",
+      "exists": "yes (GET)",
       "status": 404,
-      "body": "{\"detail\":\"No such API endpoint: /api/push\"}"
+      "body": "{\"ok\":false,\"error\":\"not found\"}"
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}",
+      "file": "data/pluginui/PluginUiApi.kt",
+      "line": 59,
+      "probe_path": "/api/plugins/atlas-intelligent-ui/canvases/contract-check-probe",
+      "openapi": "/api/plugins/atlas-intelligent-ui/canvases/{id}",
+      "exists": "yes (GET)",
+      "status": 404,
+      "body": "{\"detail\":\"Canvas n\u00e3o encontrado.\"}"
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}/export",
+      "file": "data/pluginui/PluginUiApi.kt",
+      "line": 66,
+      "probe_path": "/api/plugins/atlas-intelligent-ui/canvases/contract-check-probe/export",
+      "openapi": "/api/plugins/atlas-intelligent-ui/canvases/{id}/export",
+      "exists": "yes (GET)",
+      "status": 404,
+      "body": "{\"detail\":\"Canvas n\u00e3o encontrado.\"}"
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}/draft",
+      "file": "data/pluginui/PluginUiApi.kt",
+      "line": 70,
+      "probe_path": "/api/plugins/atlas-intelligent-ui/canvases/contract-check-probe/draft",
+      "openapi": "/api/plugins/atlas-intelligent-ui/canvases/{id}/draft",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
     },
     {
       "host": "dashboard",
       "method": "PUT",
-      "path": "/api/push/devices/$deviceId",
-      "file": "data/push/PushApi.kt",
-      "line": 63,
-      "probe_path": "/api/push/devices/contract-check-probe",
-      "exists": "no (not in the gateway's OpenAPI route table)"
+      "path": "/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}/draft",
+      "file": "data/pluginui/PluginUiApi.kt",
+      "line": 76,
+      "probe_path": "/api/plugins/atlas-intelligent-ui/canvases/contract-check-probe/draft",
+      "openapi": "/api/plugins/atlas-intelligent-ui/canvases/{id}/draft",
+      "exists": "yes (PUT)"
     },
     {
       "host": "dashboard",
-      "method": "DELETE",
-      "path": "/api/push/devices/$deviceId",
-      "file": "data/push/PushApi.kt",
-      "line": 68,
-      "probe_path": "/api/push/devices/contract-check-probe",
-      "exists": "no (not in the gateway's OpenAPI route table)"
+      "method": "GET",
+      "path": "/api/plugins/mock-review/reviews",
+      "file": "data/pluginui/PluginUiApi.kt",
+      "line": 85,
+      "probe_path": "/api/plugins/mock-review/reviews",
+      "openapi": "/api/plugins/mock-review/reviews",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/plugins/mock-review/reviews/${seg(reviewId)}/view",
+      "file": "data/pluginui/PluginUiApi.kt",
+      "line": 92,
+      "probe_path": "/api/plugins/mock-review/reviews/contract-check-probe/view",
+      "openapi": "/api/plugins/mock-review/reviews/{review_id}/view",
+      "exists": "yes (GET)",
+      "status": 404,
+      "body": "{\"detail\":\"review not found\"}"
     },
     {
       "host": "dashboard",
@@ -3422,7 +3521,7 @@
   ],
   "rest_meta": {
     "openapi_status": 200,
-    "openapi_paths": 419
+    "openapi_paths": 427
   },
   "socket_probes": {
     "assist.notes.get": {
