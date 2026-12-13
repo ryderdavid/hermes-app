@@ -31,8 +31,6 @@ enum class NotificationKind(val wire: String) {
     BackgroundDone("backgroundDone"),
     Credits("credits"),
     Plugin("plugin"),
-    /** Hermes improving itself: a dev build is ready, an attempt failed, a question, a promotion. */
-    Improvement("improvement"),
 }
 
 /**
@@ -97,7 +95,7 @@ data class ClientSettings(
     val voice: VoiceChoice = VoiceChoice(),
     val checkUpdatesOnLaunch: Boolean = true,
     val skippedUpdateVersion: String? = null,
-    /** How improvement news reaches this phone while the app is closed. */
+    /** How the gateway's news reaches this phone while the app is closed. */
     val delivery: com.ryderdavid.hermes.data.push.DeliveryMode = com.ryderdavid.hermes.data.push.DeliveryMode.Off,
 )
 
@@ -120,10 +118,8 @@ class ClientPreferences(private val context: Context) {
         val cachedRelease = stringPreferencesKey("app_update_cached_release_v1")
         /** Backed-up Flutter preferences this app has no use for, kept so a re-export carries them. */
         val passthrough = stringPreferencesKey("backup_passthrough_v1")
-        /** Self-build bookkeeping, per connection: run states already notified, and gateways that know the feature. */
-        val selfBuildSeen = stringPreferencesKey("selfbuild_seen_v1")
-        val selfBuildSupported = stringPreferencesKey("selfbuild_supported_v1")
-        /** "Deliver updates": off, stay_connected or firebase. This phone's choice; not in backups. */
+        /** "Deliver updates": off, stay_connected or firebase. This phone's choice; not in backups.
+         *  The key keeps its old name so the stored choice survives. */
         val delivery = stringPreferencesKey("improvement_delivery_v1")
         /** Push bookkeeping: this install's random device id, and the servers it registered with. */
         val pushDeviceId = stringPreferencesKey("push_device_id_v1")

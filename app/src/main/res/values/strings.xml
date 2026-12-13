@@ -5,5 +5,5 @@
     <string name="notification_channel_keepalive">Running turns</string>
     <string name="notification_channel_stay_connected">Staying connected</string>
     <string name="notification_channel_stay_connected_about">Shown while Hermes keeps a connection open so updates arrive at once</string>
-    <string name="stay_connected_special_use">Keeps the connection to the owner\'s own Hermes gateway open so it can tell the phone at once that a build is ready or a question is waiting. Chosen by the owner in Settings, Notifications, Deliver updates.</string>
+    <string name="stay_connected_special_use">Keeps the connection to the owner\'s own Hermes gateway open so it can tell the phone at once that a reply finished or a question is waiting. Chosen by the owner in Settings, Notifications, Deliver updates.</string>
 </resources>

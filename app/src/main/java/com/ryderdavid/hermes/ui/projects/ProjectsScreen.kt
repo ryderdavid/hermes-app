@@ -423,28 +423,6 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     }
     val coroutines = rememberCoroutineScope()
     val now = rememberNow(true)
-    // The Release section belongs to the project whose folder is the self-build repository.
-    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
-    val release by workspace.selfBuild.release.collectAsStateWithLifecycle()
-    val releaseRuns by workspace.selfBuild.runs.collectAsStateWithLifecycle()
-    val releaseChannels by workspace.selfBuild.channels.collectAsStateWithLifecycle()
-    val releaseUi = rememberReleaseUi(snackbar)
-    val improvementActions = com.ryderdavid.hermes.ui.improvements.rememberImprovementActions(snackbar)
-    var folder by remember(id) { mutableStateOf<String?>(null) }
-    androidx.compose.runtime.LaunchedEffect(id, socketState) {
-        if (socketState == SocketState.Ready) {
-            folder = workspace.projectFolder(id) ?: folder
-            workspace.selfBuild.refreshRelease()
-        }
-    }
-    val releaseHere = release?.takeIf { it.isFor(folder) }
-    // While a command runs, ask again every few seconds so the section follows it.
-    androidx.compose.runtime.LaunchedEffect(releaseHere?.runningAction?.id) {
-        while (releaseHere?.runningAction != null) {
-            kotlinx.coroutines.delay(RELEASE_POLL_MS)
-            workspace.selfBuild.refreshRelease()
-        }
-    }
     val wide = currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     var showAllChats by rememberSaveable { mutableStateOf(false) }
     var chosenColumn by rememberSaveable { mutableStateOf<BoardColumn?>(null) }
@@ -476,36 +454,17 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
         floatingActionButton = {
             HermesExtendedFab("New chat", FluentIcons.ChatAddFilled, { onNavigate(ChatRoute(projectId = id)) })
         },
-        snackbarHostState = snackbar,
     ) { padding ->
         val pull = rememberPullToRefreshState()
         val refreshing = state.refreshing || boardState?.refreshing == true
         PullToRefreshBox(
             isRefreshing = refreshing,
-            onRefresh = { vm.refresh(); boardVm.refresh(); coroutines.launch { workspace.selfBuild.refreshRelease() } },
+            onRefresh = { vm.refresh(); boardVm.refresh() },
             state = pull,
             modifier = Modifier.fillMaxSize().padding(padding),
             indicator = { PullToRefreshDefaults.LoadingIndicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter).belowHeader()) },
         ) {
-            // The Release section arrives after the chats and goes above them. A list keeps the row
-            // it shows in place, which would leave the new section hidden above the top; so the
-            // page goes back to its top when the section appears, unless the person has scrolled.
-            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-            var moved by remember(id) { mutableStateOf(false) }
-            androidx.compose.runtime.LaunchedEffect(listState) {
-                androidx.compose.runtime.snapshotFlow { listState.isScrollInProgress }.collect { if (it) moved = true }
-            }
-            val showsRelease = releaseHere != null
-            androidx.compose.runtime.LaunchedEffect(showsRelease) { if (showsRelease && !moved) listState.requestScrollToItem(0) }
-            // A command that starts is shown at the top of the section: go there to see it run.
-            val runningId = releaseHere?.runningAction?.id
-            androidx.compose.runtime.LaunchedEffect(runningId) { if (runningId != null) listState.animateScrollToItem(0) }
-            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 104.dp).belowHeader()) {
-                if (releaseHere != null) {
-                    releaseSection(releaseHere, releaseChannels, releaseRuns, releaseUi, improvementActions) { cut ->
-                        onNavigate(ChatRoute(sessionId = cut.sessionId, prefill = CONTINUE_AFTER_RESTART))
-                    }
-                }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 104.dp).belowHeader()) {
                 chatsSection(
                     state,
                     showAllChats,
@@ -517,11 +476,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
             }
         }
     }
-    ReleaseOverlays(releaseUi)
-    com.ryderdavid.hermes.ui.improvements.ImprovementOverlays(improvementActions, onNavigate)
 }
-
-private const val RELEASE_POLL_MS = 4_000L
 
 private fun LazyListScope.chatsSection(
     state: Load<List<Session>>,

@@ -9,10 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AccountTree
-import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Folder
@@ -50,9 +47,6 @@ import com.ryderdavid.hermes.ui.util.LocalWorkspace
 fun MoreScreen(onNavigate: (NavKey) -> Unit) {
     val workspace = LocalWorkspace.current
     val uri = LocalUriHandler.current
-    val improvements by workspace.selfBuild.supported.collectAsStateWithLifecycle()
-    val improvementRuns by workspace.selfBuild.runs.collectAsStateWithLifecycle()
-    val waiting = com.ryderdavid.hermes.ui.improvements.needsYouCount(improvementRuns)
     HermesScaffold(title = "More", topLevel = true, actions = { ServerMenuButton(onNavigate) }) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
@@ -61,16 +55,6 @@ fun MoreScreen(onNavigate: (NavKey) -> Unit) {
         ) {
             item {
                 ListGroup(title = "Automation") {
-                    // Shown only when the gateway can build improvements to Hermes.
-                    if (improvements) item {
-                        GroupRow(
-                            "Improvements",
-                            supporting = if (waiting > 0) "$waiting waiting for you" else "Fixes and features Hermes builds for itself",
-                            icon = Icons.Rounded.AutoFixHigh,
-                            trailing = { com.ryderdavid.hermes.ui.improvements.NeedsYouBadge(waiting) },
-                            onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.ImprovementsRoute()) },
-                        )
-                    }
                     item { GroupRow("Scheduled jobs", supporting = "Cron prompts that run on their own", icon = FluentIcons.Clock, onClick = { onNavigate(CronRoute) }) }
                     item { GroupRow("Skills", supporting = "What Hermes knows how to do", icon = FluentIcons.Sparkle, onClick = { onNavigate(SkillsRoute) }) }
                     item { GroupRow("Extensions", supporting = "Starters, follow-ups and links for the way you work", icon = Icons.Rounded.Extension, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.ExtensionsRoute) }) }

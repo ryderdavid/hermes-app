@@ -113,13 +113,8 @@ class EventMappingTest {
         assertNull(parseServerRequest("w", "mystery", json("{}")))
     }
 
-    @Test fun aSelfBuildNoticeKeepsTheKeyItsStoredRowHas() {
-        val keyed = mapGatewayEvent(
-            "notification.show",
-            json("""{"text":"Promoted to main: X.","level":"info","kind":"sticky","key":"sb_A-promoted-1","id":"sb_A-promoted-1","selfbuild":{"run_id":"sb_A","kind":"promoted"}}"""),
-        )
-        assertEquals(listOf(ChatEvent.Notice("Promoted to main: X.", false, "sb_A-promoted-1")), keyed)
-        // Other notifications carry no self-build key, even with a key of their own.
-        assertEquals(listOf(ChatEvent.Notice("Saved", false, null)), mapGatewayEvent("notification.show", json("""{"text":"Saved","key":"k1"}""")))
+    @Test fun aNotificationBecomesANotice() {
+        assertEquals(listOf(ChatEvent.Notice("Saved", false)), mapGatewayEvent("notification.show", json("""{"text":"Saved","key":"k1"}""")))
+        assertEquals(listOf(ChatEvent.Notice("Broke", true)), mapGatewayEvent("notification.show", json("""{"text":"Broke","level":"error"}""")))
     }
 }

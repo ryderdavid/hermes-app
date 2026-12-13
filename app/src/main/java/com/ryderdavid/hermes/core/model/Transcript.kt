@@ -135,8 +135,6 @@ sealed interface TranscriptItem {
         val failed: Boolean = false,
         /** Set when auto-route sent this turn somewhere other than the chat's own model. */
         val answeredBy: AnsweredBy? = null,
-        /** The gateway's key of a self-build row (`display_metadata.selfbuild_message`, docs/self-build-protocol.md §1). */
-        val selfBuildKey: String? = null,
     ) : TranscriptItem
 
     @Immutable
@@ -147,8 +145,6 @@ sealed interface TranscriptItem {
         override val key: String,
         val text: String,
         val isError: Boolean = false,
-        /** The self-build notice key it shares with its stored row (docs/self-build-protocol.md §5). */
-        val selfBuildKey: String? = null,
     ) : TranscriptItem
 
     @Immutable

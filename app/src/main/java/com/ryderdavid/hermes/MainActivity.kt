@@ -1,8 +1,6 @@
 package com.ryderdavid.hermes
 
 import android.content.Intent
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -58,8 +56,6 @@ class MainActivity : FragmentActivity() {
 
             override fun onStart(owner: LifecycleOwner) {
                 TurnKeepAliveService.stop(this@MainActivity)
-                // Back from "Install unknown apps": an install that waited for it goes on.
-                container.installer.onForeground()
             }
         })
 
@@ -87,18 +83,6 @@ class MainActivity : FragmentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         intent ?: return
-        // A dev build opened by the main app takes the server that app is using (DevHandoff).
-        // It starts on the dev gateway, with the main gateway saved one tap away; when the dev
-        // gateway does not answer it starts on the main gateway and says so.
-        com.ryderdavid.hermes.data.selfbuild.DevHandoff.received(this, intent)?.let { servers ->
-            lifecycleScope.launch {
-                servers.other?.let { container.connections.save(it.connection, it.secrets) }
-                container.connections.save(servers.selected.connection, servers.selected.secrets)
-                container.reopen(servers.selected.id)
-                servers.note?.let { android.widget.Toast.makeText(this@MainActivity, it, android.widget.Toast.LENGTH_LONG).show() }
-            }
-            return
-        }
         launchRequests.value = when (intent.action) {
             Intent.ACTION_SEND -> {
                 val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT))
@@ -109,10 +93,6 @@ class MainActivity : FragmentActivity() {
             TurnNotifier.ACTION_OPEN_CHAT -> LaunchRequest.OpenChat(
                 intent.getStringExtra(TurnNotifier.EXTRA_CHAT_KEY),
                 intent.getStringExtra(TurnNotifier.EXTRA_SESSION_ID),
-            )
-            com.ryderdavid.hermes.service.ImprovementNotifier.ACTION_OPEN_IMPROVEMENT -> LaunchRequest.OpenImprovement(
-                intent.getStringExtra(com.ryderdavid.hermes.service.ImprovementNotifier.EXTRA_RUN_ID),
-                intent.getStringExtra(com.ryderdavid.hermes.service.ImprovementNotifier.EXTRA_OP),
             )
             else -> launchRequests.value
         }

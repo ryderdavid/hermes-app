@@ -324,13 +324,8 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     val compact = !currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     val atBottom by remember { derivedStateOf { listState.firstVisibleItemIndex <= 1 } }
     val threads = com.ryderdavid.hermes.ui.threads.rememberChatThreads(vm.controller, state.title, onNavigate, snackbar, sendPrompt = vm::send)
-    // Self-build (ChatImprovements.kt): chips under tagged messages, "Report to Hermes…".
-    val improvements = rememberChatImprovements(vm.controller, state.items, state.sessionId, snackbar) { draft, cursor ->
-        vm.updateDraft(draft, cursor, cursor)
-        composerFolded = false
-    }
-    val reversed = remember(state.items, threads?.state, improvements.decoration) {
-        improvements.visible(com.ryderdavid.hermes.ui.threads.decorateTranscript(state.items, threads?.state)).asReversed()
+    val reversed = remember(state.items, threads?.state) {
+        com.ryderdavid.hermes.ui.threads.decorateTranscript(state.items, threads?.state).asReversed()
     }
 
     val foldOnScrollUp = remember(focusManager) {
@@ -378,7 +373,6 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
             onRemoveAttachment = vm::removeAttachment,
             onOpenModels = { vm.loadModels(); showModels = true },
             modifier = modifier,
-            mentions = improvements.enabled,
             listening = listening,
             folded = composerFolds(composerFolded, inWorkspace),
             onUnfold = { composerFolded = false },
@@ -416,7 +410,6 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     .fillMaxSize()
                     .pointerInput(Unit) {
                         detectTapGestures {
-                            improvements.dismissOffer()
                             if (!composerFolded) {
                                 composerFolded = true
                                 focusManager.clearFocus()
@@ -462,15 +455,14 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         items(reversed, key = { it.key }, contentType = { it::class }) { item ->
                             val m = Modifier.widthIn(max = 840.dp)
                             when (item) {
-                                is TranscriptItem.Message -> if (item.role == Role.User) improvements.UserRow(item, m) { UserMessage(item, Modifier, client.chatDensity, client.showMessageMetadata) }
-                                    else Column(m.then(improvements.longPress(item)), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                is TranscriptItem.Message -> if (item.role == Role.User) Box(m) { UserMessage(item, Modifier, client.chatDensity, client.showMessageMetadata) }
+                                    else Column(m, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         AssistantMessage(
                                             item, settings.showReasoning, Modifier, client.showMessageMetadata,
                                             branching = branchingKey == item.key,
                                             onBranch = if (vm.controller.canBranch && !state.running) { { branchFrom(item, null) } } else null,
                                             onReplyAction = if (!state.running) { { runReplyAction(item, it) } } else null,
                                         )
-                                        improvements.Offer(item)
                                         item.answeredBy?.takeIf { assistChoices.showRouteChip && it.route != null && !item.streaming }?.let { by ->
                                             RouteLine(
                                                 by, state.model?.label,
@@ -506,7 +498,6 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                                 is TranscriptItem.Tools -> if (settings.showToolActivity) ToolGroup(item, m)
                                 is TranscriptItem.Notice -> NoticeRow(item, m)
                                 is TranscriptItem.Request -> RequestCard(item, state.canAnswerRequests, { a, label -> vm.answer(item, a, label) }, m)
-                                is com.ryderdavid.hermes.data.selfbuild.SelfBuildCard -> improvements.StandaloneCard(item, m)
                                 is TranscriptItem.Decoration -> if (threads != null) com.ryderdavid.hermes.ui.threads.ThreadDecorationRow(item, threads.state, threads.actions, m)
                                 is TranscriptItem.Surface -> com.ryderdavid.hermes.ui.surfaces.ChatSurface(item, vm.controller, m)
                             }
@@ -686,7 +677,6 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
             initial = starterForm,
         )
     }
-    improvements.Overlays(onNavigate)
     if (showModels) {
         ModelSheet(
             models, state.model, onSelect = { vm.selectModel(it); showModels = false }, onDismiss = { showModels = false },

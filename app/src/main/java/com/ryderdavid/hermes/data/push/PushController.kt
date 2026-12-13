@@ -14,11 +14,9 @@ import com.ryderdavid.hermes.HermesApplication
 import com.ryderdavid.hermes.core.network.DashboardApi
 import com.ryderdavid.hermes.core.network.friendlyMessage
 import com.ryderdavid.hermes.data.prefs.ClientPreferences
-import com.ryderdavid.hermes.data.prefs.NotificationKind
 import com.ryderdavid.hermes.push.PushHost
 import com.ryderdavid.hermes.push.PushProvider
 import com.ryderdavid.hermes.push.PushProviders
-import com.ryderdavid.hermes.service.ImprovementSync
 import com.ryderdavid.hermes.service.StayConnectedService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -91,7 +89,7 @@ class PushController(private val context: Context, private val container: AppCon
     }
 
     private fun desired() = prefs.settings
-        .map { Delivery.staysConnected(it.delivery, it.notifications.kindEnabled(NotificationKind.Improvement)) }
+        .map { Delivery.staysConnected(it.delivery, it.notifications.enabled) }
         .distinctUntilChanged()
 
     /** Starts or stops the service to match the setting now; for a boot or update receiver. */
@@ -142,15 +140,7 @@ class PushController(private val context: Context, private val container: AppCon
     }
 
     override fun onMessage(providerId: String, data: Map<String, String>) {
-        PushMessages.serverNotice(data)?.let { notice ->
-            container.improvementNotifier.postServerNotice(notice)
-            return
-        }
-        if (!PushMessages.isSyncNow(data)) return
-        container.appScope.launch(Dispatchers.IO) {
-            if (prefs.current().delivery != DeliveryMode.Firebase) return@launch
-            ImprovementSync.syncNow(context, registrar.targets())
-        }
+        PushMessages.serverNotice(data)?.let { notice -> container.serverNotices.post(notice) }
     }
 }
 

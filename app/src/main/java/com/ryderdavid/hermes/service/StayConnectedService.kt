@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 
 /**
  * "Stay connected": keeps the process, and with it the workspace's gateway socket, alive while
- * the app is closed, so a `selfbuild.run` event reaches [ImprovementNotifier] within seconds.
+ * the app is closed, so the gateway's events reach [TurnNotifier] within seconds.
  * It opens no socket of its own: it makes sure the last-used server's workspace is open (after
  * a boot or a restart nothing else has opened it) and leaves reconnecting to that socket.
  *
@@ -56,7 +56,7 @@ class StayConnectedService : Service() {
         }
         val started = runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(null, false), type) }
         if (started.isFailure) {
-            // Android refused (started from the background): the 15-minute check carries on.
+            // Android refused (started from the background): nothing to hold.
             stopSelf()
             return START_NOT_STICKY
         }
@@ -121,12 +121,12 @@ class StayConnectedService : Service() {
         /** The two lines of the ongoing notification. */
         fun lines(server: String?, connected: Boolean, live: Boolean = true): Pair<String, String> = when {
             server == null -> "Staying connected" to "Waiting for a server"
-            !live -> "Staying connected" to "$server has no live connection. Hermes checks every 15 minutes."
+            !live -> "Staying connected" to "$server has no live connection."
             connected -> "Staying connected" to "Listening for updates from $server"
             else -> "Staying connected" to "Reconnecting to $server"
         }
 
-        /** Starts or stops the service. A refused start is not an error: the 15-minute check remains. */
+        /** Starts or stops the service. A refused start is not an error. */
         fun sync(context: Context, on: Boolean) {
             val intent = Intent(context, StayConnectedService::class.java)
             runCatching { if (on) ContextCompat.startForegroundService(context, intent) else context.stopService(intent) }

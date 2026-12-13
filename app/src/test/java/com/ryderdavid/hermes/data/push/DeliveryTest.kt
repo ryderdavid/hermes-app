@@ -51,32 +51,26 @@ class DeliveryTest {
     @Test fun aStoredFirebaseChoiceThatCannotWorkHereStaysVisibleAndSaysSo() {
         val row = Delivery.choices(DeliveryMode.Firebase, firebaseOffered = false).single { it.mode == DeliveryMode.Firebase }
         assertFalse(row.enabled)
-        assertEquals("Not available on this server. The 15-minute check is used.", row.cost)
+        assertEquals("Not available on this server.", row.cost)
     }
 
     @Test fun aServerWithoutASocketSaysStayConnectedHasNothingToHold() {
         val row = Delivery.choices(DeliveryMode.Off, firebaseOffered = false, hasSocket = false)[1]
-        assertEquals("This server has no live connection, so the 15-minute check is used.", row.cost)
+        assertEquals("This server has no live connection.", row.cost)
     }
 
-    @Test fun theServiceRunsOnlyForStayConnectedWithImprovementNoticesOn() {
-        assertTrue(Delivery.staysConnected(DeliveryMode.StayConnected, improvementNoticesOn = true))
-        assertFalse(Delivery.staysConnected(DeliveryMode.StayConnected, improvementNoticesOn = false))
+    @Test fun theServiceRunsOnlyForStayConnectedWithNotificationsOn() {
+        assertTrue(Delivery.staysConnected(DeliveryMode.StayConnected, notificationsOn = true))
+        assertFalse(Delivery.staysConnected(DeliveryMode.StayConnected, notificationsOn = false))
         assertFalse(Delivery.staysConnected(DeliveryMode.Firebase, true))
         assertFalse(Delivery.staysConnected(DeliveryMode.Off, true))
-    }
-
-    @Test fun onlyAKnownMessageTypeMeansSyncNow() {
-        assertTrue(PushMessages.isSyncNow(mapOf("type" to "selfbuild.run", "run_id" to "sb_1", "state" to "ready")))
-        assertFalse(PushMessages.isSyncNow(mapOf("type" to "marketing.blast")))
-        assertFalse(PushMessages.isSyncNow(emptyMap()))
     }
 
     @Test fun theOngoingNotificationSaysWhatTheConnectionIsDoing() {
         assertEquals("Listening for updates from Studio", StayConnectedService.lines("Studio", connected = true).second)
         assertEquals("Reconnecting to Studio", StayConnectedService.lines("Studio", connected = false).second)
         assertEquals("Waiting for a server", StayConnectedService.lines(null, connected = false).second)
-        assertTrue(StayConnectedService.lines("Studio", connected = true, live = false).second.contains("15 minutes"))
+        assertEquals("Studio has no live connection.", StayConnectedService.lines("Studio", connected = true, live = false).second)
     }
 
     @Test fun anExtensionIsFoundByTheClassNameItsManifestGives() {
@@ -102,9 +96,7 @@ class DeliveryTest {
     @Test fun `a server notice carries its own words, and nothing else is one`() {
         val notice = PushMessages.serverNotice(mapOf("type" to "server.notice", "key" to "restart", "state" to "s1", "title" to "Hermes is about to restart", "body" to "A deploy starts now."))
         assertEquals(ServerNotice("restart", "Hermes is about to restart", "A deploy starts now."), notice)
-        assertEquals(null, PushMessages.serverNotice(mapOf("type" to "selfbuild.run")))
+        assertEquals(null, PushMessages.serverNotice(mapOf("type" to "marketing.blast")))
         assertEquals(null, PushMessages.serverNotice(mapOf("type" to "server.notice", "title" to " ")))
-        // A notice is shown, not treated as "go and ask the gateway".
-        assertEquals(false, PushMessages.isSyncNow(mapOf("type" to "server.notice")))
     }
 }

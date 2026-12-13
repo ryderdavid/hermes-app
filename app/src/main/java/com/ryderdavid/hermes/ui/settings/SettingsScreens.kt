@@ -369,7 +369,7 @@ fun AboutScreen(onBack: () -> Unit) {
                     }
                 }
             }
-            item { com.ryderdavid.hermes.ui.improvements.ChannelGroup() }
+            item { ChannelGroup() }
             item { UpdatesGroup() }
             item {
                 Text(

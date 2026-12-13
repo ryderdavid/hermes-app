@@ -23,13 +23,8 @@ class AppContainer(val context: Context) {
     val preferences = AppPreferences(context)
     val connections = ConnectionRepository(context)
     val notifier = TurnNotifier(context, this)
-    /** Downloads, checks and installs the builds the gateway publishes (self-build). */
-    val installer = com.ryderdavid.hermes.data.update.ApkInstaller(context, appScope)
-    init {
-        com.ryderdavid.hermes.data.selfbuild.SelfBuildStores.installed =
-            com.ryderdavid.hermes.data.selfbuild.DataStoreSelfBuildStore(com.ryderdavid.hermes.data.prefs.ClientPreferences(context))
-    }
-    val improvementNotifier = com.ryderdavid.hermes.service.ImprovementNotifier(context, this)
+    /** Notices about the server itself, from push (docs/push-protocol.md §4.2). */
+    val serverNotices = com.ryderdavid.hermes.service.ServerNoticeNotifier(context)
     init { com.ryderdavid.hermes.data.chat.TurnJournals.installed = com.ryderdavid.hermes.data.chat.DataStoreTurnJournal(context) }
     init { com.ryderdavid.hermes.data.chat.Drafts.installed = com.ryderdavid.hermes.data.chat.SharedPrefsDraftStore(context) }
     init { com.ryderdavid.hermes.data.models.ModelPins.installed = com.ryderdavid.hermes.data.models.SharedPrefsModelPinStore(context) }
@@ -43,10 +38,6 @@ class AppContainer(val context: Context) {
     val assistChoices: StateFlow<com.ryderdavid.hermes.data.assist.AssistChoices> =
         assistPrefs.choices.stateIn(appScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, com.ryderdavid.hermes.data.assist.AssistChoices())
     val surfaceSettings = com.ryderdavid.hermes.data.surfaces.SurfaceSettings(context).install()
-    init {
-        // Every gateway connection says which build this is (main, or which dev build).
-        com.ryderdavid.hermes.data.selfbuild.SelfBuildClient.install()
-    }
     /** "Deliver updates": the keep-alive service and the optional push extension. */
     val push by lazy { com.ryderdavid.hermes.data.push.PushController(context, this) }
     private val _workspace = MutableStateFlow<Workspace?>(null)
@@ -78,7 +69,6 @@ class AppContainer(val context: Context) {
         // Attach before publishing: publishing recomposes the UI, which can
         // cancel the caller's coroutine before anything after it runs.
         notifier.attach(ws)
-        improvementNotifier.attach(ws)
         _workspace.value = ws
         withContext(NonCancellable) { connections.setLast(connectionId) }
         ws

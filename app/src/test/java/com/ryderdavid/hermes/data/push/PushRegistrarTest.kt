@@ -97,8 +97,7 @@ class PushRegistrarTest {
     @Test fun aMessageIsForTheServersThisPhoneRegisteredWith() = runBlocking {
         assertTrue(registrar.targets().isEmpty())
         registrar.enable("c1"); registrar.enable("c2")
-        val data = mapOf("type" to "selfbuild.run", "run_id" to "sb_9", "state" to "ready")
-        assertEquals(setOf("c1", "c2"), if (PushMessages.isSyncNow(data)) registrar.targets() else emptySet())
+        assertEquals(setOf("c1", "c2"), registrar.targets())
     }
 
     @Test fun aBuildWithoutTheExtensionRegistersNothing() = runBlocking {

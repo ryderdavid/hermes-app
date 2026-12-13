@@ -44,7 +44,7 @@ object HistoryMapper {
                     if (row.str("display_kind") == "process_complete") {
                         items += TranscriptItem.Notice("n-$key", text.lineSequence().firstOrNull() ?: "Process finished")
                     } else {
-                        items += TranscriptItem.Message("m-$key", Role.User, text, timestamp = ts, imageUris = images, selfBuildKey = selfBuildKey(row))
+                        items += TranscriptItem.Message("m-$key", Role.User, text, timestamp = ts, imageUris = images)
                     }
                 }
                 "assistant", "agent" -> {
@@ -57,7 +57,7 @@ object HistoryMapper {
                         if (kind == "review_summary") {
                             items += TranscriptItem.Notice("n-$key", text)
                         } else {
-                            items += TranscriptItem.Message("m-$key", Role.Assistant, text, reasoning = reasoning, timestamp = ts, answeredBy = com.ryderdavid.hermes.data.assist.parseAnsweredBy(row.objAt("answered_by") ?: metadata(row)?.objAt("answered_by")), selfBuildKey = selfBuildKey(row))
+                            items += TranscriptItem.Message("m-$key", Role.Assistant, text, reasoning = reasoning, timestamp = ts, answeredBy = com.ryderdavid.hermes.data.assist.parseAnsweredBy(row.objAt("answered_by") ?: metadata(row)?.objAt("answered_by")))
                         }
                     }
                     calls.forEach { c ->
@@ -102,9 +102,6 @@ object HistoryMapper {
         val head = output.take(200).lowercase()
         return head.startsWith("error") || head.contains("\"error\":") && !head.contains("\"error\": null")
     }
-
-    /** A self-build row's key (`display_metadata.selfbuild_message`, self-build protocol §1). */
-    private fun selfBuildKey(row: JsonObject): String? = metadata(row)?.str("selfbuild_message")?.takeIf { it.isNotBlank() }
 
     private fun metadata(row: JsonObject): JsonObject? = when (val m = row["display_metadata"]) {
         is JsonObject -> m

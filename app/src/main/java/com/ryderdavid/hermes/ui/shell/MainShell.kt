@@ -53,8 +53,6 @@ sealed interface LaunchRequest {
     data class Share(val text: String) : LaunchRequest
     data object NewChat : LaunchRequest
     data class OpenChat(val chatKey: String?, val sessionId: String?) : LaunchRequest
-    /** The Improvements page, on [runId] when given; [op] is what the notification's button asked for. */
-    data class OpenImprovement(val runId: String?, val op: String? = null) : LaunchRequest
 }
 
 private data class Destination(val route: TopLevel, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
@@ -90,11 +88,6 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
             is LaunchRequest.Share -> backStack.add(ChatRoute(prefill = request.text))
             LaunchRequest.NewChat -> backStack.add(ChatRoute())
             is LaunchRequest.OpenChat -> backStack.add(ChatRoute(sessionId = request.sessionId, chatKey = request.chatKey))
-            is LaunchRequest.OpenImprovement -> {
-                // One Improvements page at most: a second notification replaces the first's.
-                backStack.removeAll { it is com.ryderdavid.hermes.ui.navigation.ImprovementsRoute }
-                backStack.add(com.ryderdavid.hermes.ui.navigation.ImprovementsRoute(runId = request.runId, op = request.op))
-            }
         }
         onLaunchHandled()
     }

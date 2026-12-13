@@ -50,17 +50,4 @@ class HistoryMapperTest {
         val items = HistoryMapper.map(rows("""[{"id":"1","role":"user","display_kind":"process_complete","content":"Build finished\nmore"}]"""))
         assertEquals("Build finished", (items.single() as TranscriptItem.Notice).text)
     }
-
-    @Test fun keepsTheSelfBuildKeyWhetherMetadataIsAMapOrText() {
-        val items = HistoryMapper.map(
-            rows(
-                """[
-              {"id":"1","role":"user","content":"@Hermes fix it","display_metadata":{"selfbuild_message":"sb_A-adm-0"}},
-              {"id":"2","role":"assistant","content":"Filed hc-1 (app).","display_metadata":"{\"selfbuild_message\": \"sb_A-adm-1\"}"},
-              {"id":"3","role":"assistant","content":"Ordinary reply."}
-            ]""",
-            ),
-        )
-        assertEquals(listOf("sb_A-adm-0", "sb_A-adm-1", null), items.map { (it as TranscriptItem.Message).selfBuildKey })
-    }
 }

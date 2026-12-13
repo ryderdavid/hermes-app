@@ -1,8 +1,8 @@
 package com.ryderdavid.hermes.data.push
 
-/** How news of an improvement reaches this phone while the app is not on screen. */
+/** How news from the gateway reaches this phone while the app is not on screen. */
 enum class DeliveryMode(val storage: String) {
-    /** Only the 15-minute background check. */
+    /** Nothing runs while the app is closed. */
     Off("off"),
 
     /** The app keeps the gateway connection open (a foreground service). No Google code. */
@@ -31,32 +31,29 @@ object Delivery {
      * choice but cannot work here, so the person can see why nothing arrives and pick another.
      */
     fun choices(current: DeliveryMode, firebaseOffered: Boolean, hasSocket: Boolean = true): List<DeliveryChoice> = buildList {
-        add(DeliveryChoice(DeliveryMode.Off, "Off", "Hermes checks about every 15 minutes."))
+        add(DeliveryChoice(DeliveryMode.Off, "Off", "Nothing runs while the app is closed."))
         add(
             DeliveryChoice(
                 DeliveryMode.StayConnected, "Stay connected",
                 if (hasSocket) "Keeps a small connection open. Shows a quiet ongoing notification."
-                else "This server has no live connection, so the 15-minute check is used.",
+                else "This server has no live connection.",
             ),
         )
         if (firebaseOffered) {
             add(DeliveryChoice(DeliveryMode.Firebase, "Firebase", "Google wakes the app. Nothing stays open. Tells Google that something changed, not what."))
         } else if (current == DeliveryMode.Firebase) {
-            add(DeliveryChoice(DeliveryMode.Firebase, "Firebase", "Not available on this server. The 15-minute check is used.", enabled = false))
+            add(DeliveryChoice(DeliveryMode.Firebase, "Firebase", "Not available on this server.", enabled = false))
         }
     }
 
     /** Whether the keep-alive service should run. */
-    fun staysConnected(mode: DeliveryMode, improvementNoticesOn: Boolean): Boolean =
-        mode == DeliveryMode.StayConnected && improvementNoticesOn
+    fun staysConnected(mode: DeliveryMode, notificationsOn: Boolean): Boolean =
+        mode == DeliveryMode.StayConnected && notificationsOn
 }
 
 /** Messages the app understands (docs/push-protocol.md §4). Anything else is ignored. */
 object PushMessages {
     const val TYPE = "type"
-    val known = setOf("selfbuild.run")
-
-    fun isSyncNow(data: Map<String, String>): Boolean = data[TYPE] in known
 
     /**
      * A notice about the server itself (§4.2): its words travel in the message, because the app

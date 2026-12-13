@@ -129,27 +129,12 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
         }
     }
     val socket by workspace.socketState.collectAsStateWithLifecycle()
-    // Self-build: runs that wait on the person, and the last day's failures, sit beside "Needs you".
-    val improvements by workspace.selfBuild.supported.collectAsStateWithLifecycle()
-    val improvementRuns by workspace.selfBuild.runs.collectAsStateWithLifecycle()
-    val improvementsOn by workspace.selfBuild.enabled.collectAsStateWithLifecycle()
-    val installer = com.ryderdavid.hermes.ui.util.LocalAppContainer.current.installer
-    val installedApps by installer.installed.collectAsStateWithLifecycle()
     val extensions = LocalExtensions.current
     val starters = remember(extensions) { extensions.starters.filterNot { it.starter.ongoing } }
     val haptics = LocalHaptics.current
     val openChat = com.ryderdavid.hermes.ui.util.LocalPanes.current.openChat
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val improvementActions = com.ryderdavid.hermes.ui.improvements.rememberImprovementActions(snackbar)
-    // Release: what waits, failed or was cut off, with the project page that acts on it.
-    val release by workspace.selfBuild.release.collectAsStateWithLifecycle()
-    var releaseProject by remember(workspace) { mutableStateOf<com.ryderdavid.hermes.core.model.Project?>(null) }
-    val releasePath = release?.mainCheckout?.path
-    LaunchedEffect(workspace, releasePath) {
-        if (releasePath.isNullOrBlank()) return@LaunchedEffect
-        releaseProject = runCatching { workspace.projects() }.getOrNull()?.firstOrNull { !it.archived && release?.isFor(it.primaryPath) == true } ?: releaseProject
-    }
     // Refresh when the last running turn finishes, so the digest shows its result.
     var hadRunning by remember { mutableStateOf(false) }
     LaunchedEffect(running.isEmpty()) {
@@ -192,7 +177,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
         topLevel = true,
         snackbarHostState = snackbar,
         actions = {
-            com.ryderdavid.hermes.ui.improvements.DevMarker(onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.AboutRoute) })
+            com.ryderdavid.hermes.ui.settings.DevMarker(onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.AboutRoute) })
             TooltipIconButton(FluentIcons.Search, "Search chats", { onNavigate(SearchRoute) })
             ServerMenuButton(onNavigate)
         },
@@ -219,27 +204,10 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     // cards the chat shows, so an answer given here is the answer given there.
                     val waiting = attention.map { it.chatKey }.distinct().mapNotNull { workspace.chatByKey(it) }
                     val workersWaiting = workers.filter { (c, t) -> t.needsYouCount > 0 && c !in waiting }
-                    val releaseNote = releaseProject?.let { release?.needsYou(readyRuns = 0, withCutOff = false) }
-                    val cutOff = release?.cutOff.orEmpty()
-                    if (waiting.isNotEmpty() || workersWaiting.isNotEmpty() || releaseNote != null || cutOff.isNotEmpty()) {
+                    if (waiting.isNotEmpty() || workersWaiting.isNotEmpty()) {
                         item(key = "attention") {
                             Column(column, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                SectionTitle("Needs you", count = attention.size + workersWaiting.sumOf { it.second.needsYouCount } + cutOff.size + if (releaseNote != null) 1 else 0)
-                                cutOff.forEach { cut ->
-                                    WorkerNeedsYou(
-                                        title = com.ryderdavid.hermes.ui.projects.cutOffLine(cut),
-                                        detail = "Continue",
-                                        onOpen = { onNavigate(ChatRoute(sessionId = cut.sessionId, prefill = com.ryderdavid.hermes.ui.projects.CONTINUE_AFTER_RESTART)) },
-                                    )
-                                }
-                                val project = releaseProject
-                                if (releaseNote != null && project != null) {
-                                    WorkerNeedsYou(
-                                        title = "Release",
-                                        detail = releaseNote,
-                                        onOpen = { onNavigate(com.ryderdavid.hermes.ui.navigation.ProjectRoute(project.id, project.name)) },
-                                    )
-                                }
+                                SectionTitle("Needs you", count = attention.size + workersWaiting.sumOf { it.second.needsYouCount })
                                 workersWaiting.forEach { (c, t) ->
                                     val s by c.state.collectAsStateWithLifecycle()
                                     WorkerNeedsYou(
@@ -257,22 +225,6 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                                         onAnswer = { item, answer, label -> c.answer(item, answer, label) },
                                         onOpen = { onNavigate(ChatRoute(sessionId = s.sessionId, chatKey = c.key)) },
                                     )
-                                }
-                            }
-                        }
-                    }
-                    val shownRuns = if (improvements) com.ryderdavid.hermes.ui.improvements.homeRuns(improvementRuns, System.currentTimeMillis() / 1000.0) { run ->
-                        installedApps.isNotEmpty() && run.build?.let(installer::status) == com.ryderdavid.hermes.data.update.InstallStatus.Installed
-                    } else emptyList()
-                    if (shownRuns.isNotEmpty()) {
-                        item(key = "improvements") {
-                            Column(column, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.weight(1f)) { SectionTitle("Improvements", count = shownRuns.size) }
-                                    androidx.compose.material3.TextButton(onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.ImprovementsRoute()) }) { Text("See all") }
-                                }
-                                shownRuns.take(3).forEach { run ->
-                                    key(run.id) { com.ryderdavid.hermes.ui.improvements.ImprovementChip(run, improvementActions) }
                                 }
                             }
                         }
@@ -358,7 +310,6 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     attaching = false,
                     running = false,
                     canSend = text.text.isNotBlank(),
-                    mentions = improvements && improvementsOn && workspace.selfBuild.canAct,
                     sendOnEnter = false,
                     modelLabel = com.ryderdavid.hermes.data.models.ModelPicker.pillLabel(model, com.ryderdavid.hermes.data.models.ModelPicker.defaultName(defaultModel, models.providers)),
                     onSend = {
@@ -417,7 +368,6 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
             title = "Model for the new chat",
         )
     }
-    com.ryderdavid.hermes.ui.improvements.ImprovementOverlays(improvementActions, onNavigate)
     if (startersOpen) {
         StartersSheet(
             starters = starters,
