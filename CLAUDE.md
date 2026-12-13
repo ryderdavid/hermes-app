@@ -99,7 +99,7 @@ Run Gradle from `apps/android/`:
 cd apps/android
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug   # the checks
-./gradlew :app:assembleRelease   # release APK; signs itself via `hermes apk sign` (app-release-unsigned-signed.apk)
+./gradlew :app:assembleRelease   # release APK; signs itself via `apk-sign` (app-release-unsigned-signed.apk)
 ```
 
 - `local.properties` (gitignored) holds `sdk.dir`. A fresh worktree has none: write
@@ -113,11 +113,11 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
   the three Gradle tasks above.
 - The repository root ignores folders named `data/`; `.gitignore` here re-includes them.
   After adding a file under a `data` package, check that `git status` shows it.
-- Release signing goes through Hermes, not Gradle (since 2026-12-09). The key lives
-  outside every repository, its passwords in the macOS Keychain. Build the release,
-  then sign `app-release-unsigned.apk`. Outside Hermes chats `assembleRelease` does it
-  itself (task `hermesSignRelease`); in a Hermes chat call the `sign_apk` tool (Ryder
-  approves each signing). The signed
+- Release signing goes through the standalone `apk-sign` tool, not Gradle and not Hermes
+  (since 2026-12-13; it was `hermes apk sign`). Source: `~/Code/HomeAgentic/apk-signer`; config
+  and signing ledger: `~/.config/apk-signing`. The key lives outside every repository, its
+  passwords in the macOS Keychain. `assembleRelease` signs `app-release-unsigned.apk` itself
+  (task `hermesSignRelease`); by hand it is `apk-sign <apk>`. The signed
   file appears next to it as `app-release-unsigned-signed.apk`; its certificate
   SHA-256 must be `e0d6ddb5d4098972dcf88dfd23df5e01552874614762413ee00bb98fa405bb24`.
   Never look for, link, copy or read `key.properties` or a keystore. Gradle still

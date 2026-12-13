@@ -205,15 +205,15 @@ dependencies {
     testImplementation(libs.okhttp.mockwebserver)
 }
 
-// Release signing goes through Hermes (hermes-agent change apk-signing-helper): the key lives in a private
-// folder and the macOS Keychain, out of every repository. When Gradle has no key.properties here, a release
-// build ends by running `hermes apk sign` on each unsigned APK, which writes <name>-signed.apk beside it.
-// Inside a Hermes project chat the Hermes home is out of reach, so this step only names the APKs to pass to
-// the sign_apk tool. A failed signing keeps the unsigned APK and does not fail the build.
+// Release signing goes through the standalone `apk-sign` tool (~/Code/HomeAgentic/apk-signer; it was
+// `hermes apk sign` until 2026-12-13): the key lives in a private folder and the macOS Keychain, out of every
+// repository. When Gradle has no key.properties here, a release build ends by running `apk-sign` on each
+// unsigned APK, which writes <name>-signed.apk beside it. A failed signing keeps the unsigned APK and does
+// not fail the build.
 val gradleSignsRelease = keystoreProperties.containsKey("storeFile")
 val hermesSignRelease = tasks.register("hermesSignRelease") {
     group = "distribution"
-    description = "Sign unsigned release APKs with `hermes apk sign`."
+    description = "Sign unsigned release APKs with `apk-sign`."
     val apkDir = layout.buildDirectory.dir("outputs/apk/release")
     onlyIf { !gradleSignsRelease }
     doLast {
@@ -221,16 +221,15 @@ val hermesSignRelease = tasks.register("hermesSignRelease") {
             .listFiles { f -> f.name.endsWith("-unsigned.apk") }?.sortedBy { it.name }.orEmpty()
         if (unsigned.isEmpty()) return@doLast
         val userHome = System.getProperty("user.home")
-        val hermesHome = File(System.getenv("HERMES_HOME")?.takeIf { it.isNotBlank() } ?: "$userHome/.hermes")
-        val hermes = listOf(System.getenv("HERMES_BIN"), "$userHome/.local/bin/hermes", "/opt/homebrew/bin/hermes")
+        val signer = listOf(System.getenv("APK_SIGN_BIN"), "$userHome/.local/bin/apk-sign")
             .firstOrNull { it != null && File(it).canExecute() }
-        if (hermes == null || !File(hermesHome, "config.yaml").canRead()) {
-            logger.lifecycle("Release APK left unsigned: Hermes signing is not reachable here. " +
-                "In a Hermes chat, call the sign_apk tool with: ${unsigned.joinToString { it.path }}")
+        if (signer == null) {
+            logger.lifecycle("Release APK left unsigned: apk-sign is not installed here. " +
+                "Sign by hand with: apk-sign ${unsigned.joinToString(" ") { it.path }}")
             return@doLast
         }
         for (apk in unsigned) {
-            val proc = ProcessBuilder(hermes, "apk", "sign", apk.path).redirectErrorStream(true).start()
+            val proc = ProcessBuilder(signer, apk.path).redirectErrorStream(true).start()
             val out = proc.inputStream.bufferedReader().readText().lines()
                 .filterNot { it.isBlank() || it.contains("1Password:") }.joinToString("\n")
             if (proc.waitFor() == 0) logger.lifecycle(out) else logger.warn("${apk.name} not signed: $out")
