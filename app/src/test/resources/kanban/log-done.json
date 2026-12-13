@@ -1,0 +1,8 @@
+{
+ "task_id": "t_af5870a6",
+ "path": "/home/owner/.hermes/kanban/boards/ext-trial/logs/t_af5870a6.log",
+ "exists": true,
+ "size_bytes": 266,
+ "content": "Session: local-864e6da658f6a322a3bff9e617d22eb5b4b7f5a88d27b82ffa4f1e28a4bebf27\n\n[kanban-worker-exit] rc=0\nCreated `/work/ext-trial/hello.txt` containing `hello`, committed it (`dd7c072`), and completed task `t_af5870a6`.\n",
+ "truncated": false
+}

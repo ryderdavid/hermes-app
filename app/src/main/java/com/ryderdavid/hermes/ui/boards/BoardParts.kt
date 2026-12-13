@@ -14,20 +14,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountTree
-import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Construction
-import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.HourglassTop
-import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.TaskAlt
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.rounded.Token
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,46 +33,48 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ryderdavid.hermes.data.boards.BeadRow
-import com.ryderdavid.hermes.data.boards.BoardColumn
-import com.ryderdavid.hermes.data.boards.EpicRunSummary
-import com.ryderdavid.hermes.data.boards.LiveCard
-import com.ryderdavid.hermes.data.boards.LivePhase
+import com.ryderdavid.hermes.data.kanban.BeadLink
+import com.ryderdavid.hermes.data.kanban.BeadState
+import com.ryderdavid.hermes.data.kanban.KanbanColumn
+import com.ryderdavid.hermes.data.kanban.KanbanTask
+import com.ryderdavid.hermes.data.kanban.KanbanWorker
 import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 
 /** Board columns in the order a lane row or tab row shows them. */
-val BoardColumnOrder = listOf(BoardColumn.InProgress, BoardColumn.Ready, BoardColumn.Blocked, BoardColumn.Other, BoardColumn.Done)
+val BoardColumnOrder = listOf(KanbanColumn.InProgress, KanbanColumn.Ready, KanbanColumn.Blocked, KanbanColumn.Other, KanbanColumn.Done)
 
-fun columnLabel(column: BoardColumn) = when (column) {
-    BoardColumn.InProgress -> "In progress"
-    BoardColumn.Ready -> "Ready"
-    BoardColumn.Blocked -> "Blocked"
-    BoardColumn.Done -> "Done"
-    BoardColumn.Other -> "Other open"
+fun columnLabel(column: KanbanColumn) = when (column) {
+    KanbanColumn.InProgress -> "In progress"
+    KanbanColumn.Ready -> "Ready"
+    KanbanColumn.Blocked -> "Blocked"
+    KanbanColumn.Done -> "Done"
+    KanbanColumn.Other -> "Other open"
 }
 
-fun phaseLabel(phase: LivePhase, fallback: String) = when (phase) {
-    LivePhase.Queued -> "Queued"
-    LivePhase.Working -> "Working"
-    LivePhase.HandedOff -> "Handed off"
-    LivePhase.Verifying -> "Verifying"
-    LivePhase.Landing -> "Landing"
-    LivePhase.Landed -> "Landed"
-    LivePhase.Done -> "Done"
-    LivePhase.NeedsYou -> "Needs you"
-    LivePhase.Other -> fallback
+/** A Kanban status in words. */
+fun statusLabel(status: String) = when (status) {
+    "triage" -> "Triage"
+    "todo" -> "To do"
+    "scheduled" -> "Scheduled"
+    "ready" -> "Ready"
+    "running" -> "Running"
+    "blocked" -> "Blocked"
+    "review" -> "In review"
+    "done" -> "Done"
+    "archived" -> "Archived"
+    else -> status.replace('_', ' ').replaceFirstChar { it.uppercase() }
 }
 
-fun typeIcon(type: String?): ImageVector = when (type) {
-    "bug" -> Icons.Rounded.BugReport
-    "feature" -> Icons.Rounded.Star
-    "epic" -> Icons.Rounded.AccountTree
-    "chore" -> Icons.Rounded.Construction
-    else -> Icons.Rounded.TaskAlt
+fun beadStateLabel(state: BeadState, raw: String?) = when (state) {
+    BeadState.Open -> "open"
+    BeadState.InProgress -> "in progress"
+    BeadState.Blocked -> "blocked"
+    BeadState.Closed -> "closed"
+    BeadState.Other -> raw ?: "unknown"
 }
 
-/** "b-12 · task · P1". */
-fun issueIdLine(row: BeadRow) = listOfNotNull(row.id, row.issueType, row.priority?.let { "P$it" }).joinToString(" · ")
+/** "t_af5870a6 · P2". */
+fun cardIdLine(task: KanbanTask) = listOfNotNull(task.id, task.priority.takeIf { it != 0 }?.let { "P$it" }).joinToString(" · ")
 
 /** "updated just now", "updated 4 min ago". */
 fun updatedLabel(readAt: Long?, now: Long): String? {
@@ -87,32 +83,78 @@ fun updatedLabel(readAt: Long?, now: Long): String? {
     return if (minutes < 1) "updated just now" else "updated $minutes min ago"
 }
 
-/** The container and content colours of a phase chip, from scheme roles only. */
-@Composable
-fun phaseColors(phase: LivePhase): Pair<Color, Color> {
-    val scheme = MaterialTheme.colorScheme
-    val hermes = LocalHermesColors.current
-    return when (phase) {
-        LivePhase.Working -> scheme.primaryContainer to scheme.onPrimaryContainer
-        LivePhase.NeedsYou -> scheme.errorContainer to scheme.onErrorContainer
-        LivePhase.HandedOff, LivePhase.Verifying, LivePhase.Landing -> scheme.secondaryContainer to scheme.onSecondaryContainer
-        LivePhase.Landed, LivePhase.Done -> hermes.successContainer to hermes.onSuccessContainer
-        LivePhase.Queued, LivePhase.Other -> scheme.surfaceContainerHighest to scheme.onSurfaceVariant
+/** "40 s", "4 min", "1 h 12 min" from seconds. */
+fun durationLabel(seconds: Long): String = when {
+    seconds < 60 -> "${seconds.coerceAtLeast(0)} s"
+    seconds < 3600 -> "${seconds / 60} min"
+    else -> "${seconds / 3600} h ${(seconds % 3600) / 60} min"
+}
+
+/** What the card's worker is doing or last did, in one line. [nowMs] is the phone's clock. */
+fun runLine(task: KanbanTask, worker: KanbanWorker?, nowMs: Long): String? {
+    val now = nowMs / 1000
+    return when {
+        task.running -> {
+            val started = worker?.startedAt ?: task.currentRunStartedAt
+            listOfNotNull(
+                (worker?.profile ?: task.assignee)?.let { "Worker $it" } ?: "Worker",
+                started?.let { "running ${durationLabel(now - it)}" } ?: "running",
+                (worker?.lastHeartbeatAt ?: task.lastHeartbeatAt)?.let { "heartbeat ${durationLabel(now - it)} ago" },
+            ).joinToString(" · ")
+        }
+        task.consecutiveFailures > 0 && task.lastFailureError != null -> "Last run failed: ${task.lastFailureError}"
+        task.status == "blocked" -> task.latestSummary?.let { "Blocked: $it" } ?: task.blockKind?.let { "Blocked: ${it.replace('_', ' ')}" }
+        task.status == "ready" && task.assignee != null -> "Waiting for a worker"
+        else -> task.latestSummary
     }
 }
 
-/** A live card's phase: "Working · attempt 2". */
+/** The container and content colours of a status chip, from scheme roles only. */
 @Composable
-fun PhaseChip(card: LiveCard, modifier: Modifier = Modifier) {
-    val (container, content) = phaseColors(card.phase)
+fun statusColors(status: String): Pair<Color, Color> {
+    val scheme = MaterialTheme.colorScheme
+    val hermes = LocalHermesColors.current
+    return when (status) {
+        "running" -> scheme.primaryContainer to scheme.onPrimaryContainer
+        "blocked" -> scheme.errorContainer to scheme.onErrorContainer
+        "review" -> scheme.secondaryContainer to scheme.onSecondaryContainer
+        "done" -> hermes.successContainer to hermes.onSuccessContainer
+        else -> scheme.surfaceContainerHighest to scheme.onSurfaceVariant
+    }
+}
+
+/** A card's status: "Running · run 4" with a loading mark while a worker runs. */
+@Composable
+fun StatusChip(task: KanbanTask, modifier: Modifier = Modifier) {
+    val (container, content) = statusColors(task.status)
     Surface(shape = CircleShape, color = container, contentColor = content, modifier = modifier) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (card.live && card.phase == LivePhase.Working) {
+            if (task.running) {
                 LoadingIndicator(Modifier.size(16.dp), color = content)
                 Spacer(Modifier.width(6.dp))
             }
-            val attempt = card.attempt?.takeIf { it > 1 }?.let { " · attempt $it" }.orEmpty()
-            Text(phaseLabel(card.phase, card.phaseLabel) + attempt, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            val run = task.currentRunId?.takeIf { task.running }?.let { " · run $it" }.orEmpty()
+            Text(statusLabel(task.status) + run, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+    }
+}
+
+/** The card's bead: "ext-trial-1lq · closed". */
+@Composable
+fun BeadChip(beadId: String, state: BeadState, raw: String?, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val hermes = LocalHermesColors.current
+    val (container, content) = when (state) {
+        BeadState.Closed -> hermes.successContainer to hermes.onSuccessContainer
+        BeadState.Blocked -> scheme.errorContainer to scheme.onErrorContainer
+        BeadState.InProgress -> scheme.tertiaryContainer to scheme.onTertiaryContainer
+        else -> scheme.surfaceContainerHigh to scheme.onSurfaceVariant
+    }
+    Surface(shape = CircleShape, color = container, contentColor = content, modifier = modifier.semantics { contentDescription = "Bead $beadId, ${beadStateLabel(state, raw)}" }) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Token, null, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("$beadId · ${beadStateLabel(state, raw)}", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -126,59 +168,40 @@ private fun Meta(icon: ImageVector, text: String) {
     }
 }
 
-/** One issue on the board. */
+/** One Kanban card on the board: status, worker and run, and its bead when the bridge knows one. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun IssueCard(row: BeadRow, card: LiveCard?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val needsYou = card?.needsYou == true
+fun KanbanCardTile(task: KanbanTask, worker: KanbanWorker?, bead: BeadLink?, now: Long, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val needsYou = task.status == "blocked"
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
         color = if (needsYou) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
         contentColor = if (needsYou) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = "${row.title}, ${row.id}" },
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = "${task.title}, ${statusLabel(task.status)}, ${task.id}" },
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(typeIcon(row.issueType), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                Icon(if (task.children > 0) Icons.Rounded.AccountTree else Icons.Rounded.TaskAlt, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(issueIdLine(row), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(cardIdLine(task), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(row.title, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (card != null) PhaseChip(card)
-            val hasMeta = row.waitingOn > 0 || row.unlocks > 0 || row.assignee != null || row.labels.isNotEmpty()
+            Text(task.title, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                StatusChip(task)
+                bead?.let { BeadChip(it.beadId, it.state, it.linkState) }
+            }
+            runLine(task, worker, now)?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            val hasMeta = task.assignee != null || task.parents > 0 || task.commentCount > 0
             if (hasMeta) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (row.waitingOn > 0) Meta(Icons.Rounded.HourglassTop, "Waiting on ${row.waitingOn}")
-                    if (row.unlocks > 0) Meta(Icons.Rounded.LockOpen, "Unlocks ${row.unlocks}")
-                    row.assignee?.let { Meta(Icons.Rounded.Person, it) }
-                    row.labels.take(3).forEach { Meta(Icons.Rounded.Flag, it) }
+                    task.assignee?.let { Meta(Icons.Rounded.Person, it) }
+                    if (task.parents > 0) Meta(Icons.Rounded.HourglassTop, "Depends on ${task.parents}")
+                    if (task.commentCount > 0) Meta(Icons.Rounded.ChatBubbleOutline, "${task.commentCount}")
                 }
             }
-        }
-    }
-}
-
-/** An epic run's progress, with a filter that shows only its issues. */
-@Composable
-fun RunStrip(run: EpicRunSummary, epicTitle: String?, filtered: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, modifier = modifier) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Epic run · ${epicTitle ?: run.epicId}", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val needs = if (run.needsYou > 0) " · ${run.needsYou} need you" else ""
-                    Text("${run.done} of ${run.total} done · ${run.live} being worked on$needs", style = MaterialTheme.typography.bodySmall)
-                }
-                Spacer(Modifier.width(8.dp))
-                if (filtered) {
-                    FilledTonalButton(onClick = onToggle) { Text("Show all") }
-                } else {
-                    OutlinedButton(onClick = onToggle) { Text("Watch") }
-                }
-            }
-            val progress = if (run.total > 0) run.done.toFloat() / run.total else 0f
-            LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
         }
     }
 }

@@ -369,6 +369,7 @@ KNOWN_FORWARDERS = {
     ("data/chat/ChatEvent.kt", "rpc"),  # ChatTransport's default rpc(method, params, timeout) -> rpc(method, params)
     # REST helpers (their first argument is an HTTP verb or a path; listed under REST)
     ("core/network/DashboardApi.kt", "call"), ("core/network/GatewayApi.kt", "request"),
+    ("data/kanban/KanbanClient.kt", "request"),
 }
 
 CALLEES = ("call", "rpc", "request", "surfaceRpc", "runResult")

@@ -1,0 +1,20 @@
+{
+ "workers": [
+  {
+   "run_id": 4,
+   "task_id": "t_c78504ba",
+   "task_title": "App trial: slow card",
+   "task_status": "running",
+   "task_assignee": "default",
+   "profile": "default",
+   "worker_pid": 83747,
+   "started_at": 1797198269,
+   "claim_lock": "host.local:30379",
+   "claim_expires": 1797199176,
+   "last_heartbeat_at": 1797198276,
+   "max_runtime_seconds": 300
+  }
+ ],
+ "count": 1,
+ "checked_at": 1797198289
+}

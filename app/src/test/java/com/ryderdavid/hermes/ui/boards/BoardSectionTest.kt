@@ -1,47 +1,70 @@
 package com.ryderdavid.hermes.ui.boards
 
-import com.ryderdavid.hermes.data.boards.BeadRow
-import com.ryderdavid.hermes.data.boards.BoardColumn
-import com.ryderdavid.hermes.data.boards.BoardLoad
-import com.ryderdavid.hermes.data.boards.BoardState
-import com.ryderdavid.hermes.data.boards.ProjectBoard
+import com.ryderdavid.hermes.data.kanban.KanbanBoardState
+import com.ryderdavid.hermes.data.kanban.KanbanColumn
+import com.ryderdavid.hermes.data.kanban.KanbanLiveMode
+import com.ryderdavid.hermes.data.kanban.KanbanLoad
+import com.ryderdavid.hermes.data.kanban.KanbanTask
+import com.ryderdavid.hermes.data.kanban.ProjectBoardTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** The project page's inline board (hc-81a): which column a phone shows, and the section subtitle. */
 class BoardSectionTest {
-    private fun row(id: String, column: BoardColumn) = BeadRow(id, "Issue $id", "open", column)
+    private fun card(id: String, status: String) = KanbanTask(id, "Card $id", status)
 
-    private fun ready(vararg rows: BeadRow, readAt: Long = 1_000L) = BoardState(
-        load = BoardLoad.Ready,
-        board = ProjectBoard("p1", readAt, true, rows.toList(), doneTotal = 0, truncated = false),
+    private fun ready(vararg cards: KanbanTask, readAt: Long = 1_000L, live: KanbanLiveMode = KanbanLiveMode.Polling) = KanbanBoardState(
+        load = KanbanLoad.Ready,
+        target = ProjectBoardTarget("p1-board", "P1 board"),
+        tasks = cards.toList(),
         readAt = readAt,
+        live = live,
     )
 
-    @Test fun phoneShowsTheFirstColumnWithIssues() {
-        val state = ready(row("b-1", BoardColumn.Blocked), row("b-2", BoardColumn.Done))
-        assertEquals(BoardColumn.Blocked, defaultColumn(state, null))
+    @Test fun phoneShowsTheFirstColumnWithCards() {
+        val state = ready(card("t_1", "blocked"), card("t_2", "done"))
+        assertEquals(KanbanColumn.Blocked, defaultColumn(state, null))
     }
 
     @Test fun aChosenColumnWins() {
-        val state = ready(row("b-1", BoardColumn.Blocked))
-        assertEquals(BoardColumn.Done, defaultColumn(state, BoardColumn.Done))
+        val state = ready(card("t_1", "blocked"))
+        assertEquals(KanbanColumn.Done, defaultColumn(state, KanbanColumn.Done))
     }
 
     @Test fun emptyOrMissingBoardFallsBackToReady() {
-        assertEquals(BoardColumn.Ready, defaultColumn(null, null))
-        assertEquals(BoardColumn.Ready, defaultColumn(ready(), null))
+        assertEquals(KanbanColumn.Ready, defaultColumn(null, null))
+        assertEquals(KanbanColumn.Ready, defaultColumn(ready(), null))
     }
 
-    @Test fun subtitleCountsOpenIssuesAndAge() {
-        val state = ready(row("b-1", BoardColumn.Ready), row("b-2", BoardColumn.InProgress), row("b-3", BoardColumn.Done), readAt = 0L)
-        assertEquals("2 open · updated 3 min ago", boardSubtitle(state, now = 3 * 60_000L))
+    @Test fun subtitleNamesTheBoardCountsOpenCardsAndAge() {
+        val state = ready(card("t_1", "ready"), card("t_2", "running"), card("t_3", "done"), card("t_4", "review"), readAt = 0L)
+        assertEquals("P1 board · 3 open · updated 3 min ago", boardSubtitle(state, now = 3 * 60_000L))
+    }
+
+    @Test fun aStreamingBoardSaysLive() {
+        val state = ready(card("t_1", "running"), live = KanbanLiveMode.Streaming)
+        assertEquals("P1 board · 1 open · live", boardSubtitle(state, now = 0L))
     }
 
     @Test fun noSubtitleUntilTheBoardIsRead() {
-        assertNull(boardSubtitle(BoardState(load = BoardLoad.Loading), now = 0L))
+        assertNull(boardSubtitle(KanbanBoardState(load = KanbanLoad.Loading), now = 0L))
         assertNull(boardSubtitle(null, now = 0L))
-        assertNull(boardSubtitle(BoardState(load = BoardLoad.NoBeads), now = 0L))
+        assertNull(boardSubtitle(KanbanBoardState(load = KanbanLoad.NoBoard), now = 0L))
+    }
+
+    @Test fun statusesLandInTheAppsColumns() {
+        val state = ready(card("a", "running"), card("b", "ready"), card("c", "blocked"), card("d", "todo"), card("e", "triage"), card("f", "review"), card("g", "done"))
+        assertEquals(listOf("a"), state.cards(KanbanColumn.InProgress).map { it.id })
+        assertEquals(listOf("b"), state.cards(KanbanColumn.Ready).map { it.id })
+        assertEquals(listOf("c"), state.cards(KanbanColumn.Blocked).map { it.id })
+        assertEquals(listOf("d", "e", "f"), state.cards(KanbanColumn.Other).map { it.id })
+        assertEquals(listOf("g"), state.cards(KanbanColumn.Done).map { it.id })
+    }
+
+    @Test fun runLineSaysWhatTheCardWaitsOn() {
+        assertEquals("Blocked: need staging hostname", runLine(KanbanTask("t", "x", "blocked", latestSummary = "need staging hostname"), null, 0))
+        assertEquals("Waiting for a worker", runLine(KanbanTask("t", "x", "ready", assignee = "default"), null, 0))
+        assertEquals("Worker default · running 2 min · heartbeat 10 s ago", runLine(KanbanTask("t", "x", "running", assignee = "default", currentRunStartedAt = 1000, lastHeartbeatAt = 1110), null, 1_120_000))
     }
 }

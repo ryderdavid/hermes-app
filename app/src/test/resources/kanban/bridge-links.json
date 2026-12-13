@@ -1,0 +1,28 @@
+{
+ "links": [
+  {
+   "task_id": "t_418eb331",
+   "board": "ext-trial",
+   "store": "/work/ext-trial",
+   "bead_id": "ext-trial-wui",
+   "state": "blocked",
+   "created_at": 1797197128,
+   "updated_at": 1797197144,
+   "last_run": 3,
+   "last_note": "need staging hostname",
+   "last_error": null
+  },
+  {
+   "task_id": "t_af5870a6",
+   "board": "ext-trial",
+   "store": "/work/ext-trial",
+   "bead_id": "ext-trial-1lq",
+   "state": "completed",
+   "created_at": 1797197033,
+   "updated_at": 1797197111,
+   "last_run": 2,
+   "last_note": "Created hello.txt containing 'hello' at the repository root and committed it to git (commit dd7c072).",
+   "last_error": null
+  }
+ ]
+}

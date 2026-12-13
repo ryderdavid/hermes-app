@@ -1,0 +1,189 @@
+{
+ "task": {
+  "id": "t_af5870a6",
+  "title": "ext-trial-1lq: Add hello.txt containing hello",
+  "body": "Create a file hello.txt at the repository root whose content is the single line: hello. Commit it.\n\n---\nLinked bead: ext-trial-1lq (Beads store /work/ext-trial).\nbeads-bridge claims this bead when the worker starts, comments on it and closes it when you complete this card (kanban_complete), and comments on it and marks it blocked when you block the card. Do not run `bd close` or `bd update --claim` on it yourself.",
+  "assignee": "default",
+  "status": "done",
+  "priority": 0,
+  "created_by": "beads-bridge",
+  "created_at": 1797197033,
+  "started_at": 1797197093,
+  "completed_at": 1797197109,
+  "workspace_kind": "dir",
+  "workspace_path": "/work/ext-trial",
+  "claim_lock": null,
+  "claim_expires": null,
+  "tenant": null,
+  "branch_name": null,
+  "project_id": null,
+  "result": null,
+  "idempotency_key": "beads-bridge:ext-trial-1lq",
+  "consecutive_failures": 0,
+  "worker_pid": null,
+  "last_failure_error": null,
+  "max_runtime_seconds": 600,
+  "last_heartbeat_at": 1797197098,
+  "current_run_id": null,
+  "workflow_template_id": null,
+  "current_step_key": null,
+  "skills": null,
+  "model_override": null,
+  "provider_override": null,
+  "reasoning_effort": null,
+  "max_retries": null,
+  "goal_mode": false,
+  "goal_max_turns": null,
+  "session_id": null,
+  "block_kind": null,
+  "block_recurrences": 0,
+  "completion_contract": "local-only",
+  "scheduled_until": null,
+  "age": {
+   "created_age_seconds": 578,
+   "started_age_seconds": 518,
+   "time_to_complete_seconds": 16
+  },
+  "latest_summary": "Created hello.txt containing 'hello' at the repository root and committed it to git (commit dd7c072).",
+  "current_run_started_at": null
+ },
+ "comments": [],
+ "events": [
+  {
+   "id": 9,
+   "task_id": "t_af5870a6",
+   "kind": "created",
+   "payload": {
+    "assignee": "default",
+    "status": "ready",
+    "parents": [],
+    "creator_task_id": null,
+    "tenant": null,
+    "workspace_kind": "dir",
+    "workspace_path": "/work/ext-trial",
+    "branch_name": null,
+    "project_id": null,
+    "skills": null,
+    "goal_mode": null,
+    "model_override": null,
+    "provider_override": null
+   },
+   "created_at": 1797197033,
+   "run_id": null
+  },
+  {
+   "id": 10,
+   "task_id": "t_af5870a6",
+   "kind": "claimed",
+   "payload": {
+    "lock": "host.local:30379",
+    "expires": 1797197993,
+    "run_id": 2
+   },
+   "created_at": 1797197093,
+   "run_id": 2
+  },
+  {
+   "id": 11,
+   "task_id": "t_af5870a6",
+   "kind": "spawned",
+   "payload": {
+    "pid": 40020,
+    "started_at": "|179719709453"
+   },
+   "created_at": 1797197094,
+   "run_id": 2
+  },
+  {
+   "id": 12,
+   "task_id": "t_af5870a6",
+   "kind": "owner_admitted",
+   "payload": {
+    "db": "/home/owner/.hermes/state.db",
+    "session_id": "local-864e6da658f6a322a3bff9e617d22eb5b4b7f5a88d27b82ffa4f1e28a4bebf27",
+    "request_id": "kanban:[\"ext-trial\",\"t_af5870a6\",2]",
+    "pid": 30379,
+    "birth": 1797196873.611094
+   },
+   "created_at": 1797197095,
+   "run_id": 2
+  },
+  {
+   "id": 13,
+   "task_id": "t_af5870a6",
+   "kind": "worker_bound",
+   "payload": {
+    "pid": 40073,
+    "claim_lock": "host.local:30379",
+    "started_at": "|179719709535"
+   },
+   "created_at": 1797197096,
+   "run_id": 2
+  },
+  {
+   "id": 14,
+   "task_id": "t_af5870a6",
+   "kind": "heartbeat",
+   "payload": null,
+   "created_at": 1797197098,
+   "run_id": 2
+  },
+  {
+   "id": 15,
+   "task_id": "t_af5870a6",
+   "kind": "completed",
+   "payload": {
+    "result_len": 0,
+    "summary": "Created hello.txt containing 'hello' at the repository root and committed it to git (commit dd7c072)."
+   },
+   "created_at": 1797197109,
+   "run_id": 2
+  },
+  {
+   "id": 16,
+   "task_id": "t_af5870a6",
+   "kind": "worker_result",
+   "payload": {
+    "pid": 40073,
+    "claim_lock": "host.local:30379",
+    "exit_code": 0,
+    "last_output": "Created `/work/ext-trial/hello.txt` containing `hello`, committed it (`dd7c072`), and completed task `t_af5870a6`."
+   },
+   "created_at": 1797197113,
+   "run_id": 2
+  }
+ ],
+ "attachments": [],
+ "links": {
+  "parents": [],
+  "children": []
+ },
+ "link_tasks": [],
+ "child_results": [],
+ "runs": [
+  {
+   "id": 2,
+   "task_id": "t_af5870a6",
+   "profile": "default",
+   "step_key": null,
+   "status": "done",
+   "claim_lock": "host.local:30379",
+   "claim_expires": null,
+   "worker_pid": null,
+   "max_runtime_seconds": 600,
+   "last_heartbeat_at": 1797197098,
+   "started_at": 1797197093,
+   "ended_at": 1797197109,
+   "outcome": "completed",
+   "summary": "Created hello.txt containing 'hello' at the repository root and committed it to git (commit dd7c072).",
+   "metadata": {
+    "changed_files": [
+     "hello.txt"
+    ],
+    "commit": "dd7c072",
+    "worker_session_id": "local-864e6da658f6a322a3bff9e617d22eb5b4b7f5a88d27b82ffa4f1e28a4bebf27"
+   },
+   "error": null
+  }
+ ]
+}
