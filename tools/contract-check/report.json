@@ -1,0 +1,3714 @@
+{
+  "summary": {
+    "call_sites": 62,
+    "methods": 58,
+    "failing_call_sites": 43,
+    "failing_methods": [
+      "approval.respond",
+      "assist.branch",
+      "assist.capture",
+      "assist.capture.save",
+      "assist.merge_back",
+      "assist.mindmap.expand",
+      "assist.mindmap.from_chat",
+      "assist.notes.delete",
+      "assist.notes.get",
+      "assist.notes.list",
+      "assist.notes.put",
+      "assist.settings.get",
+      "assist.settings.set",
+      "assist.triage",
+      "assist.wiki.search",
+      "clarify.respond",
+      "client.capabilities",
+      "config.set",
+      "epic_runs.card",
+      "epic_runs.live",
+      "kanban.thread.transcript",
+      "kanban.threads",
+      "keys.list",
+      "keys.test",
+      "projects.beads",
+      "projects.beads.issue",
+      "prompt.submit",
+      "scope.decision.respond",
+      "secret.respond",
+      "session.branch",
+      "session.branch_whole",
+      "session.interrupt",
+      "session.mode.set",
+      "session.workspace.move",
+      "subagent.continue",
+      "subagent.reply",
+      "subagent.transcript",
+      "ui.canvas.apply",
+      "ui.mcp.message",
+      "ui.mcp.resource",
+      "ui.surface.action",
+      "ui.surface.get"
+    ],
+    "analysis_gaps": 0,
+    "gated": [],
+    "gateway": "/Users/ryder/.hermes/hermes-agent",
+    "socket_methods_served": 287
+  },
+  "socket_calls": [
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/core/network/GatewaySocket.kt",
+      "line": 264,
+      "method": "client.capabilities",
+      "method_source": "literal",
+      "route": "GatewaySocket.call (connect) (scoped = false)",
+      "app_keys": {
+        "server_requests": "always",
+        "surfaces": "conditional"
+      },
+      "sent_keys": {
+        "server_requests": "always",
+        "surfaces": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "`surfaces` from ClientCapabilities.register at data/surfaces/SurfaceSettings.kt:60"
+      ],
+      "snippet": "call(\"client.capabilities\", buildJsonObject { put(\"server_requests\", true); extras.forEach { (k, v) -> put(k, v) } }, timeoutMs = 3_000, scoped = false)",
+      "check": {
+        "method": "client.capabilities",
+        "served_by": "legacy",
+        "contract": "shared",
+        "rejected": [
+          "surfaces"
+        ],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "rejected keys",
+        "detail": [
+          "served by the legacy sidecar fallback (authority answers -32601 first)",
+          "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse",
+          "refused only when the app includes these conditional keys: surfaces"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "client",
+          "desktop_local",
+          "device",
+          "server_requests"
+        ],
+        "required_keys": []
+      },
+      "verdict": "rejected keys",
+      "detail": [
+        "served by the legacy sidecar fallback (authority answers -32601 first)",
+        "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse",
+        "refused only when the app includes these conditional keys: surfaces"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/core/network/GatewaySocket.kt",
+      "line": 165,
+      "method": "gateway.ping",
+      "method_source": "raw frame literal",
+      "route": "raw ws.send (no profile; any answering frame counts as alive)",
+      "app_keys": {},
+      "sent_keys": {},
+      "undetermined": [],
+      "notes": [],
+      "snippet": ".send(\"\"\"{\"jsonrpc\":\"2.0\",\"id\":\"probe-$sentAt\",\"method\":\"gateway.ping\",\"params\":{}}\"\"\"",
+      "check": {
+        "method": "gateway.ping",
+        "served_by": "ws-loop",
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "answered by the /api/ws read loop itself (tui_gateway/ws.py), params ignored"
+        ]
+      },
+      "verdict": "ok",
+      "detail": [
+        "answered by the /api/ws read loop itself (tui_gateway/ws.py), params ignored"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/core/network/GatewaySocket.kt",
+      "line": 281,
+      "method": "gateway.ping",
+      "method_source": "raw frame literal",
+      "route": "raw ws.send (no profile; any answering frame counts as alive)",
+      "app_keys": {},
+      "sent_keys": {},
+      "undetermined": [],
+      "notes": [],
+      "snippet": ".send(\"\"\"{\"jsonrpc\":\"2.0\",\"id\":\"heartbeat-${n++}\",\"method\":\"gateway.ping\",\"params\":{}}\"\"\"",
+      "check": {
+        "method": "gateway.ping",
+        "served_by": "ws-loop",
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "answered by the /api/ws read loop itself (tui_gateway/ws.py), params ignored"
+        ]
+      },
+      "verdict": "ok",
+      "detail": [
+        "answered by the /api/ws read loop itself (tui_gateway/ws.py), params ignored"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/assist/AssistClient.kt",
+      "line": 43,
+      "method": "assist.settings.get",
+      "method_source": "literal",
+      "route": "AssistService rpc = Workspace lambda -> GatewaySocket.call",
+      "app_keys": {},
+      "sent_keys": {
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "rpc(\"assist.settings.get\", JsonObject(emptyMap()), 15_000)",
+      "check": {
+        "method": "assist.settings.get",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true,
+      "live_probe": {
+        "error_code": -32601,
+        "message": "unknown method: assist.settings.get \u2014 not available on this Hermes backend",
+        "reason": "unknown_method"
+      }
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/assist/AssistClient.kt",
+      "line": 59,
+      "method": "assist.settings.set",
+      "method_source": "literal",
+      "route": "AssistService rpc = Workspace lambda -> GatewaySocket.call",
+      "app_keys": {
+        "enrich": "conditional",
+        "capture": "conditional",
+        "route": "conditional"
+      },
+      "sent_keys": {
+        "enrich": "conditional",
+        "capture": "conditional",
+        "route": "conditional",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "`changes` is a parameter of update(); keys from its 3 caller(s): data/assist/AssistClient.kt:63, data/assist/AssistClient.kt:65, data/assist/AssistClient.kt:67"
+      ],
+      "snippet": "rpc(\"assist.settings.set\", changes, 20_000)",
+      "check": {
+        "method": "assist.settings.set",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/assist/AssistClient.kt",
+      "line": 77,
+      "method": "assist.wiki.search",
+      "method_source": "literal",
+      "route": "AssistService rpc = Workspace lambda -> GatewaySocket.call",
+      "app_keys": {
+        "query": "always",
+        "limit": "always"
+      },
+      "sent_keys": {
+        "query": "always",
+        "limit": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "rpc(\"assist.wiki.search\", buildJsonObject { put(\"query\", query); put(\"limit\", limit) }, 15_000)",
+      "check": {
+        "method": "assist.wiki.search",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true,
+      "live_probe": {
+        "error_code": -32601,
+        "message": "unknown method: assist.wiki.search \u2014 not available on this Hermes backend",
+        "reason": "unknown_method"
+      }
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/assist/AssistClient.kt",
+      "line": 103,
+      "method": "assist.triage",
+      "method_source": "literal",
+      "route": "ChatAssist rpc = ChatController lambda -> SocketChatTransport.rpc -> GatewaySocket.call (adds session_id)",
+      "app_keys": {
+        "text": "always",
+        "want": "always",
+        "attachments": "always",
+        "code_session": "always"
+      },
+      "sent_keys": {
+        "text": "always",
+        "want": "always",
+        "attachments": "always",
+        "code_session": "always",
+        "session_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "`params` is the local value at line 96"
+      ],
+      "snippet": "rpc(\"assist.triage\", params, deadlineMs)",
+      "check": {
+        "method": "assist.triage",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/assist/AssistClient.kt",
+      "line": 113,
+      "method": "assist.branch",
+      "method_source": "literal",
+      "route": "ChatAssist rpc = ChatController lambda -> SocketChatTransport.rpc -> GatewaySocket.call (adds session_id)",
+      "app_keys": {
+        "text": "always",
+        "title": "conditional",
+        "idempotency_key": "always"
+      },
+      "sent_keys": {
+        "text": "always",
+        "title": "conditional",
+        "idempotency_key": "always",
+        "session_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "rpc( \"assist.branch\", buildJsonObject { put(\"text\", text); title?.let { put(\"title\", it) }; put(\"idempotency_key\", idempotencyKey) },",
+      "check": {
+        "method": "assist.branch",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/assist/AssistClient.kt",
+      "line": 125,
+      "method": "assist.merge_back",
+      "method_source": "literal",
+      "route": "ChatAssist rpc = ChatController lambda -> SocketChatTransport.rpc -> GatewaySocket.call (adds session_id)",
+      "app_keys": {
+        "parent_session_id": "always"
+      },
+      "sent_keys": {
+        "parent_session_id": "always",
+        "session_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "rpc(\"assist.merge_back\", buildJsonObject { put(\"parent_session_id\", parentSessionId) }, 45_000)",
+      "check": {
+        "method": "assist.merge_back",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/assist/AssistClient.kt",
+      "line": 127,
+      "method": "assist.capture",
+      "method_source": "literal",
+      "route": "ChatAssist rpc = ChatController lambda -> SocketChatTransport.rpc -> GatewaySocket.call (adds session_id)",
+      "app_keys": {},
+      "sent_keys": {
+        "session_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "rpc(\"assist.capture\", JsonObject(emptyMap()), 45_000)",
+      "check": {
+        "method": "assist.capture",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/assist/AssistClient.kt",
+      "line": 138,
+      "method": "assist.capture.save",
+      "method_source": "literal",
+      "route": "ChatAssist rpc = ChatController lambda -> SocketChatTransport.rpc -> GatewaySocket.call (adds session_id)",
+      "app_keys": {
+        "items": "always"
+      },
+      "sent_keys": {
+        "items": "always",
+        "session_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "`body` is the local value at line 130"
+      ],
+      "snippet": "rpc(\"assist.capture.save\", body, 30_000)",
+      "check": {
+        "method": "assist.capture.save",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/assist/AssistClient.kt",
+      "line": 146,
+      "method": "assist.mindmap.from_chat",
+      "method_source": "literal",
+      "route": "ChatAssist rpc = ChatController lambda -> SocketChatTransport.rpc -> GatewaySocket.call (adds session_id)",
+      "app_keys": {},
+      "sent_keys": {
+        "session_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "rpc(\"assist.mindmap.from_chat\", JsonObject(emptyMap()), 60_000)",
+      "check": {
+        "method": "assist.mindmap.from_chat",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/boards/ProjectBoardClient.kt",
+      "line": 29,
+      "method": "projects.beads",
+      "method_source": "literal",
+      "route": "ProjectBoardClient.request -> GatewaySocket.call",
+      "app_keys": {
+        "id": "always"
+      },
+      "sent_keys": {
+        "id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "request(\"projects.beads\", buildJsonObject { put(\"id\", projectId) })",
+      "check": {
+        "method": "projects.beads",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true,
+      "live_probe": {
+        "error_code": -32601,
+        "message": "unknown method: projects.beads \u2014 not available on this Hermes backend",
+        "reason": "unknown_method"
+      }
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/boards/ProjectBoardClient.kt",
+      "line": 32,
+      "method": "projects.beads.issue",
+      "method_source": "literal",
+      "route": "ProjectBoardClient.request -> GatewaySocket.call",
+      "app_keys": {
+        "id": "always",
+        "issue_id": "always"
+      },
+      "sent_keys": {
+        "id": "always",
+        "issue_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "request(\"projects.beads.issue\", buildJsonObject { put(\"id\", projectId); put(\"issue_id\", issueId) })",
+      "check": {
+        "method": "projects.beads.issue",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true,
+      "live_probe": {
+        "error_code": -32601,
+        "message": "unknown method: projects.beads.issue \u2014 not available on this Hermes backend",
+        "reason": "unknown_method"
+      }
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/boards/ProjectBoardClient.kt",
+      "line": 35,
+      "method": "epic_runs.live",
+      "method_source": "literal",
+      "route": "ProjectBoardClient.request -> GatewaySocket.call",
+      "app_keys": {
+        "id": "always"
+      },
+      "sent_keys": {
+        "id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "request(\"epic_runs.live\", buildJsonObject { put(\"id\", projectId) })",
+      "check": {
+        "method": "epic_runs.live",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true,
+      "live_probe": {
+        "error_code": -32601,
+        "message": "unknown method: epic_runs.live \u2014 not available on this Hermes backend",
+        "reason": "unknown_method"
+      }
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/boards/ProjectBoardClient.kt",
+      "line": 41,
+      "method": "epic_runs.card",
+      "method_source": "literal",
+      "route": "ProjectBoardClient.request -> GatewaySocket.call",
+      "app_keys": {
+        "id": "always",
+        "run_id": "always",
+        "issue_id": "always"
+      },
+      "sent_keys": {
+        "id": "always",
+        "run_id": "always",
+        "issue_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "request(\"epic_runs.card\", buildJsonObject { put(\"id\", projectId); put(\"run_id\", runId); put(\"issue_id\", issueId) })",
+      "check": {
+        "method": "epic_runs.card",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true,
+      "live_probe": {
+        "error_code": -32601,
+        "message": "unknown method: epic_runs.card \u2014 not available on this Hermes backend",
+        "reason": "unknown_method"
+      }
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/ChatController.kt",
+      "line": 171,
+      "method": "ui.surface.get",
+      "method_source": "constant SurfaceRpc.GET",
+      "route": "ChatController.surfaceRpc -> SocketChatTransport.rpc -> GatewaySocket.call (adds session_id)",
+      "app_keys": {
+        "surface_id": "always"
+      },
+      "sent_keys": {
+        "surface_id": "always",
+        "session_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "surfaceRpc(com.ryderdavid.hermes.data.surfaces.SurfaceRpc.GET, kotlinx.serialization.json.buildJsonObject { put(\"surface_id\", kotlinx.serialization.json.JsonPri",
+      "check": {
+        "method": "ui.surface.get",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true,
+      "live_probe": {
+        "error_code": -32601,
+        "message": "unknown method: ui.surface.get \u2014 not available on this Hermes backend",
+        "reason": "unknown_method"
+      }
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/ChatController.kt",
+      "line": 517,
+      "method": "session.branch_whole",
+      "method_source": "literal",
+      "route": "SocketChatTransport.rpc -> GatewaySocket.call (adds session_id)",
+      "app_keys": {
+        "idempotency_key": "always",
+        "through_message_id": "conditional"
+      },
+      "sent_keys": {
+        "idempotency_key": "always",
+        "through_message_id": "conditional",
+        "session_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "`params` is the local value at line 512"
+      ],
+      "snippet": "rpc(\"session.branch_whole\", params)",
+      "check": {
+        "method": "session.branch_whole",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "the legacy sidecar has it, but ws_legacy_fallback refuses the fallback (session-owned namespace or process-global verb): -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "the legacy sidecar has it, but ws_legacy_fallback refuses the fallback (session-owned namespace or process-global verb): -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/ChatController.kt",
+      "line": 520,
+      "method": "session.branch",
+      "method_source": "literal",
+      "route": "SocketChatTransport.rpc -> GatewaySocket.call (adds session_id)",
+      "app_keys": {
+        "idempotency_key": "always",
+        "through_message_id": "conditional"
+      },
+      "sent_keys": {
+        "idempotency_key": "always",
+        "through_message_id": "conditional",
+        "session_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "`params` is the local value at line 512"
+      ],
+      "snippet": "rpc(\"session.branch\", params)",
+      "check": {
+        "method": "session.branch",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "the legacy sidecar has it, but ws_legacy_fallback refuses the fallback (session-owned namespace or process-global verb): -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "the legacy sidecar has it, but ws_legacy_fallback refuses the fallback (session-owned namespace or process-global verb): -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
+      "line": 94,
+      "method": "session.create",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "model": "conditional",
+        "project_id": "conditional"
+      },
+      "sent_keys": {
+        "model": "conditional",
+        "project_id": "conditional",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call( \"session.create\", buildJsonObject { if (model != null) put(\"model\", model) // Without a project th",
+      "check": {
+        "method": "session.create",
+        "served_by": "authority",
+        "contract": "canonical",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "`profile` is stripped by dispatch for this method",
+          "canonical contract: unknown/missing keys answer 4001 invalid_params before the handler"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "accept_hooks",
+          "api_key",
+          "base_url",
+          "checkpoints",
+          "client",
+          "client_env",
+          "cwd",
+          "cwd_explicit",
+          "editor",
+          "follow_profile_config",
+          "hidden",
+          "ignore_rules",
+          "ignore_user_config",
+          "max_turns",
+          "model",
+          "pass_session_id",
+          "profile",
+          "project_id",
+          "provider",
+          "reasoning",
+          "request_id",
+          "row_cwd",
+          "run_budget",
+          "safe_mode",
+          "service_tier",
+          "skills",
+          "source",
+          "title",
+          "toolsets",
+          "verbose",
+          "yolo"
+        ],
+        "required_keys": []
+      },
+      "verdict": "ok",
+      "detail": [
+        "`profile` is stripped by dispatch for this method",
+        "canonical contract: unknown/missing keys answer 4001 invalid_params before the handler"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
+      "line": 111,
+      "method": "session.resume",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "session_id": "always",
+        "omit_messages": "always",
+        "defer_history": "always"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "omit_messages": "always",
+        "defer_history": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call( \"session.resume\", buildJsonObject { put(\"session_id\", stored); put(\"omit_messages\", true); put(\"defer_history\", tr",
+      "check": {
+        "method": "session.resume",
+        "served_by": "authority",
+        "contract": "canonical",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "`profile` is stripped by dispatch for this method",
+          "canonical contract: unknown/missing keys answer 4001 invalid_params before the handler"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "api_key",
+          "cols",
+          "defer_history",
+          "display_projection",
+          "editor",
+          "latest",
+          "omit_messages",
+          "profile",
+          "session_id",
+          "source",
+          "title",
+          "workspace"
+        ],
+        "required_keys": []
+      },
+      "verdict": "ok",
+      "detail": [
+        "`profile` is stripped by dispatch for this method",
+        "canonical contract: unknown/missing keys answer 4001 invalid_params before the handler"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
+      "line": 168,
+      "method": "file.attach",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "session_id": "always",
+        "name": "always",
+        "path": "always",
+        "data_url": "always"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "name": "always",
+        "path": "always",
+        "data_url": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call( \"file.attach\", buildJsonObject { put(\"session_id\", sid); put(\"name\", a.name); put(\"path\", \"\"); put(\"data_url\", a.d",
+      "check": {
+        "method": "file.attach",
+        "served_by": "authority",
+        "contract": "shared",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks",
+          "handler refuses keys outside {data_url, name, path, profile, session_id, staged_upload} (gateway/session_ancillary.py)"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "data_url",
+          "name",
+          "path",
+          "profile",
+          "session_id",
+          "staged_upload"
+        ],
+        "required_keys": [
+          "session_id"
+        ]
+      },
+      "verdict": "ok",
+      "detail": [
+        "authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks",
+        "handler refuses keys outside {data_url, name, path, profile, session_id, staged_upload} (gateway/session_ancillary.py)"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
+      "line": 178,
+      "method": "prompt.submit",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "session_id": "always",
+        "text": "always",
+        "submission_id": "always",
+        "route": "conditional"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "text": "always",
+        "submission_id": "always",
+        "route": "conditional",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"prompt.submit\", buildJsonObject { put(\"session_id\", sid); put(\"text\", full); put(\"submission_id\", submissionId); route?.let { put(\"route\", it) } }, timeou",
+      "check": {
+        "method": "prompt.submit",
+        "served_by": "authority",
+        "contract": "canonical",
+        "rejected": [
+          "route"
+        ],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "rejected keys",
+        "detail": [
+          "`profile` is stripped by dispatch for this method",
+          "canonical contract: unknown/missing keys answer 4001 invalid_params before the handler",
+          "refused only when the app includes these conditional keys: route"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "api_text",
+          "attachments",
+          "clarify_batch",
+          "display_kind",
+          "finite",
+          "hermes_launched",
+          "input_id",
+          "interrupted",
+          "model_override",
+          "profile",
+          "queued",
+          "session_id",
+          "submission_id",
+          "surface",
+          "text",
+          "title_preview",
+          "turn_author",
+          "unattended",
+          "voice_aside",
+          "voice_context",
+          "voice_turn"
+        ],
+        "required_keys": [
+          "session_id",
+          "text"
+        ]
+      },
+      "verdict": "rejected keys",
+      "detail": [
+        "`profile` is stripped by dispatch for this method",
+        "canonical contract: unknown/missing keys answer 4001 invalid_params before the handler",
+        "refused only when the app includes these conditional keys: route"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
+      "line": 189,
+      "method": "session.interrupt",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "session_id": "always"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"session.interrupt\", buildJsonObject { put(\"session_id\", sid) })",
+      "check": {
+        "method": "session.interrupt",
+        "served_by": "authority",
+        "contract": "canonical",
+        "rejected": [],
+        "missing": [
+          "execution_generation"
+        ],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "missing required keys",
+        "detail": [
+          "`profile` is stripped by dispatch for this method",
+          "canonical override of a shared name: the canonical contract marks execution_generation required; dispatch leaves that refusal to the handler (e.g. session.interrupt without execution_generation answers 4001 stale_generation)",
+          "canonical contract: unknown/missing keys answer 4001 invalid_params before the handler"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "execution_generation",
+          "hold_queue",
+          "profile",
+          "session_id"
+        ],
+        "required_keys": [
+          "execution_generation",
+          "session_id"
+        ]
+      },
+      "verdict": "missing required keys",
+      "detail": [
+        "`profile` is stripped by dispatch for this method",
+        "canonical override of a shared name: the canonical contract marks execution_generation required; dispatch leaves that refusal to the handler (e.g. session.interrupt without execution_generation answers 4001 stale_generation)",
+        "canonical contract: unknown/missing keys answer 4001 invalid_params before the handler"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
+      "line": 198,
+      "method": "approval.respond",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "session_id": "always",
+        "choice": "always"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "choice": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"approval.respond\", buildJsonObject { put(\"session_id\", sid); put(\"choice\", answer.choice) })",
+      "check": {
+        "method": "approval.respond",
+        "served_by": "authority",
+        "contract": "canonical",
+        "rejected": [],
+        "missing": [
+          "execution_generation",
+          "prompt_id"
+        ],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "missing required keys",
+        "detail": [
+          "`profile` is stripped by dispatch for this method",
+          "canonical override of a shared name: the canonical contract marks execution_generation, prompt_id required; dispatch leaves that refusal to the handler (e.g. session.interrupt without execution_generation answers 4001 stale_generation)",
+          "canonical contract: unknown/missing keys answer 4001 invalid_params before the handler",
+          "handler requires exactly {choice, execution_generation, prompt_id, session_id} (gateway/session_controls.py); else 4001 invalid_params"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "choice",
+          "execution_generation",
+          "profile",
+          "prompt_id",
+          "session_id"
+        ],
+        "required_keys": [
+          "choice",
+          "execution_generation",
+          "prompt_id",
+          "session_id"
+        ]
+      },
+      "verdict": "missing required keys",
+      "detail": [
+        "`profile` is stripped by dispatch for this method",
+        "canonical override of a shared name: the canonical contract marks execution_generation, prompt_id required; dispatch leaves that refusal to the handler (e.g. session.interrupt without execution_generation answers 4001 stale_generation)",
+        "canonical contract: unknown/missing keys answer 4001 invalid_params before the handler",
+        "handler requires exactly {choice, execution_generation, prompt_id, session_id} (gateway/session_controls.py); else 4001 invalid_params"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
+      "line": 203,
+      "method": "secret.respond",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "request_id": "always",
+        "value": "always"
+      },
+      "sent_keys": {
+        "request_id": "always",
+        "value": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"secret.respond\", buildJsonObject { put(\"request_id\", request.requestId); put(\"value\", answer.value.orEmpty()) })",
+      "check": {
+        "method": "secret.respond",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
+      "line": 216,
+      "method": "scope.decision.respond",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "request_id": "always",
+        "decision": "always",
+        "revision": "conditional",
+        "chosen_project_id": "conditional",
+        "session_id": "always"
+      },
+      "sent_keys": {
+        "request_id": "always",
+        "decision": "always",
+        "revision": "conditional",
+        "chosen_project_id": "conditional",
+        "session_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "`payload` is the local value at line 206"
+      ],
+      "snippet": "call(\"scope.decision.respond\", JsonObject(payload + (\"session_id\" to kotlinx.serialization.json.JsonPrimitive(sid))))",
+      "check": {
+        "method": "scope.decision.respond",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
+      "line": 232,
+      "method": "clarify.respond",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "request_id": "always",
+        "answer": "always",
+        "question_id": "conditional"
+      },
+      "sent_keys": {
+        "request_id": "always",
+        "answer": "always",
+        "question_id": "conditional",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call( \"clarify.respond\", buildJsonObject { put(\"request_id\", request.requestId); put",
+      "check": {
+        "method": "clarify.respond",
+        "served_by": "authority",
+        "contract": "canonical",
+        "rejected": [
+          "question_id",
+          "request_id"
+        ],
+        "missing": [
+          "execution_generation",
+          "prompt_id",
+          "session_id"
+        ],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "rejected keys",
+        "detail": [
+          "`profile` is stripped by dispatch for this method",
+          "canonical contract: unknown/missing keys answer 4001 invalid_params before the handler",
+          "handler requires exactly {answer, execution_generation, prompt_id, session_id} (gateway/session_controls.py); else 4001 invalid_params",
+          "refused only when the app includes these conditional keys: question_id"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "answer",
+          "execution_generation",
+          "prompt_id",
+          "session_id"
+        ],
+        "required_keys": [
+          "answer",
+          "execution_generation",
+          "prompt_id",
+          "session_id"
+        ]
+      },
+      "verdict": "rejected keys",
+      "detail": [
+        "`profile` is stripped by dispatch for this method",
+        "canonical contract: unknown/missing keys answer 4001 invalid_params before the handler",
+        "handler requires exactly {answer, execution_generation, prompt_id, session_id} (gateway/session_controls.py); else 4001 invalid_params",
+        "refused only when the app includes these conditional keys: question_id"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
+      "line": 247,
+      "method": "config.set",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "session_id": "always",
+        "key": "always",
+        "value": "always"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "key": "always",
+        "value": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"config.set\", buildJsonObject { put(\"session_id\", sid); put(\"key\", \"model\"); put(\"value\", value) })",
+      "check": {
+        "method": "config.set",
+        "served_by": "authority",
+        "contract": "canonical",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "refused value",
+        "detail": [
+          "canonical contract: unknown/missing keys answer 4001 invalid_params before the handler",
+          "handler refuses keys outside {key, profile, session_id, value} (gateway/session_tui_config.py)",
+          "key=\"model\" -> 4001 use_session_mutation_model (a model pick is session.mutate operation=model) (gateway/session_busy_controls.py)"
+        ],
+        "value_refusals": [
+          "key=\"model\" -> 4001 use_session_mutation_model (a model pick is session.mutate operation=model) (gateway/session_busy_controls.py)"
+        ],
+        "declared_keys": [
+          "confirm_expensive_model",
+          "key",
+          "profile",
+          "scope",
+          "session_id",
+          "value"
+        ],
+        "required_keys": [
+          "key"
+        ]
+      },
+      "verdict": "refused value",
+      "detail": [
+        "canonical contract: unknown/missing keys answer 4001 invalid_params before the handler",
+        "handler refuses keys outside {key, profile, session_id, value} (gateway/session_tui_config.py)",
+        "key=\"model\" -> 4001 use_session_mutation_model (a model pick is session.mutate operation=model) (gateway/session_busy_controls.py)"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/files/ProjectFolders.kt",
+      "line": 147,
+      "method": "projects.create",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "name": "always",
+        "description": "conditional",
+        "primary_path": "conditional",
+        "folders": "conditional"
+      },
+      "sent_keys": {
+        "name": "always",
+        "description": "conditional",
+        "primary_path": "conditional",
+        "folders": "conditional",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"projects.create\", buildJsonObject { put(\"name\", name.trim()) description?.takeIf { it.isNotBlank() }?.let { put(\"description\", it.trim())",
+      "check": {
+        "method": "projects.create",
+        "served_by": "legacy",
+        "contract": "shared",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "served by the legacy sidecar fallback (authority answers -32601 first)",
+          "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "board_slug",
+          "color",
+          "description",
+          "folders",
+          "icon",
+          "name",
+          "primary_path",
+          "profile",
+          "slug",
+          "use"
+        ],
+        "required_keys": [
+          "name"
+        ]
+      },
+      "verdict": "ok",
+      "detail": [
+        "served by the legacy sidecar fallback (authority answers -32601 first)",
+        "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/files/ProjectFolders.kt",
+      "line": 162,
+      "method": "projects.add_folder",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "id": "always",
+        "path": "always",
+        "label": "always",
+        "is_primary": "always"
+      },
+      "sent_keys": {
+        "id": "always",
+        "path": "always",
+        "label": "always",
+        "is_primary": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"projects.add_folder\", buildJsonObject { put(\"id\", created.id); put(\"path\", folder); put(\"label\", created.name); put(\"is_primary\", true)",
+      "check": {
+        "method": "projects.add_folder",
+        "served_by": "legacy",
+        "contract": "shared",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "served by the legacy sidecar fallback (authority answers -32601 first)",
+          "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "id",
+          "is_primary",
+          "label",
+          "path",
+          "profile"
+        ],
+        "required_keys": [
+          "id",
+          "path"
+        ]
+      },
+      "verdict": "ok",
+      "detail": [
+        "served by the legacy sidecar fallback (authority answers -32601 first)",
+        "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/mindmap/GatewayMindMaps.kt",
+      "line": 30,
+      "method": "assist.notes.list",
+      "method_source": "literal",
+      "route": "GatewayMindMapStore.call -> AppContainer.mindMapRpc -> AssistService.call -> GatewaySocket.call",
+      "app_keys": {
+        "kind": "always"
+      },
+      "sent_keys": {
+        "kind": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"assist.notes.list\", buildJsonObject { put(\"kind\", \"mindmap\") })",
+      "check": {
+        "method": "assist.notes.list",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true,
+      "live_probe": {
+        "error_code": -32601,
+        "message": "unknown method: assist.notes.list \u2014 not available on this Hermes backend",
+        "reason": "unknown_method"
+      }
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/mindmap/GatewayMindMaps.kt",
+      "line": 40,
+      "method": "assist.notes.get",
+      "method_source": "literal",
+      "route": "GatewayMindMapStore.call -> AppContainer.mindMapRpc -> AssistService.call -> GatewaySocket.call",
+      "app_keys": {
+        "kind": "always",
+        "name": "always"
+      },
+      "sent_keys": {
+        "kind": "always",
+        "name": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"assist.notes.get\", buildJsonObject { put(\"kind\", \"mindmap\"); put(\"name\", name) })",
+      "check": {
+        "method": "assist.notes.get",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true,
+      "live_probe": {
+        "error_code": -32601,
+        "message": "unknown method: assist.notes.get \u2014 not available on this Hermes backend",
+        "reason": "unknown_method"
+      }
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/mindmap/GatewayMindMaps.kt",
+      "line": 47,
+      "method": "assist.notes.put",
+      "method_source": "literal",
+      "route": "GatewayMindMapStore.call -> AppContainer.mindMapRpc -> AssistService.call -> GatewaySocket.call",
+      "app_keys": {
+        "kind": "always",
+        "name": "always",
+        "content": "always",
+        "base_hash": "conditional"
+      },
+      "sent_keys": {
+        "kind": "always",
+        "name": "always",
+        "content": "always",
+        "base_hash": "conditional",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"assist.notes.put\", buildJsonObject { put(\"kind\", \"mindmap\"); put(\"name\", name); put(\"content\", content) if (baseHash != null) put(",
+      "check": {
+        "method": "assist.notes.put",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/mindmap/GatewayMindMaps.kt",
+      "line": 62,
+      "method": "assist.notes.delete",
+      "method_source": "literal",
+      "route": "GatewayMindMapStore.call -> AppContainer.mindMapRpc -> AssistService.call -> GatewaySocket.call",
+      "app_keys": {
+        "kind": "always",
+        "name": "always"
+      },
+      "sent_keys": {
+        "kind": "always",
+        "name": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"assist.notes.delete\", buildJsonObject { put(\"kind\", \"mindmap\"); put(\"name\", name) })",
+      "check": {
+        "method": "assist.notes.delete",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/mindmap/GatewayMindMaps.kt",
+      "line": 111,
+      "method": "assist.mindmap.expand",
+      "method_source": "literal",
+      "route": "AppContainer.mindMapRpc -> AssistService.call -> GatewaySocket.call",
+      "app_keys": {
+        "root": "always",
+        "path": "always",
+        "siblings": "always",
+        "children": "always"
+      },
+      "sent_keys": {
+        "root": "always",
+        "path": "always",
+        "siblings": "always",
+        "children": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "rpc(\"assist.mindmap.expand\", buildJsonObject { put(\"root\", root); put(\"path\", strings(path)); put(\"siblings\", strings(siblings)); put(\"children\", st",
+      "check": {
+        "method": "assist.mindmap.expand",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/mindmap/GatewayMindMaps.kt",
+      "line": 121,
+      "method": "assist.mindmap.from_chat",
+      "method_source": "literal",
+      "route": "AppContainer.mindMapRpc -> AssistService.call -> GatewaySocket.call",
+      "app_keys": {
+        "session_id": "always"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "rpc(\"assist.mindmap.from_chat\", buildJsonObject { put(\"session_id\", sessionId) }, 60_000)",
+      "check": {
+        "method": "assist.mindmap.from_chat",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/surfaces/SurfaceActions.kt",
+      "line": 33,
+      "method": "ui.surface.action",
+      "method_source": "constant SurfaceRpc.ACTION",
+      "route": "SurfaceActions.rpc = ChatController::surfaceRpc -> SocketChatTransport.rpc (adds session_id)",
+      "app_keys": {
+        "session_id": "conditional",
+        "surface_id": "always",
+        "revision": "always",
+        "action": "always",
+        "request_id": "always",
+        "context": "always"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "surface_id": "always",
+        "revision": "always",
+        "action": "always",
+        "request_id": "always",
+        "context": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "params built by SurfaceActionWire.params() at data/surfaces/SurfaceWire.kt:451",
+        "`params` is the local value at line 31"
+      ],
+      "snippet": "rpc(SurfaceRpc.ACTION, params)",
+      "check": {
+        "method": "ui.surface.action",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/threads/ThreadsGateway.kt",
+      "line": 55,
+      "method": "subagent.list",
+      "method_source": "constant ThreadRpc.LIST",
+      "route": "SocketThreadsGateway.call -> GatewaySocket.call",
+      "app_keys": {
+        "session_id": "always"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "params built by scoped() at data/threads/ThreadsGateway.kt:50"
+      ],
+      "snippet": "call(ThreadRpc.LIST, scoped())",
+      "check": {
+        "method": "subagent.list",
+        "served_by": "authority",
+        "contract": "shared",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "profile",
+          "session_id"
+        ],
+        "required_keys": [
+          "session_id"
+        ]
+      },
+      "verdict": "ok",
+      "detail": [
+        "authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/threads/ThreadsGateway.kt",
+      "line": 57,
+      "method": "delegation.status",
+      "method_source": "constant ThreadRpc.DELEGATION_STATUS",
+      "route": "SocketThreadsGateway.call -> GatewaySocket.call",
+      "app_keys": {},
+      "sent_keys": {
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(ThreadRpc.DELEGATION_STATUS, JsonObject(emptyMap()))",
+      "check": {
+        "method": "delegation.status",
+        "served_by": "legacy",
+        "contract": "shared",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "served by the legacy sidecar fallback (authority answers -32601 first)",
+          "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "profile"
+        ],
+        "required_keys": []
+      },
+      "verdict": "ok",
+      "detail": [
+        "served by the legacy sidecar fallback (authority answers -32601 first)",
+        "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/threads/ThreadsGateway.kt",
+      "line": 60,
+      "method": "delegation.pause",
+      "method_source": "constant ThreadRpc.DELEGATION_PAUSE",
+      "route": "SocketThreadsGateway.call -> GatewaySocket.call",
+      "app_keys": {
+        "paused": "always"
+      },
+      "sent_keys": {
+        "paused": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(ThreadRpc.DELEGATION_PAUSE, buildJsonObject { put(\"paused\", paused) })",
+      "check": {
+        "method": "delegation.pause",
+        "served_by": "authority",
+        "contract": "shared",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks",
+          "handler refuses keys outside {paused, profile, session_id} (gateway/session_tui_ops.py)"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "paused",
+          "profile"
+        ],
+        "required_keys": []
+      },
+      "verdict": "ok",
+      "detail": [
+        "authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks",
+        "handler refuses keys outside {paused, profile, session_id} (gateway/session_tui_ops.py)"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/threads/ThreadsGateway.kt",
+      "line": 65,
+      "method": "subagent.tail",
+      "method_source": "constant ThreadRpc.TAIL",
+      "route": "SocketThreadsGateway.call -> GatewaySocket.call",
+      "app_keys": {
+        "session_id": "always",
+        "subagent_id": "always"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "subagent_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "params built by scoped() at data/threads/ThreadsGateway.kt:50"
+      ],
+      "snippet": "call(ThreadRpc.TAIL, scoped { put(\"subagent_id\", subagentId) })",
+      "check": {
+        "method": "subagent.tail",
+        "served_by": "authority",
+        "contract": "shared",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "profile",
+          "session_id",
+          "subagent_id"
+        ],
+        "required_keys": [
+          "session_id",
+          "subagent_id"
+        ]
+      },
+      "verdict": "ok",
+      "detail": [
+        "authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/threads/ThreadsGateway.kt",
+      "line": 68,
+      "method": "subagent.transcript",
+      "method_source": "constant ThreadRpc.TRANSCRIPT",
+      "route": "SocketThreadsGateway.call -> GatewaySocket.call",
+      "app_keys": {
+        "session_id": "always",
+        "subagent_id": "always"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "subagent_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "params built by scoped() at data/threads/ThreadsGateway.kt:50"
+      ],
+      "snippet": "call(ThreadRpc.TRANSCRIPT, scoped { put(\"subagent_id\", subagentId) })",
+      "check": {
+        "method": "subagent.transcript",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true,
+      "live_probe": {
+        "error_code": -32601,
+        "message": "unknown method: subagent.transcript \u2014 not available on this Hermes backend",
+        "reason": "unknown_method"
+      }
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/threads/ThreadsGateway.kt",
+      "line": 71,
+      "method": "subagent.steer",
+      "method_source": "constant ThreadRpc.STEER",
+      "route": "SocketThreadsGateway.call -> GatewaySocket.call",
+      "app_keys": {
+        "session_id": "always",
+        "subagent_id": "always",
+        "text": "always"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "subagent_id": "always",
+        "text": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "params built by scoped() at data/threads/ThreadsGateway.kt:50"
+      ],
+      "snippet": "call(ThreadRpc.STEER, scoped { put(\"subagent_id\", subagentId); put(\"text\", text) })",
+      "check": {
+        "method": "subagent.steer",
+        "served_by": "authority",
+        "contract": "shared",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "profile",
+          "session_id",
+          "subagent_id",
+          "text"
+        ],
+        "required_keys": [
+          "session_id",
+          "subagent_id",
+          "text"
+        ]
+      },
+      "verdict": "ok",
+      "detail": [
+        "authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/threads/ThreadsGateway.kt",
+      "line": 74,
+      "method": "subagent.interrupt",
+      "method_source": "constant ThreadRpc.INTERRUPT",
+      "route": "SocketThreadsGateway.call -> GatewaySocket.call",
+      "app_keys": {
+        "session_id": "always",
+        "subagent_id": "always"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "subagent_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "params built by scoped() at data/threads/ThreadsGateway.kt:50"
+      ],
+      "snippet": "call(ThreadRpc.INTERRUPT, scoped { put(\"subagent_id\", subagentId) })",
+      "check": {
+        "method": "subagent.interrupt",
+        "served_by": "authority",
+        "contract": "shared",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "profile",
+          "session_id",
+          "subagent_id"
+        ],
+        "required_keys": [
+          "session_id",
+          "subagent_id"
+        ]
+      },
+      "verdict": "ok",
+      "detail": [
+        "authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/threads/ThreadsGateway.kt",
+      "line": 77,
+      "method": "subagent.reply",
+      "method_source": "constant ThreadRpc.REPLY",
+      "route": "SocketThreadsGateway.call -> GatewaySocket.call",
+      "app_keys": {
+        "session_id": "always",
+        "subagent_id": "always",
+        "question_id": "always",
+        "text": "always",
+        "answered_by": "always"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "subagent_id": "always",
+        "question_id": "always",
+        "text": "always",
+        "answered_by": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "params built by scoped() at data/threads/ThreadsGateway.kt:50"
+      ],
+      "snippet": "call( ThreadRpc.REPLY, scoped { put(\"subagent_id\", subagentId); put(\"question_id\", questionId); put(\"text\", text)",
+      "check": {
+        "method": "subagent.reply",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/threads/ThreadsGateway.kt",
+      "line": 87,
+      "method": "subagent.continue",
+      "method_source": "constant ThreadRpc.CONTINUE",
+      "route": "SocketThreadsGateway.call -> GatewaySocket.call",
+      "app_keys": {
+        "session_id": "always",
+        "subagent_id": "always",
+        "text": "always"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "subagent_id": "always",
+        "text": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "params built by scoped() at data/threads/ThreadsGateway.kt:50"
+      ],
+      "snippet": "call(ThreadRpc.CONTINUE, scoped { put(\"subagent_id\", subagentId); put(\"text\", text) }, timeoutMs = 60_000)",
+      "check": {
+        "method": "subagent.continue",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/threads/ThreadsGateway.kt",
+      "line": 90,
+      "method": "session.mode.set",
+      "method_source": "constant ThreadRpc.SESSION_MODE_SET",
+      "route": "SocketThreadsGateway.call -> GatewaySocket.call",
+      "app_keys": {
+        "session_id": "always",
+        "coordinator": "always"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "coordinator": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "params built by scoped() at data/threads/ThreadsGateway.kt:50"
+      ],
+      "snippet": "call(ThreadRpc.SESSION_MODE_SET, scoped { put(\"coordinator\", coordinator) })",
+      "check": {
+        "method": "session.mode.set",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/threads/ThreadsGateway.kt",
+      "line": 98,
+      "method": "kanban.threads",
+      "method_source": "constant ThreadRpc.KANBAN_THREADS",
+      "route": "SocketThreadsGateway.call -> GatewaySocket.call",
+      "app_keys": {
+        "session_id": "always",
+        "cursor": "conditional"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "cursor": "conditional",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "params built by scoped() at data/threads/ThreadsGateway.kt:50"
+      ],
+      "snippet": "call(ThreadRpc.KANBAN_THREADS, scoped { cursor?.let { put(\"cursor\", it) } })",
+      "check": {
+        "method": "kanban.threads",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true,
+      "live_probe": {
+        "error_code": -32601,
+        "message": "unknown method: kanban.threads \u2014 not available on this Hermes backend",
+        "reason": "unknown_method"
+      }
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/threads/ThreadsGateway.kt",
+      "line": 113,
+      "method": "kanban.thread.transcript",
+      "method_source": "constant ThreadRpc.KANBAN_TRANSCRIPT",
+      "route": "SocketThreadsGateway.call -> GatewaySocket.call",
+      "app_keys": {
+        "session_id": "always",
+        "board": "always",
+        "task_id": "always",
+        "run_id": "conditional"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "board": "always",
+        "task_id": "always",
+        "run_id": "conditional",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "params built by scoped() at data/threads/ThreadsGateway.kt:50"
+      ],
+      "snippet": "call(ThreadRpc.KANBAN_TRANSCRIPT, scoped { put(\"board\", board); put(\"task_id\", taskId); runId?.let { put(\"run_id\", it) } })",
+      "check": {
+        "method": "kanban.thread.transcript",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true,
+      "live_probe": {
+        "error_code": -32601,
+        "message": "unknown method: kanban.thread.transcript \u2014 not available on this Hermes backend",
+        "reason": "unknown_method"
+      }
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
+      "line": 193,
+      "method": "projects.list",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {},
+      "sent_keys": {
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"projects.list\")",
+      "check": {
+        "method": "projects.list",
+        "served_by": "legacy",
+        "contract": "shared",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "served by the legacy sidecar fallback (authority answers -32601 first)",
+          "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "profile"
+        ],
+        "required_keys": []
+      },
+      "verdict": "ok",
+      "detail": [
+        "served by the legacy sidecar fallback (authority answers -32601 first)",
+        "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
+      "line": 213,
+      "method": "projects.create",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "name": "always",
+        "description": "conditional"
+      },
+      "sent_keys": {
+        "name": "always",
+        "description": "conditional",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"projects.create\", buildJsonObject { put(\"name\", name); description?.let { put(\"description\", it) } })",
+      "check": {
+        "method": "projects.create",
+        "served_by": "legacy",
+        "contract": "shared",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "served by the legacy sidecar fallback (authority answers -32601 first)",
+          "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "board_slug",
+          "color",
+          "description",
+          "folders",
+          "icon",
+          "name",
+          "primary_path",
+          "profile",
+          "slug",
+          "use"
+        ],
+        "required_keys": [
+          "name"
+        ]
+      },
+      "verdict": "ok",
+      "detail": [
+        "served by the legacy sidecar fallback (authority answers -32601 first)",
+        "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
+      "line": 220,
+      "method": "projects.delete",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "id": "always"
+      },
+      "sent_keys": {
+        "id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"projects.delete\", buildJsonObject { put(\"id\", id) })",
+      "check": {
+        "method": "projects.delete",
+        "served_by": "legacy",
+        "contract": "shared",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "served by the legacy sidecar fallback (authority answers -32601 first)",
+          "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "id",
+          "profile"
+        ],
+        "required_keys": [
+          "id"
+        ]
+      },
+      "verdict": "ok",
+      "detail": [
+        "served by the legacy sidecar fallback (authority answers -32601 first)",
+        "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
+      "line": 224,
+      "method": "projects.archive",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "id": "always",
+        "restore": "conditional"
+      },
+      "sent_keys": {
+        "id": "always",
+        "restore": "conditional",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"projects.archive\", buildJsonObject { put(\"id\", id); if (restore) put(\"restore\", true) })",
+      "check": {
+        "method": "projects.archive",
+        "served_by": "legacy",
+        "contract": "shared",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "served by the legacy sidecar fallback (authority answers -32601 first)",
+          "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "id",
+          "profile",
+          "restore"
+        ],
+        "required_keys": [
+          "id"
+        ]
+      },
+      "verdict": "ok",
+      "detail": [
+        "served by the legacy sidecar fallback (authority answers -32601 first)",
+        "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
+      "line": 247,
+      "method": "projects.project_sessions",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "project_id": "always",
+        "session_limit": "always"
+      },
+      "sent_keys": {
+        "project_id": "always",
+        "session_limit": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"projects.project_sessions\", buildJsonObject { put(\"project_id\", p.id); put(\"session_limit\", 200) })",
+      "check": {
+        "method": "projects.project_sessions",
+        "served_by": "legacy",
+        "contract": "shared",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "served by the legacy sidecar fallback (authority answers -32601 first)",
+          "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "cursor",
+          "limit",
+          "pinned_ids",
+          "profile",
+          "project_id",
+          "session_limit"
+        ],
+        "required_keys": [
+          "project_id"
+        ]
+      },
+      "verdict": "ok",
+      "detail": [
+        "served by the legacy sidecar fallback (authority answers -32601 first)",
+        "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
+      "line": 264,
+      "method": "projects.project_sessions",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "project_id": "always",
+        "session_limit": "always"
+      },
+      "sent_keys": {
+        "project_id": "always",
+        "session_limit": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"projects.project_sessions\", buildJsonObject { put(\"project_id\", id); put(\"session_limit\", 50) })",
+      "check": {
+        "method": "projects.project_sessions",
+        "served_by": "legacy",
+        "contract": "shared",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "served by the legacy sidecar fallback (authority answers -32601 first)",
+          "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "cursor",
+          "limit",
+          "pinned_ids",
+          "profile",
+          "project_id",
+          "session_limit"
+        ],
+        "required_keys": [
+          "project_id"
+        ]
+      },
+      "verdict": "ok",
+      "detail": [
+        "served by the legacy sidecar fallback (authority answers -32601 first)",
+        "legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
+      "line": 275,
+      "method": "keys.list",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {},
+      "sent_keys": {
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"keys.list\")",
+      "check": {
+        "method": "keys.list",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true,
+      "live_probe": {
+        "error_code": -32601,
+        "message": "unknown method: keys.list \u2014 not available on this Hermes backend",
+        "reason": "unknown_method"
+      }
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
+      "line": 340,
+      "method": "keys.test",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "id": "always"
+      },
+      "sent_keys": {
+        "id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"keys.test\", buildJsonObject { put(\"id\", id) }, timeoutMs = 60_000)",
+      "check": {
+        "method": "keys.test",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/ui/artifacts/CanvasViews.kt",
+      "line": 264,
+      "method": "ui.canvas.apply",
+      "method_source": "constant CanvasRpc.APPLY",
+      "route": "SurfaceEnv.rpc = ChatController::surfaceRpc -> SocketChatTransport.rpc (adds session_id)",
+      "app_keys": {
+        "session_id": "conditional",
+        "surface_id": "always",
+        "base_revision": "always",
+        "request_id": "always",
+        "ops": "always"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "surface_id": "always",
+        "base_revision": "always",
+        "request_id": "always",
+        "ops": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "params built by CanvasOps.applyParams() at data/surfaces/RendererWire.kt:137"
+      ],
+      "snippet": "rpc(CanvasRpc.APPLY, CanvasOps.applyParams(null, surfaceId, base, UUID.randomUUID().toString(), kept))",
+      "check": {
+        "method": "ui.canvas.apply",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/ui/mcp/McpAppViews.kt",
+      "line": 123,
+      "method": "ui.mcp.message",
+      "method_source": "constant McpAppRpc.MESSAGE",
+      "route": "SurfaceEnv.rpc = ChatController::surfaceRpc -> SocketChatTransport.rpc (adds session_id)",
+      "app_keys": {
+        "session_id": "conditional",
+        "surface_id": "always",
+        "message": "always",
+        "gesture_age_ms": "always",
+        "host_context": "always"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "surface_id": "always",
+        "message": "always",
+        "gesture_age_ms": "always",
+        "host_context": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [
+        "gesture_age_ms: put on both branches of an if/else",
+        "params built by McpViewDecision.messageParams() at data/surfaces/RendererWire.kt:313"
+      ],
+      "snippet": "rpc(McpAppRpc.MESSAGE, McpViewDecision.messageParams(null, envelope.surfaceId, message, gestureAgeMs, hostContext()))",
+      "check": {
+        "method": "ui.mcp.message",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/ui/mcp/McpAppViews.kt",
+      "line": 152,
+      "method": "ui.mcp.resource",
+      "method_source": "constant McpAppRpc.RESOURCE",
+      "route": "SurfaceEnv.rpc = ChatController::surfaceRpc -> SocketChatTransport.rpc (adds session_id)",
+      "app_keys": {
+        "surface_id": "always"
+      },
+      "sent_keys": {
+        "surface_id": "always",
+        "session_id": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "rpc(McpAppRpc.RESOURCE, buildJsonObject { put(\"surface_id\", envelope.surfaceId) })",
+      "check": {
+        "method": "ui.mcp.resource",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "neither the session authority nor the legacy sidecar registers it: -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "neither the session authority nor the legacy sidecar registers it: -32601"
+      ],
+      "gated": false,
+      "fails": true
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/ui/spaces/SpacesScreen.kt",
+      "line": 278,
+      "method": "session.workspace.move",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "session_key": "always",
+        "cwd": "always"
+      },
+      "sent_keys": {
+        "session_key": "always",
+        "cwd": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"session.workspace.move\", buildJsonObject { put(\"session_key\", sessionId); put(\"cwd\", cwd) })",
+      "check": {
+        "method": "session.workspace.move",
+        "served_by": null,
+        "contract": null,
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "unknown method",
+        "detail": [
+          "the legacy sidecar has it, but ws_legacy_fallback refuses the fallback (session-owned namespace or process-global verb): -32601"
+        ]
+      },
+      "verdict": "unknown method",
+      "detail": [
+        "the legacy sidecar has it, but ws_legacy_fallback refuses the fallback (session-owned namespace or process-global verb): -32601"
+      ],
+      "gated": false,
+      "fails": true
+    }
+  ],
+  "forwarders": [
+    {
+      "file": "AppContainer.kt",
+      "line": 49,
+      "callee": "call",
+      "receiver": "assist",
+      "arg": "method",
+      "known": true
+    },
+    {
+      "file": "core/network/DashboardApi.kt",
+      "line": 115,
+      "callee": "call",
+      "receiver": "",
+      "arg": "method",
+      "known": true
+    },
+    {
+      "file": "core/network/DashboardApi.kt",
+      "line": 210,
+      "callee": "call",
+      "receiver": "",
+      "arg": "method",
+      "known": true
+    },
+    {
+      "file": "core/network/GatewayApi.kt",
+      "line": 36,
+      "callee": "request",
+      "receiver": "",
+      "arg": "path",
+      "known": true
+    },
+    {
+      "file": "core/network/GatewaySocket.kt",
+      "line": 267,
+      "callee": "call",
+      "receiver": "",
+      "arg": "method",
+      "known": true
+    },
+    {
+      "file": "data/assist/AssistClient.kt",
+      "line": 37,
+      "callee": "rpc",
+      "receiver": "",
+      "arg": "method",
+      "known": true
+    },
+    {
+      "file": "data/boards/ProjectBoardClient.kt",
+      "line": 47,
+      "callee": "call",
+      "receiver": "socket",
+      "arg": "method",
+      "known": true
+    },
+    {
+      "file": "data/chat/ChatController.kt",
+      "line": 97,
+      "callee": "rpc",
+      "receiver": "transport",
+      "arg": "method",
+      "known": true
+    },
+    {
+      "file": "data/chat/ChatController.kt",
+      "line": 178,
+      "callee": "rpc",
+      "receiver": "transport",
+      "arg": "method",
+      "known": true
+    },
+    {
+      "file": "data/chat/ChatEvent.kt",
+      "line": 75,
+      "callee": "rpc",
+      "receiver": "",
+      "arg": "method",
+      "known": true
+    },
+    {
+      "file": "data/chat/SocketChatTransport.kt",
+      "line": 258,
+      "callee": "rpc",
+      "receiver": "",
+      "arg": "method",
+      "known": true
+    },
+    {
+      "file": "data/chat/SocketChatTransport.kt",
+      "line": 261,
+      "callee": "call",
+      "receiver": "socket",
+      "arg": "method",
+      "known": true
+    },
+    {
+      "file": "data/mindmap/GatewayMindMaps.kt",
+      "line": 27,
+      "callee": "rpc",
+      "receiver": "",
+      "arg": "method",
+      "known": true
+    },
+    {
+      "file": "data/threads/ThreadsGateway.kt",
+      "line": 48,
+      "callee": "call",
+      "receiver": "socket",
+      "arg": "method",
+      "known": true
+    },
+    {
+      "file": "data/workspace/Workspace.kt",
+      "line": 107,
+      "callee": "call",
+      "receiver": "socket",
+      "arg": "method",
+      "known": true
+    }
+  ],
+  "rest": [
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/",
+      "file": "core/network/DashboardApi.kt",
+      "line": 86,
+      "probe_path": "/",
+      "exists": "no (not in the gateway's OpenAPI route table)",
+      "status": 404,
+      "body": "{\"error\":\"The Webapp is not built. Run: hermes webapp\"}"
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/model/info",
+      "file": "core/network/DashboardApi.kt",
+      "line": 124,
+      "probe_path": "/api/model/info",
+      "openapi": "/api/model/info",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/model/options",
+      "file": "core/network/DashboardApi.kt",
+      "line": 128,
+      "probe_path": "/api/model/options",
+      "openapi": "/api/model/options",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "POST",
+      "path": "/api/model/set",
+      "file": "core/network/DashboardApi.kt",
+      "line": 131,
+      "probe_path": "/api/model/set",
+      "openapi": "/api/model/set",
+      "exists": "yes (POST)"
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/cron/jobs",
+      "file": "core/network/DashboardApi.kt",
+      "line": 137,
+      "probe_path": "/api/cron/jobs",
+      "openapi": "/api/cron/jobs",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "POST",
+      "path": "/api/cron/jobs",
+      "file": "core/network/DashboardApi.kt",
+      "line": 140,
+      "probe_path": "/api/cron/jobs",
+      "openapi": "/api/cron/jobs",
+      "exists": "yes (POST)"
+    },
+    {
+      "host": "dashboard",
+      "method": "PUT",
+      "path": "/api/cron/jobs/$id",
+      "file": "core/network/DashboardApi.kt",
+      "line": 146,
+      "probe_path": "/api/cron/jobs/contract-check-probe",
+      "openapi": "/api/cron/jobs/{job_id}",
+      "exists": "yes (PUT)"
+    },
+    {
+      "host": "dashboard",
+      "method": "POST",
+      "path": "/api/cron/jobs/$id/pause",
+      "file": "core/network/DashboardApi.kt",
+      "line": 153,
+      "probe_path": "/api/cron/jobs/contract-check-probe/pause",
+      "openapi": "/api/cron/jobs/{job_id}/pause",
+      "exists": "yes (POST)"
+    },
+    {
+      "host": "dashboard",
+      "method": "POST",
+      "path": "/api/cron/jobs/$id/resume",
+      "file": "core/network/DashboardApi.kt",
+      "line": 154,
+      "probe_path": "/api/cron/jobs/contract-check-probe/resume",
+      "openapi": "/api/cron/jobs/{job_id}/resume",
+      "exists": "yes (POST)"
+    },
+    {
+      "host": "dashboard",
+      "method": "POST",
+      "path": "/api/cron/jobs/$id/trigger",
+      "file": "core/network/DashboardApi.kt",
+      "line": 155,
+      "probe_path": "/api/cron/jobs/contract-check-probe/trigger",
+      "openapi": "/api/cron/jobs/{job_id}/trigger",
+      "exists": "yes (POST)"
+    },
+    {
+      "host": "dashboard",
+      "method": "DELETE",
+      "path": "/api/cron/jobs/$id",
+      "file": "core/network/DashboardApi.kt",
+      "line": 156,
+      "probe_path": "/api/cron/jobs/contract-check-probe",
+      "openapi": "/api/cron/jobs/{job_id}",
+      "exists": "yes (DELETE)"
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/cron/jobs/$id/runs",
+      "file": "core/network/DashboardApi.kt",
+      "line": 159,
+      "probe_path": "/api/cron/jobs/contract-check-probe/runs",
+      "openapi": "/api/cron/jobs/{job_id}/runs",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/skills",
+      "file": "core/network/DashboardApi.kt",
+      "line": 162,
+      "probe_path": "/api/skills",
+      "openapi": "/api/skills",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/memory",
+      "file": "core/network/DashboardApi.kt",
+      "line": 168,
+      "probe_path": "/api/memory",
+      "openapi": "/api/memory",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/config",
+      "file": "core/network/DashboardApi.kt",
+      "line": 171,
+      "probe_path": "/api/config",
+      "openapi": "/api/config",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/sessions/search",
+      "file": "core/network/DashboardApi.kt",
+      "line": 193,
+      "probe_path": "/api/sessions/search",
+      "openapi": "/api/sessions/search, /api/sessions/{session_id}",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/sessions",
+      "file": "core/network/DashboardApi.kt",
+      "line": 200,
+      "probe_path": "/api/sessions",
+      "openapi": "/api/sessions",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "POST",
+      "path": "/auth/password-login",
+      "file": "core/network/DashboardApi.kt",
+      "line": 67,
+      "probe_path": "/auth/password-login",
+      "openapi": "/auth/password-login",
+      "exists": "yes (POST)"
+    },
+    {
+      "host": "api",
+      "method": "GET",
+      "path": "/api/sessions",
+      "file": "core/network/GatewayApi.kt",
+      "line": 49,
+      "probe_path": "/api/sessions",
+      "status": 200,
+      "exists": "yes",
+      "body": ""
+    },
+    {
+      "host": "api",
+      "method": "GET",
+      "path": "/api/sessions/$id",
+      "file": "core/network/GatewayApi.kt",
+      "line": 55,
+      "probe_path": "/api/sessions/contract-check-probe",
+      "status": 404,
+      "exists": "yes (404 from the handler: placeholder id unknown)",
+      "body": "{\"error\": {\"message\": \"Session not found: contract-check-probe\", \"type\": \"invalid_request_error\", \"param\": null, \"code\":"
+    },
+    {
+      "host": "api",
+      "method": "PATCH",
+      "path": "/api/sessions/$id",
+      "file": "core/network/GatewayApi.kt",
+      "line": 58,
+      "probe_path": "/api/sessions/contract-check-probe",
+      "status": 404,
+      "exists": "yes (404 from the handler: placeholder id unknown)",
+      "body": "{\"error\": {\"message\": \"Session not found: contract-check-probe\", \"type\": \"invalid_request_error\", \"param\": null, \"code\":"
+    },
+    {
+      "host": "api",
+      "method": "DELETE",
+      "path": "/api/sessions/$id",
+      "file": "core/network/GatewayApi.kt",
+      "line": 63,
+      "probe_path": "/api/sessions/contract-check-probe",
+      "status": 404,
+      "exists": "yes (404 from the handler: placeholder id unknown)",
+      "body": "{\"error\": {\"message\": \"Session not found: contract-check-probe\", \"type\": \"invalid_request_error\", \"param\": null, \"code\":"
+    },
+    {
+      "host": "api",
+      "method": "GET",
+      "path": "/api/sessions/$id/messages",
+      "file": "core/network/GatewayApi.kt",
+      "line": 71,
+      "probe_path": "/api/sessions/contract-check-probe/messages",
+      "status": 404,
+      "exists": "yes (404 from the handler: placeholder id unknown)",
+      "body": "{\"error\": {\"message\": \"Session not found: contract-check-probe\", \"type\": \"invalid_request_error\", \"param\": null, \"code\":"
+    },
+    {
+      "host": "api",
+      "method": "GET",
+      "path": "/api/model/options",
+      "file": "core/network/GatewayApi.kt",
+      "line": 75,
+      "probe_path": "/api/model/options",
+      "status": 200,
+      "exists": "yes",
+      "body": ""
+    },
+    {
+      "host": "api",
+      "method": "GET",
+      "path": "/v1/models",
+      "file": "core/network/GatewayApi.kt",
+      "line": 78,
+      "probe_path": "/v1/models",
+      "status": 200,
+      "exists": "yes",
+      "body": ""
+    },
+    {
+      "host": "api",
+      "method": "GET",
+      "path": "/health",
+      "file": "core/network/GatewayApi.kt",
+      "line": 42,
+      "probe_path": "/health",
+      "status": 200,
+      "exists": "yes",
+      "body": ""
+    },
+    {
+      "host": "api",
+      "method": "GET",
+      "path": "/api/sessions",
+      "file": "core/network/GatewayApi.kt",
+      "line": 45,
+      "probe_path": "/api/sessions",
+      "status": 200,
+      "exists": "yes",
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "POST",
+      "path": "/api/auth/ws-ticket",
+      "file": "core/network/GatewaySocket.kt",
+      "line": 219,
+      "probe_path": "/api/auth/ws-ticket",
+      "openapi": "/api/auth/ws-ticket",
+      "exists": "yes (POST)"
+    },
+    {
+      "host": "api",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "file": "data/chat/SseChatTransport.kt",
+      "line": 72,
+      "probe_path": "/v1/chat/completions",
+      "status": 405,
+      "exists": "yes (405: path exists, GET not allowed)",
+      "body": "405: Method Not Allowed"
+    },
+    {
+      "host": "dashboard",
+      "method": "POST",
+      "path": "/api/files/mkdir",
+      "file": "data/files/ProjectFolders.kt",
+      "line": 49,
+      "probe_path": "/api/files/mkdir",
+      "openapi": "/api/files/mkdir",
+      "exists": "yes (POST)"
+    },
+    {
+      "host": "dashboard",
+      "method": "POST",
+      "path": "/api/fs/write-text",
+      "file": "data/files/ProjectFolders.kt",
+      "line": 70,
+      "probe_path": "/api/fs/write-text",
+      "openapi": "/api/fs/write-text",
+      "exists": "yes (POST)"
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/files",
+      "file": "data/files/ProjectFolders.kt",
+      "line": 71,
+      "probe_path": "/api/files",
+      "openapi": "/api/files",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/fs/read-text",
+      "file": "data/files/ProjectFolders.kt",
+      "line": 73,
+      "probe_path": "/api/fs/read-text",
+      "openapi": "/api/fs/read-text",
+      "exists": "yes (GET)",
+      "status": 422,
+      "body": "{\"detail\":[{\"type\":\"missing\",\"loc\":[\"query\",\"path\"],\"msg\":\"Field required\",\"input\":null}]}"
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/files",
+      "file": "data/files/ProjectFolders.kt",
+      "line": 82,
+      "probe_path": "/api/files",
+      "openapi": "/api/files",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/files",
+      "file": "data/files/ProjectFolders.kt",
+      "line": 91,
+      "probe_path": "/api/files",
+      "openapi": "/api/files",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/fs/default-cwd",
+      "file": "data/files/RemoteFiles.kt",
+      "line": 47,
+      "probe_path": "/api/fs/default-cwd",
+      "openapi": "/api/fs/default-cwd",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/fs/list",
+      "file": "data/files/RemoteFiles.kt",
+      "line": 50,
+      "probe_path": "/api/fs/list",
+      "openapi": "/api/fs/list",
+      "exists": "yes (GET)",
+      "status": 422,
+      "body": "{\"detail\":[{\"type\":\"missing\",\"loc\":[\"query\",\"path\"],\"msg\":\"Field required\",\"input\":null}]}"
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/fs/read-text",
+      "file": "data/files/RemoteFiles.kt",
+      "line": 53,
+      "probe_path": "/api/fs/read-text",
+      "openapi": "/api/fs/read-text",
+      "exists": "yes (GET)",
+      "status": 422,
+      "body": "{\"detail\":[{\"type\":\"missing\",\"loc\":[\"query\",\"path\"],\"msg\":\"Field required\",\"input\":null}]}"
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/files",
+      "file": "data/files/RemoteFiles.kt",
+      "line": 148,
+      "probe_path": "/api/files",
+      "openapi": "/api/files",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/fs/download",
+      "file": "data/files/RemoteFiles.kt",
+      "line": 56,
+      "probe_path": "/api/fs/download",
+      "openapi": "/api/fs/download",
+      "exists": "yes (GET)",
+      "status": 422,
+      "body": "{\"detail\":[{\"type\":\"missing\",\"loc\":[\"query\",\"path\"],\"msg\":\"Field required\",\"input\":null}]}"
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/gemini/routes",
+      "file": "data/gemini/GeminiRoutes.kt",
+      "line": 155,
+      "probe_path": "/api/gemini/routes",
+      "exists": "no (404 No such API endpoint)",
+      "status": 404,
+      "body": "{\"detail\":\"No such API endpoint: /api/gemini/routes\"}"
+    },
+    {
+      "host": "dashboard",
+      "method": "PUT",
+      "path": "/api/gemini/routes",
+      "file": "data/gemini/GeminiRoutes.kt",
+      "line": 158,
+      "probe_path": "/api/gemini/routes",
+      "exists": "no (not in the gateway's OpenAPI route table)"
+    },
+    {
+      "host": "dashboard",
+      "method": "POST",
+      "path": "/api/gemini/key/test",
+      "file": "data/gemini/GeminiRoutes.kt",
+      "line": 163,
+      "probe_path": "/api/gemini/key/test",
+      "exists": "no (not in the gateway's OpenAPI route table)"
+    },
+    {
+      "host": "dashboard",
+      "method": "POST",
+      "path": "/api/gemini/ultra/signin/start",
+      "file": "data/gemini/GeminiRoutes.kt",
+      "line": 171,
+      "probe_path": "/api/gemini/ultra/signin/start",
+      "exists": "no (not in the gateway's OpenAPI route table)"
+    },
+    {
+      "host": "dashboard",
+      "method": "POST",
+      "path": "/api/gemini/ultra/signin/complete",
+      "file": "data/gemini/GeminiRoutes.kt",
+      "line": 175,
+      "probe_path": "/api/gemini/ultra/signin/complete",
+      "exists": "no (not in the gateway's OpenAPI route table)"
+    },
+    {
+      "host": "dashboard",
+      "method": "POST",
+      "path": "/api/gemini/ultra/signout",
+      "file": "data/gemini/GeminiRoutes.kt",
+      "line": 180,
+      "probe_path": "/api/gemini/ultra/signout",
+      "exists": "no (not in the gateway's OpenAPI route table)"
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/push",
+      "file": "data/push/PushApi.kt",
+      "line": 55,
+      "probe_path": "/api/push",
+      "exists": "no (404 No such API endpoint)",
+      "status": 404,
+      "body": "{\"detail\":\"No such API endpoint: /api/push\"}"
+    },
+    {
+      "host": "dashboard",
+      "method": "PUT",
+      "path": "/api/push/devices/$deviceId",
+      "file": "data/push/PushApi.kt",
+      "line": 63,
+      "probe_path": "/api/push/devices/contract-check-probe",
+      "exists": "no (not in the gateway's OpenAPI route table)"
+    },
+    {
+      "host": "dashboard",
+      "method": "DELETE",
+      "path": "/api/push/devices/$deviceId",
+      "file": "data/push/PushApi.kt",
+      "line": 68,
+      "probe_path": "/api/push/devices/contract-check-probe",
+      "exists": "no (not in the gateway's OpenAPI route table)"
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/mcp/servers",
+      "file": "data/surfaces/SurfaceDashboard.kt",
+      "line": 37,
+      "probe_path": "/api/mcp/servers",
+      "openapi": "/api/mcp/servers",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/fs/download",
+      "file": "data/surfaces/SurfaceDashboard.kt",
+      "line": 47,
+      "probe_path": "/api/fs/download",
+      "openapi": "/api/fs/download",
+      "exists": "yes (GET)",
+      "status": 422,
+      "body": "{\"detail\":[{\"type\":\"missing\",\"loc\":[\"query\",\"path\"],\"msg\":\"Field required\",\"input\":null}]}"
+    }
+  ],
+  "rest_meta": {
+    "openapi_status": 200,
+    "openapi_paths": 419
+  },
+  "socket_probes": {
+    "assist.notes.get": {
+      "error_code": -32601,
+      "message": "unknown method: assist.notes.get \u2014 not available on this Hermes backend",
+      "reason": "unknown_method"
+    },
+    "assist.notes.list": {
+      "error_code": -32601,
+      "message": "unknown method: assist.notes.list \u2014 not available on this Hermes backend",
+      "reason": "unknown_method"
+    },
+    "assist.settings.get": {
+      "error_code": -32601,
+      "message": "unknown method: assist.settings.get \u2014 not available on this Hermes backend",
+      "reason": "unknown_method"
+    },
+    "assist.wiki.search": {
+      "error_code": -32601,
+      "message": "unknown method: assist.wiki.search \u2014 not available on this Hermes backend",
+      "reason": "unknown_method"
+    },
+    "epic_runs.card": {
+      "error_code": -32601,
+      "message": "unknown method: epic_runs.card \u2014 not available on this Hermes backend",
+      "reason": "unknown_method"
+    },
+    "epic_runs.live": {
+      "error_code": -32601,
+      "message": "unknown method: epic_runs.live \u2014 not available on this Hermes backend",
+      "reason": "unknown_method"
+    },
+    "kanban.thread.transcript": {
+      "error_code": -32601,
+      "message": "unknown method: kanban.thread.transcript \u2014 not available on this Hermes backend",
+      "reason": "unknown_method"
+    },
+    "kanban.threads": {
+      "error_code": -32601,
+      "message": "unknown method: kanban.threads \u2014 not available on this Hermes backend",
+      "reason": "unknown_method"
+    },
+    "keys.list": {
+      "error_code": -32601,
+      "message": "unknown method: keys.list \u2014 not available on this Hermes backend",
+      "reason": "unknown_method"
+    },
+    "projects.beads": {
+      "error_code": -32601,
+      "message": "unknown method: projects.beads \u2014 not available on this Hermes backend",
+      "reason": "unknown_method"
+    },
+    "projects.beads.issue": {
+      "error_code": -32601,
+      "message": "unknown method: projects.beads.issue \u2014 not available on this Hermes backend",
+      "reason": "unknown_method"
+    },
+    "subagent.transcript": {
+      "error_code": -32601,
+      "message": "unknown method: subagent.transcript \u2014 not available on this Hermes backend",
+      "reason": "unknown_method"
+    },
+    "ui.surface.get": {
+      "error_code": -32601,
+      "message": "unknown method: ui.surface.get \u2014 not available on this Hermes backend",
+      "reason": "unknown_method"
+    }
+  }
+}

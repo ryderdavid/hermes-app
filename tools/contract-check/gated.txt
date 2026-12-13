@@ -1,0 +1,1 @@
+# Methods the app sends only behind a capability gate (one per line). Listed methods never fail the check.
