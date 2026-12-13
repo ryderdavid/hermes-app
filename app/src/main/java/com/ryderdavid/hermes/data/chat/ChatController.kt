@@ -327,7 +327,9 @@ class ChatController(
                         }
                         com.ryderdavid.hermes.data.assist.DriftDecision.Stay -> Unit
                     }
-                    if (options.autoRoute) route = triage.route.route.wire
+                    // A gateway without the assist service gives no triage (the fallback): send no
+                    // route then. Stock Hermes rejects a prompt that carries an unknown field.
+                    if (options.autoRoute && triage !== com.ryderdavid.hermes.data.assist.Triage.Fallback) route = triage.route.route.wire
                     _state.update { it.copy(triaging = false) }
                 } else if (!steering) {
                     driftMemory = driftMemory.copy(userTurns = driftMemory.userTurns + 1)
