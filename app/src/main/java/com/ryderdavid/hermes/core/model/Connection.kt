@@ -27,6 +27,11 @@ data class Connection(
      * "Open main gateway" is one tap back. Null on every other server.
      */
     @SerialName("main_connection_id") val mainConnectionId: String? = null,
+    /**
+     * The Hermes push relay as this phone reaches it (FCM registration goes there). Null means
+     * the dashboard's host on port 9140; see RelayUrls.
+     */
+    @SerialName("push_relay_url") val pushRelayUrl: String? = null,
 ) {
     private val scheme get() = if (useHttps) "https" else "http"
 
