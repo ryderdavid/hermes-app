@@ -64,7 +64,7 @@ class TurnNotifier(private val context: Context, private val container: AppConta
                     val title = if (prefs.hideContent) "Hermes" else outcome.title ?: "Hermes"
                     val text = if (prefs.hideContent) generic
                         else outcome.error ?: outcome.preview?.let(::plainText)?.takeIf { it.isNotBlank() } ?: generic
-                    post(outcome.chatKey.hashCode(), CHANNEL_REPLIES, title, text, outcome.chatKey, outcome.sessionId)
+                    post(ChatNotificationIds.forOutcome(outcome.sessionId, outcome.chatKey), CHANNEL_REPLIES, title, text, outcome.chatKey, outcome.sessionId)
                 }
             },
             scope.launch {
@@ -81,7 +81,7 @@ class TurnNotifier(private val context: Context, private val container: AppConta
                     }
                     // Hidden content also drops Approve/Deny: nobody should approve a command they cannot see.
                     post(
-                        item.request.requestId.hashCode(), CHANNEL_ATTENTION, headline,
+                        ChatNotificationIds.forRequest(item.request.requestId, item.sessionId, item.chatKey), CHANNEL_ATTENTION, headline,
                         if (prefs.hideContent) "Open Hermes to answer" else body, item.chatKey, item.sessionId,
                         approval = (item.request as? PendingRequest.Approval)?.takeIf { !prefs.hideContent },
                     )
@@ -131,7 +131,7 @@ class TurnNotifier(private val context: Context, private val container: AppConta
     }
 
     private fun post(
-        id: Int,
+        slot: ChatNotificationIds.Slot,
         channel: String,
         title: String,
         text: String,
@@ -142,6 +142,11 @@ class TurnNotifier(private val context: Context, private val container: AppConta
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
+        val decision = ChatNotificationLedger.shared.decide(
+            slot, NotificationSource.Socket, System.currentTimeMillis(), ChatNotificationSlots.isShowing(context, slot),
+        )
+        if (decision == PostDecision.Skip) return
+        val id = slot.id
         val open = PendingIntent.getActivity(
             context, id,
             Intent(context, MainActivity::class.java).apply {
@@ -160,6 +165,7 @@ class TurnNotifier(private val context: Context, private val container: AppConta
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(if (approval != null) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_MESSAGE)
+            .setOnlyAlertOnce(decision == PostDecision.Replace)
         if (approval != null) {
             listOf("once" to "Approve once", "deny" to "Deny").forEachIndexed { i, (choice, label) ->
                 val intent = PendingIntent.getBroadcast(
@@ -170,13 +176,14 @@ class TurnNotifier(private val context: Context, private val container: AppConta
                         putExtra(NotificationActionReceiver.EXTRA_REQUEST_ID, approval.requestId)
                         putExtra(NotificationActionReceiver.EXTRA_CHOICE, choice)
                         putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, id)
+                        putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_TAG, slot.tag)
                     },
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
                 builder.addAction(0, label, intent)
             }
         }
-        runCatching { manager.notify(id, builder.build()) }
+        runCatching { manager.notify(slot.tag, id, builder.build()) }
     }
 
     companion object {

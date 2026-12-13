@@ -26,7 +26,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val item = chat.state.value.items.filterIsInstance<TranscriptItem.Request>()
             .firstOrNull { it.request.requestId == requestId && it.answered == null } ?: return
         chat.answer(item, RequestAnswer.Approval(choice), if (choice == "deny") "Denied" else "Approved once")
-        NotificationManagerCompat.from(context).cancel(intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0))
+        NotificationManagerCompat.from(context).cancel(intent.getStringExtra(EXTRA_NOTIFICATION_TAG), intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0))
     }
 
     companion object {
@@ -34,5 +34,6 @@ class NotificationActionReceiver : BroadcastReceiver() {
         const val EXTRA_REQUEST_ID = "request_id"
         const val EXTRA_CHOICE = "choice"
         const val EXTRA_NOTIFICATION_ID = "notification_id"
+        const val EXTRA_NOTIFICATION_TAG = "notification_tag"
     }
 }
