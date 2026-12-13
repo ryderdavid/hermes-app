@@ -173,7 +173,9 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
             }
             val full = if (refs.isEmpty()) text else text + "\n\n" + refs.joinToString("\n")
             try {
-                socket.call("prompt.submit", buildJsonObject { put("session_id", sid); put("text", full); route?.let { put("route", it) } }, timeoutMs = 120_000)
+                // The gateway requires an id per prompt (its idempotency key) and refuses one without it.
+                val submissionId = "android-" + java.util.UUID.randomUUID()
+                socket.call("prompt.submit", buildJsonObject { put("session_id", sid); put("text", full); put("submission_id", submissionId); route?.let { put("route", it) } }, timeoutMs = 120_000)
             } catch (e: RpcException) {
                 // Written, then the socket closed before the answer: outcome unknown, never resend.
                 if (e.reason == "connection_closed") throw PromptOutcomeUnknown(e) else throw e
