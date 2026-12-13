@@ -44,6 +44,8 @@ enum class GatewayFeature(
     EpicRuns(probe = "epic_runs.live", prefixes = listOf("epic_runs.")),
     /** The fork's Gemini settings (REST `/api/gemini/...`). */
     Gemini,
+    /** The dev-loop plugin (REST `/api/plugins/dev-loop/...`): More > Development and build approvals. */
+    DevLoop,
     ;
 
     /** Whether socket method [method] belongs to this family. */

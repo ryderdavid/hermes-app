@@ -112,6 +112,15 @@ class Workspace(
         }) { lists -> lists.flatMap { it } }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    /** The dev-loop plugin: development requests and build approvals (hidden when the server has none). */
+    val devLoop = com.ryderdavid.hermes.data.devloop.DevLoop(
+        source = com.ryderdavid.hermes.data.devloop.DevLoopClient(dashboard),
+        scope = scope,
+        runningPackage = com.ryderdavid.hermes.BuildConfig.APPLICATION_ID,
+        deviceModel = android.os.Build.MODEL.orEmpty(),
+        currentBoard = { com.ryderdavid.hermes.data.kanban.KanbanClient(dashboard).boards().current },
+    )
+
     /** The gateway's assist service: settings, wiki search, and whether it exists at all. */
     val assist = com.ryderdavid.hermes.data.assist.AssistService { method, params, timeoutMs -> socket?.call(method, params, timeoutMs = timeoutMs) }
 
@@ -143,6 +152,12 @@ class Workspace(
         // REST families: read once per (re)connect.
         scope.launch {
             socketState.collect { st -> if (st == SocketState.Ready) probeRestFeatures() }
+        }
+        // Build offers are read when the app comes back to the front (and after each probe).
+        scope.launch {
+            runCatching { androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentStateFlow }.getOrNull()
+                ?.map { it.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) }?.distinctUntilChanged()
+                ?.collect { front -> if (front) devLoop.refreshOffers() }
         }
         // Turn recovery: reopen chats whose turn was in flight when the app last died.
         com.ryderdavid.hermes.data.chat.recoverJournaledTurns(this)
@@ -368,6 +383,7 @@ class Workspace(
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
         }
+        devLoop.probe()?.let { featureGate.set(com.ryderdavid.hermes.core.network.GatewayFeature.DevLoop, it) }
     }
 
     /**

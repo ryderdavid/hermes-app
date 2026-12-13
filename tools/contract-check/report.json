@@ -2098,7 +2098,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 214,
+      "line": 229,
       "method": "projects.list",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2139,7 +2139,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 234,
+      "line": 249,
       "method": "projects.create",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2196,7 +2196,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 241,
+      "line": 256,
       "method": "projects.delete",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2243,7 +2243,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 245,
+      "line": 260,
       "method": "projects.archive",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2293,7 +2293,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 268,
+      "line": 283,
       "method": "projects.project_sessions",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2346,7 +2346,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 285,
+      "line": 300,
       "method": "projects.project_sessions",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2399,7 +2399,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 296,
+      "line": 311,
       "method": "keys.list",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2438,7 +2438,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 380,
+      "line": 396,
       "method": "session.resume",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2495,7 +2495,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 383,
+      "line": 399,
       "method": "session.mutate",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2560,7 +2560,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 401,
+      "line": 417,
       "method": "keys.test",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2844,7 +2844,7 @@
     },
     {
       "file": "data/workspace/Workspace.kt",
-      "line": 116,
+      "line": 125,
       "callee": "call",
       "receiver": "socket",
       "arg": "method",
@@ -3413,7 +3413,7 @@
       "method": "GET",
       "path": "/api/gemini/routes",
       "file": "data/workspace/Workspace.kt",
-      "line": 364,
+      "line": 379,
       "probe_path": "/api/gemini/routes",
       "exists": "no (404 No such API endpoint)",
       "status": 404,

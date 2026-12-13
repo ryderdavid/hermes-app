@@ -248,7 +248,8 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
 
     /**
      * A binary GET streamed to [target] (large downloads: an APK), with the same auth and 401
-     * retry. [onProgress] gets bytes so far and the total when the server says it.
+     * retry. [onProgress] gets bytes so far and the total when the server says it. Returns the
+     * response headers (a checksum header, for one).
      */
     suspend fun download(
         endpoint: String,
@@ -256,7 +257,7 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
         scoped: Boolean = false,
         retried: Boolean = false,
         onProgress: (Long, Long?) -> Unit = { _, _ -> },
-    ): Unit = withContext(Dispatchers.IO) {
+    ): okhttp3.Headers = withContext(Dispatchers.IO) {
         val url = "$base/api/${endpoint.trimStart('/')}".toHttpUrl().newBuilder().apply {
             if (scoped) profile?.let { addQueryParameter("profile", it) }
         }.build()
@@ -289,6 +290,7 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
                     }
                 }
             }
+            r.headers
         }
     }
 

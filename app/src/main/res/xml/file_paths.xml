@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Files shared from the remote files browser are written to cache/shared only. -->
+<!-- Files shared from the remote files browser are written to cache/shared only.
+     files/dev-loop holds one verified build APK, handed to Android's package installer. -->
 <paths>
     <cache-path name="shared" path="shared/" />
+    <files-path name="dev-loop" path="dev-loop/" />
 </paths>

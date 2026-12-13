@@ -54,3 +54,5 @@ sealed interface TopLevel : NavKey
 @Serializable data object MindMapsRoute : NavKey
 /** One mind map, by its name in the store. A name the store does not have opens a new, empty map. */
 @Serializable data class MindMapRoute(val name: String) : NavKey
+/** The dev-loop's entry point: describe a change, its requests and cards, build offers. */
+@Serializable data object DevelopmentRoute : NavKey

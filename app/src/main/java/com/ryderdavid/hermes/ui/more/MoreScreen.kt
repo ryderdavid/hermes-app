@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Folder
@@ -48,6 +49,7 @@ fun MoreScreen(onNavigate: (NavKey) -> Unit) {
     val workspace = LocalWorkspace.current
     val uri = LocalUriHandler.current
     val hasKeys = com.ryderdavid.hermes.ui.util.hasFeature(com.ryderdavid.hermes.core.network.GatewayFeature.Keys)
+    val hasDevLoop = com.ryderdavid.hermes.ui.util.hasFeature(com.ryderdavid.hermes.core.network.GatewayFeature.DevLoop)
     HermesScaffold(title = "More", topLevel = true, actions = { ServerMenuButton(onNavigate) }) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
@@ -60,6 +62,10 @@ fun MoreScreen(onNavigate: (NavKey) -> Unit) {
                     item { GroupRow("Skills", supporting = "What Hermes knows how to do", icon = FluentIcons.Sparkle, onClick = { onNavigate(SkillsRoute) }) }
                     item { GroupRow("Extensions", supporting = "Starters, follow-ups and links for the way you work", icon = Icons.Rounded.Extension, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.ExtensionsRoute) }) }
                     item { GroupRow("Memory", supporting = "What Hermes remembers about you", icon = Icons.Rounded.Memory, onClick = { onNavigate(MemoryRoute) }) }
+                    // The dev-loop plugin; hidden where the server has none.
+                    if (hasDevLoop) item {
+                        GroupRow("Development", supporting = "Ask Hermes to change a skill, an extension or this app", icon = Icons.Rounded.Build, onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.DevelopmentRoute) })
+                    }
                 }
             }
             item {
