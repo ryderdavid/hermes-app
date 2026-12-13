@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "hermes_app",
+  "project_id": "28f085f6-675d-4bd8-bb76-cdd90563ce4a"
+}
