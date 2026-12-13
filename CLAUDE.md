@@ -59,15 +59,14 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Git authority (owner's standing instruction, 2026-12-09)
 
-This folder is the Android app inside the Hermes repository (`~/Code/hermes-agent`,
-`origin` under `github.com/ryderdavid/`). Work on it opts in to the **Team-maintainer**
+This repository is the Hermes Android app (`~/Code/hermes-app`, `origin` the private
+`github.com/ryderdavid/hermes-app`). Work on it opts in to the **Team-maintainer**
 profile, which overrides the "Conservative (default)" wording in the Beads block.
 
 Once the app's checks pass, agents may do the following without asking:
 
 - commit, and push branches;
-- merge into `local/epic-runner`, the repository's working branch, when the work calls
-  for it. (`main` there follows upstream NousResearch and takes no commits of ours.) Use
+- merge into `main`, the default branch, when the work calls for it. Use
   merge commits. Do not squash and do not rebase away history, so any change can be
   rolled back;
 - tag and publish a release, following the release steps in this file.
@@ -86,17 +85,19 @@ the failure.
 
 ## Build & Test
 
-The native Jetpack Compose client for the Hermes gateway in this same repository. It
+The native Jetpack Compose client for the Hermes gateway (`~/Code/hermes-agent`). It
 started as `compose/` in `ryderdavid/hermes-android` (the Flutter app,
-`~/Code/hermes-material`), became `ryderdavid/hermes-compose` on 2026-12-09, and moved
-here as `apps/android/` with its history on 2026-12-10. Old commit ids map to new ones in
-`~/Code/handoffs/hermes-monorepo-commit-map.txt`.
+`~/Code/hermes-material`), became `ryderdavid/hermes-compose` on 2026-12-09, moved
+into the Hermes repository as `apps/android/` with its history on 2026-12-10, and became
+its own repository, `ryderdavid/hermes-app`, with its history (git filter-repo) on
+2026-12-13. Commit ids changed at each move; tags kept their names. The monorepo copy
+(`~/Code/hermes-agent/apps/android`) stays as an archive and takes no new app work. Older
+ids map to monorepo ids in `~/Code/handoffs/hermes-monorepo-commit-map.txt`.
 
-Every path in this file is relative to `apps/android/` unless it says "repository root".
-Run Gradle from `apps/android/`:
+Every path in this file is relative to this repository's root. Run Gradle from it:
 
 ```bash
-cd apps/android
+cd ~/Code/hermes-app
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug   # the checks
 ./gradlew :app:assembleRelease   # release APK; signs itself via `apk-sign` (app-release-unsigned-signed.apk)
@@ -104,15 +105,15 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 
 - `local.properties` (gitignored) holds `sdk.dir`. A fresh worktree has none: write
   `sdk.dir=<home>/Library/Android/sdk` into it, or set `ANDROID_HOME`.
-- A change to anything the app and the gateway exchange (a method, an event, a reply
-  shape) changes both halves in one commit, with the contract document at the repository
-  root (`docs/self-build-protocol.md`, `docs/push-protocol.md`, `docs/assist-protocol.md`).
-  Code comments here that name those three files, or `docs/self-build.md`, mean the
-  repository root's `docs/`.
-- The gateway's Python lint (ruff, code health) skips this folder. The app's checks are
-  the three Gradle tasks above.
-- The repository root ignores folders named `data/`; `.gitignore` here re-includes them.
-  After adding a file under a `data` package, check that `git status` shows it.
+- The app targets the installed, unmodified Hermes gateway (`~/.hermes/hermes-agent`).
+  `python3 tools/contract-check/contract_check.py --quiet` must exit 0: every call the app
+  makes is one that gateway accepts (see `tools/contract-check/README.md`).
+- The wire contracts shared with the gateway live in the Hermes repository
+  (`~/Code/hermes-agent/docs/self-build-protocol.md`, `push-protocol.md`,
+  `assist-protocol.md`). Code comments here that name those files, or `docs/self-build.md`,
+  mean that repository's `docs/`. A change to anything both sides exchange needs a commit in
+  each repository; land the gateway half first, then run the contract check.
+- The app's checks are the three Gradle tasks above, plus the contract check.
 - Release signing goes through the standalone `apk-sign` tool, not Gradle and not Hermes
   (since 2026-12-13; it was `hermes apk sign`). Source: `~/Code/HomeAgentic/apk-signer`; config
   and signing ledger: `~/.config/apk-signing`. The key lives outside every repository, its
@@ -127,9 +128,9 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
   `app/google-services.json` exists (gitignored; never commit or print it). Without the
   file the APK has no Firebase code. `-PhermesFcm=false` leaves it out, `-PhermesFcm=true`
   fails if the file is missing; its own tests are `:push-fcm:testDebugUnitTest`. See
-  `docs/self-build.md`, "Notifications". The file lives in the main checkout only
-  (`~/Code/hermes-agent/apps/android/app/google-services.json`). In any other worktree, name
-  it: `-PhermesFcmConfig=<that path>`. A release must carry the module: check that the APK is
+  `docs/self-build.md` in the Hermes repository, "Notifications". The file lives in the
+  main checkout only (`~/Code/hermes-app/app/google-services.json`). In any other worktree,
+  name it: `-PhermesFcmConfig=<that path>`. A release must carry the module: check that the APK is
   about 7.3 MB, not 7.0 MB, or that `./gradlew -q projects` lists `:push-fcm`.
 - Debug installs as `com.ryderdavid.hermes_you.compose.dev`, release as
   `com.ryderdavid.hermes_you.compose`, beside the Flutter app.
@@ -140,7 +141,7 @@ Before saying whether an app change is released or waiting, run `hermes release 
 the one answer (latest release tag, commits waiting for a release, branches not merged).
 
 Version N is `versionName = "3.0.0-compose.N"`, `versionCode = N` in `app/build.gradle.kts`.
-Run every command from `apps/android/`. The steps, in order:
+Run every command from the repository root. The steps, in order:
 
 1. **Is N free?** `tools/release/check-free.sh N` must pass. It refuses when N already has a
    tag here or on `origin`, a release on `ryderdavid/hermes-android`, or an APK in the releases
@@ -167,17 +168,21 @@ Run every command from `apps/android/`. The steps, in order:
 
 - Release notes: changes since the last published build, source commit, APK SHA-256 and signer
   SHA-256.
-- `hermes release app` and self-build's promote (`gateway/selfbuild/release.py`) do steps 1 to 5
-  and 7 to 10 themselves, with their own form of the guard: they push the branch and the tag and
+- `hermes release app` and self-build's promote (`gateway/selfbuild/release.py` in the Hermes
+  repository) do steps 1 to 5 and 7 to 10 themselves, once their settings
+  (`selfbuild.repos.app`) name this repository instead of `~/Code/hermes-agent/apps/android`;
+  until then, release by hand with the steps above. They use their own form of the guard: they push the branch and the tag and
   publish both pre-releases (`selfbuild.repos.app.publish_repos`). Neither installs on a phone, so
   step 6 is still to do after them.
-- The main checkout (`~/Code/hermes-agent`) stays on `local/epic-runner` with no changed files;
-  the release commands refuse otherwise. Work in a worktree under `.worktrees/`. From a terminal on
-  the Mac, land it with `hermes release land <branch>`. A Hermes chat opened on this folder gets
-  such a worktree itself and cannot land: it hands its branch to `hermes selfbuild submit <branch>`,
-  which checks it, builds it for dev and shows it in Improvements; it reaches main on Promote.
-- There is one Hermes project for this repository, "Hermes Agent" (`hermes-agent-2`). The old
-  `hermes-compose` project is archived; its chats are kept.
+- The main checkout (`~/Code/hermes-app`) stays on `main` with no changed files;
+  the release commands refuse otherwise. Work in a worktree under `.worktrees/` (git-ignored) and land it on `main`
+  with a merge commit (`git merge --no-ff <branch>`) once the checks pass. `hermes release land`
+  and `hermes selfbuild submit` (which checks a branch, builds it for dev and shows it in
+  Improvements; it reaches main on Promote) serve this repository only once the self-build
+  settings name it, as above.
+- The app's Hermes project was "Hermes Agent" (`hermes-agent-2`), which points at the Hermes
+  repository; a project for this repository is still to be made. The old `hermes-compose`
+  project is archived; its chats are kept.
 - Dev-channel builds (self-build, `docs/self-build-protocol.md`): a debug build made with
   `./gradlew :app:assembleDebug -PhermesDevBuild=<n> -PhermesDevBead=<bead>` has
   `versionName` `<base>-dev.<n>` and the constant `versionCode` 30000000, so any dev
@@ -195,19 +200,22 @@ Run every command from `apps/android/`. The steps, in order:
   - `ui/`: screens by feature; `ui/theme` is the only place colours, type,
     shapes and motion are decided; `ui/components` holds shared widgets.
 - `docs/gateway-protocol.md`: the gateway protocol this client speaks. The wire
-  contracts shared with the gateway are at the repository root (see Build & Test).
+  contracts shared with the gateway are in the Hermes repository (see Build & Test).
 - `tools/mock`: HTML mocks.
 
 ## Conventions & Patterns
 
-- New UI defaults to Material 3 Expressive (`openspec/specs/material-expressive-design`
-  at the repository root, where all OpenSpec specs and changes now live):
+- New UI defaults to Material 3 Expressive (`openspec/specs/material-expressive-design`;
+  the gateway's specs and this app's archived changes stay in `~/Code/hermes-agent/openspec`):
   Compose Material 3 Expressive components, theme tokens, `MotionScheme.expressive()`;
   record any deviation and its reason.
 - Colours come from `MaterialTheme.colorScheme`; never hardcode colours outside `ui/theme`.
 - OpenSpec owns requirements; Beads owns coordination. Any change to what a
   person sees or does goes through an OpenSpec change. Close a bead with
-  `--reason "... spec: <change or requirement>"`, or `spec: none - <why>`. There is one
-  Beads board for the whole repository; the app's older beads keep their `hc-` ids.
+  `--reason "... spec: <change or requirement>"`, or `spec: none - <why>`. This repository
+  has its own Beads board (prefix `hermes-app`, started 2026-12-13). The app's older beads
+  (`hc-` and `hermes-agent-` ids) stay on the board of `~/Code/hermes-agent`; the stock-Hermes
+  epic's history is `hermes-agent-i48d` there (`cd ~/Code/hermes-agent && bd show
+  hermes-agent-i48d`).
   Label checks that need a phone `needs-device-check`.
 - The Fold8 is the test device (adb over Tailscale).

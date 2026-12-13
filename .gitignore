@@ -23,8 +23,10 @@ google-services.json
 .beads/proxieddb/
 __pycache__/
 
-# In the monorepo, the repository root ignores every folder named `data/` or `.codex/`.
-# The app's code lives in packages named `data`, so a new file there would be silently
-# left out of commits. Re-include both here.
+# Kept from the monorepo (~/Code/hermes-agent), whose root ignores every folder named `data/`
+# or `.codex/`: the app's code lives in packages named `data`. Harmless here.
 !data/
 !.codex/
+
+# Worktrees for feature work (never beside the projects in ~/Code).
+.worktrees/

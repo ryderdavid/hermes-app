@@ -170,7 +170,9 @@ MCP_VIEW_HTML = ("<!doctype html><html><head><meta name=color-scheme content='li
 def _mock_tree():
     here = os.path.dirname(os.path.abspath(__file__))
     try:
-        with open(os.path.join(here, "../../../web/mock_studio/test/fixtures/coordinator_threads.json")) as f:
+        # The fixture lives in the Hermes repository (HERMES_AGENT_REPO, default ~/Code/hermes-agent).
+        hermes = os.environ.get("HERMES_AGENT_REPO", os.path.expanduser("~/Code/hermes-agent"))
+        with open(os.path.join(hermes, "web/mock_studio/test/fixtures/coordinator_threads.json")) as f:
             d = json.load(f); return d["tree"], d["rules"]
     except OSError:
         return [{"tag": "h1", "attrs": {"class": "screen-title", "data-mid": "title"}, "children": ["Mock screen"]}], []

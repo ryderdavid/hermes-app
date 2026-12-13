@@ -66,7 +66,7 @@ Key notation: `k?` = sent only under a condition (e.g. `profile?` when a profile
 | ok | `subagent.steer` | profile?, session_id, subagent_id, text |  | `data/threads/ThreadsGateway.kt:70` | SocketThreadsGateway.call -> GatewaySocket.call |
 | ok | `subagent.tail` | profile?, session_id, subagent_id |  | `data/threads/ThreadsGateway.kt:64` | SocketThreadsGateway.call -> GatewaySocket.call |
 
-Call-site paths are relative to `apps/android/app/src/main/java/com/ryderdavid/hermes/`.
+Call-site paths are relative to `app/src/main/java/com/ryderdavid/hermes/`.
 
 ### Details
 

@@ -93,7 +93,7 @@ Projects: `projects.list` → `{projects:[{id,name,description,archived,primary_
 `projects.project_sessions {project_id}`. Keys: `keys.list` → `{slots:[{id,display_name,owner,kind,status,source,last4}]}`, `keys.test {id}`.
 
 ## Assist (WS, optional)
-Full contract: [docs/assist-protocol.md](../../../docs/assist-protocol.md) at the repository root. `-32601` on `assist.settings.get` means the gateway has no assist service; the app then hides every assist control.
+Full contract: `docs/assist-protocol.md` in the Hermes repository (`~/Code/hermes-agent`). `-32601` on `assist.settings.get` means the gateway has no assist service; the app then hides every assist control.
 - `assist.settings.get|set` → `{route{quick_model,judge_model,candidates[]}, enrich{eagerness 0-4}, capture{mode,wiki_path,available}, drift{available}, mindmap{folder,available}}`.
 - `assist.triage {session_id,text,want[route|drift],attachments,code_session}` → `{route?{decision main|quick|delegate,...}, drift?{verdict,confidence,title}}`; keys not asked for are omitted. `prompt.submit` then takes `route: quick|delegate`; the turn's reply and stored row carry `answered_by {model,provider,route}` (absent when the turn fell back to the main model).
 - `assist.branch {session_id,text,title?,idempotency_key?}` → `{stored_session_id,title,summary}`. `assist.merge_back {session_id}` → `{text}`.

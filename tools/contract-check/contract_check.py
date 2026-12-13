@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-APP_ROOT = HERE.parent.parent  # apps/android
+APP_ROOT = HERE.parent.parent  # the repository root
 SRC_ROOT = APP_ROOT / "app/src/main/java/com/ryderdavid/hermes"
 HERMES_ROOT = Path(os.environ.get("HERMES_AGENT_ROOT", Path.home() / ".hermes/hermes-agent"))
 ENV_FILE = Path.home() / ".hermes/.env"
@@ -1336,7 +1336,7 @@ def render_md(rep: dict) -> str:
         verdict = r["verdict"] + (" (gated)" if r.get("gated") else "")
         short = r["file"].replace("app/src/main/java/com/ryderdavid/hermes/", "")
         out.append(f"| {verdict} | `{r['method']}` | {fmt_keys(r['sent_keys'])} | {'<br>'.join(probs)} | `{short}:{r['line']}` | {r['route'] or '?'} |")
-    out += ["", "Call-site paths are relative to `apps/android/app/src/main/java/com/ryderdavid/hermes/`.", "",
+    out += ["", "Call-site paths are relative to `app/src/main/java/com/ryderdavid/hermes/`.", "",
             "### Details", ""]
     for r in sorted(rep["socket_calls"], key=lambda r: (r["method"] or "", r["file"], r["line"])):
         det = (r.get("detail") or []) + r.get("notes", [])

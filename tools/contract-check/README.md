@@ -5,7 +5,7 @@ Checks that every call the app makes is one the **installed, unmodified** Hermes
 ## Run
 
 ```sh
-python3 apps/android/tools/contract-check/contract_check.py
+python3 tools/contract-check/contract_check.py
 ```
 
 Any `python3` works: the script re-runs itself under the interpreter the stock `hermes` launcher
