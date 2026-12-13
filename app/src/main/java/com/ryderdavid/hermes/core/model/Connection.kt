@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 import java.net.URI
 
 /**
- * A saved Hermes gateway. Secrets ([apiKey], [dashboardPassword]) are kept
+ * A saved Hermes gateway. Secrets ([ConnectionSecrets]: API key, dashboard password and session token) are kept
  * apart from this metadata, sealed by the Keystore; see ConnectionRepository.
  */
 @Serializable
@@ -58,12 +58,12 @@ data class Connection(
             return dashboardBaseUrl
         }
 
-    fun hasDashboardAuth(password: String?): Boolean =
-        dashboardProxied || (!dashboardUsername.isNullOrBlank() && !password.isNullOrBlank())
+    fun hasDashboardAuth(password: String?, sessionToken: String? = null): Boolean =
+        dashboardProxied || !sessionToken.isNullOrBlank() || (!dashboardUsername.isNullOrBlank() && !password.isNullOrBlank())
 
     /** Chat uses the WebSocket gateway when one is configured or the dashboard is authenticated. */
-    fun usesWebSocket(password: String?): Boolean =
-        !desktopGatewayUrl.isNullOrBlank() || hasDashboardAuth(password)
+    fun usesWebSocket(password: String?, sessionToken: String? = null): Boolean =
+        !desktopGatewayUrl.isNullOrBlank() || hasDashboardAuth(password, sessionToken)
 
     val displayAddress: String get() = "$host:$port"
 
@@ -73,12 +73,20 @@ data class Connection(
     }
 }
 
-data class ConnectionSecrets(val apiKey: String = "", val dashboardPassword: String? = null)
+/**
+ * [dashboardSessionToken]: stock Hermes's dashboard session token. When set, the dashboard is
+ * called with `Authorization: Bearer <token>` and no password sign-in is made.
+ */
+data class ConnectionSecrets(
+    val apiKey: String = "",
+    val dashboardPassword: String? = null,
+    val dashboardSessionToken: String? = null,
+)
 
 /** A connection with its secrets, ready to make requests. */
 data class ResolvedConnection(val connection: Connection, val secrets: ConnectionSecrets) {
     val id get() = connection.id
-    val usesWebSocket get() = connection.usesWebSocket(secrets.dashboardPassword)
+    val usesWebSocket get() = connection.usesWebSocket(secrets.dashboardPassword, secrets.dashboardSessionToken)
 }
 
 fun joinBaseUrl(origin: String, prefix: String?): String {

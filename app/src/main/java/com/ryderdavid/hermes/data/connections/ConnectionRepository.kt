@@ -23,7 +23,13 @@ import kotlinx.serialization.builtins.ListSerializer
 private val Context.connectionStore: DataStore<Preferences> by preferencesDataStore("connections")
 
 @Serializable
-private data class SealedSecrets(val apiKey: String = "", val dashboardPassword: String? = null)
+private data class SealedSecrets(val apiKey: String = "", val dashboardPassword: String? = null, val dashboardSessionToken: String? = null) {
+    fun toSecrets() = ConnectionSecrets(apiKey, dashboardPassword, dashboardSessionToken)
+
+    companion object {
+        fun of(s: ConnectionSecrets) = SealedSecrets(s.apiKey, s.dashboardPassword, s.dashboardSessionToken)
+    }
+}
 
 /**
  * Saved gateways. Metadata is plain JSON; each connection's secrets are one
@@ -58,13 +64,13 @@ class ConnectionRepository(
         val sealed = context.connectionStore.data.first()[secretKey(id)] ?: return@withContext ConnectionSecrets()
         val json = box.open(sealed) ?: return@withContext ConnectionSecrets()
         val s = runCatching { HermesJson.decodeFromString(SealedSecrets.serializer(), json) }.getOrNull()
-        ConnectionSecrets(s?.apiKey.orEmpty(), s?.dashboardPassword)
+        s?.toSecrets() ?: ConnectionSecrets()
     }
 
     /** Inserts or replaces [connection]; a new one goes first. Null secrets keep the stored ones. */
     suspend fun save(connection: Connection, secrets: ConnectionSecrets?) = withContext(Dispatchers.IO) {
         val sealed = secrets?.let {
-            box.seal(HermesJson.encodeToString(SealedSecrets.serializer(), SealedSecrets(it.apiKey, it.dashboardPassword)))
+            box.seal(HermesJson.encodeToString(SealedSecrets.serializer(), SealedSecrets.of(it)))
         }
         context.connectionStore.edit { p ->
             val list = decode(p[listKey]).toMutableList()
@@ -95,7 +101,7 @@ class ConnectionRepository(
      */
     suspend fun importConnections(incoming: List<Pair<Connection, ConnectionSecrets>>, replaceExisting: Boolean) = withContext(Dispatchers.IO) {
         val sealed = incoming.associate { (c, s) ->
-            c.id to box.seal(HermesJson.encodeToString(SealedSecrets.serializer(), SealedSecrets(s.apiKey, s.dashboardPassword)))
+            c.id to box.seal(HermesJson.encodeToString(SealedSecrets.serializer(), SealedSecrets.of(s)))
         }
         context.connectionStore.edit { p ->
             val current = decode(p[listKey])

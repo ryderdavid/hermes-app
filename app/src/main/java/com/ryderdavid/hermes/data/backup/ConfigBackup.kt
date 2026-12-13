@@ -48,6 +48,7 @@ data class BackupConnection(
     val dashboardPort: Int? = null,
     val dashboardUsername: String? = null,
     val dashboardPassword: String? = null,
+    val dashboardSessionToken: String? = null,
     val gatewayProfile: String? = null,
 )
 
@@ -129,6 +130,7 @@ data class ConfigBackup(
             put("dashboard_port", c.dashboardPort)
             put("dashboard_username", c.dashboardUsername)
             put("dashboard_password", c.dashboardPassword)
+            put("dashboard_session_token", c.dashboardSessionToken)
             put("gateway_profile", c.gatewayProfile)
         }
 
@@ -149,6 +151,7 @@ data class ConfigBackup(
                 dashboardPort = m["dashboard_port"].intOrNull(),
                 dashboardUsername = nonEmpty("dashboard_username"),
                 dashboardPassword = nonEmpty("dashboard_password"),
+                dashboardSessionToken = nonEmpty("dashboard_session_token"),
                 gatewayProfile = nonEmpty("gateway_profile"),
             )
         }

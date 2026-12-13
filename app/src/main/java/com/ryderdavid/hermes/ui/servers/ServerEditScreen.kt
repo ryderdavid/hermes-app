@@ -158,6 +158,10 @@ fun ServerEditScreen(id: String?, onDone: () -> Unit, onBack: (() -> Unit)? = on
                             }
                             Field("Dashboard username", f.dashboardUsername, { v -> vm.update { it.copy(dashboardUsername = v) } })
                             SecretField("Dashboard password", f.dashboardPassword) { v -> vm.update { it.copy(dashboardPassword = v) } }
+                            SecretField(
+                                "Dashboard session token", f.dashboardSessionToken,
+                                supporting = "Optional. Stock Hermes's session token; when set, the app uses it instead of the password.",
+                            ) { v -> vm.update { it.copy(dashboardSessionToken = v) } }
                             Field("Gateway path prefix", f.gatewayPrefix, { v -> vm.update { it.copy(gatewayPrefix = v) } }, placeholder = "/hermes")
                             Field("Dashboard path prefix", f.dashboardPrefix, { v -> vm.update { it.copy(dashboardPrefix = v) } })
                             Field("Hermes profile", f.profile, { v -> vm.update { it.copy(profile = v) } }, supporting = "Optional. A plain name, no spaces.")
@@ -231,7 +235,7 @@ private fun Field(
 }
 
 @Composable
-private fun SecretField(label: String, value: String, onChange: (String) -> Unit) {
+private fun SecretField(label: String, value: String, supporting: String? = null, onChange: (String) -> Unit) {
     var visible by rememberSaveable { mutableStateOf(false) }
     OutlinedTextField(
         value = value,
@@ -240,6 +244,7 @@ private fun SecretField(label: String, value: String, onChange: (String) -> Unit
         singleLine = true,
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+        supportingText = supporting?.let { { Text(it) } },
         trailingIcon = {
             IconButton(onClick = { visible = !visible }) {
                 Icon(if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (visible) "Hide" else "Show")

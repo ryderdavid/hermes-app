@@ -222,7 +222,9 @@ class GatewaySocket(
      * machine, reached through a tunnel) has no sign-in to mint one from and
      * refuses with 401; it takes the page's session token on the URL instead.
      * A sign-in that has expired (12 hours on a password gateway) is also a
-     * 401: sign in again once, as the REST calls do, before giving up.
+     * 401: sign in again once, as the REST calls do, before giving up. A
+     * saved session token (sent as `Authorization: Bearer`) mints the ticket
+     * the same way; its 401 is final.
      */
     private suspend fun socketCredential(retried: Boolean = false): String {
         val headers = dashboard.authHeaders()
@@ -236,7 +238,7 @@ class GatewaySocket(
             response.close()
             return "token=" + java.net.URLEncoder.encode(token, "UTF-8")
         }
-        if (response.code == 401 && headers.isNotEmpty() && !retried) {
+        if (response.code == 401 && headers.isNotEmpty() && !retried && !dashboard.usesSessionToken) {
             response.close()
             dashboard.forgetAuth()
             return socketCredential(retried = true)
