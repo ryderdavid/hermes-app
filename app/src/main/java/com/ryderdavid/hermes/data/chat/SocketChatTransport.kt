@@ -32,6 +32,8 @@ import kotlinx.serialization.json.put
 class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val binding = SessionBinding()
+    /** The bound session's revision and execution generation, which its controls must name. */
+    @Volatile private var fences = SessionFences()
     private val runtimeId: String? get() = binding.runtimeId
     private val storedId: String? get() = binding.storedId
     private var sink: ((ChatEvent) -> Unit)? = null
@@ -64,7 +66,10 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
         val events = launch {
             socket.events.collect { e ->
                 val mine = e.sessionId != null && (e.sessionId == runtimeId || e.sessionId == storedId)
-                if (mine) mapGatewayEvent(e.type, e.payload).forEach { trySend(it) }
+                if (mine) {
+                    fences.adoptEvent(e.type, e.generation, e.payload)
+                    mapGatewayEvent(e.type, e.payload).forEach { trySend(it) }
+                }
             }
         }
         val requests = launch {
@@ -101,6 +106,7 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
             },
         ).obj
             ?: throw RpcException(-1, "Gateway did not create a session")
+        fences = SessionFences().also { it.adoptSnapshot(result) }
         binding.created(result.str("session_id"), result.str("stored_session_id"), result.long("message_count"))
         storedId?.let { sink?.invoke(ChatEvent.Bound(it)) }
         signalBound(result)
@@ -114,6 +120,8 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
                 put("session_id", stored); put("omit_messages", true); put("defer_history", true)
             },
         ).obj ?: JsonObject(emptyMap())
+        if (stored != storedId) fences = SessionFences()
+        fences.adoptSnapshot(r)
         binding.resumed(r.str("session_id") ?: stored, r.str("stored_session_id") ?: stored, r.long("message_count"), r.bool("running") == true)
         // Requests the gateway still holds open come back as new server requests.
         r["open_requests"]?.let { it as? kotlinx.serialization.json.JsonArray }?.forEach { item ->
@@ -121,6 +129,13 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
             val id = o.str("id") ?: return@forEach
             parseServerRequest(id, o.str("method") ?: return@forEach, o.objAt("params") ?: JsonObject(emptyMap()))
                 ?.let { sink?.invoke(ChatEvent.Request(it)) }
+        }
+        // Approval and clarify prompts still open (stock's canonical prompts), answered by prompt id.
+        r["prompts"]?.let { it as? kotlinx.serialization.json.JsonArray }?.forEach { item ->
+            val o = item.obj ?: return@forEach
+            val prompt = parsePrompt(o) ?: return@forEach
+            fences.adoptPrompt(prompt.requestId, o.long("execution_generation"))
+            sink?.invoke(ChatEvent.Request(prompt))
         }
         val inflight = r.objAt("inflight")
         if (r.bool("running") == true) {
@@ -175,7 +190,10 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
             try {
                 // The gateway requires an id per prompt (its idempotency key) and refuses one without it.
                 val submissionId = "android-" + java.util.UUID.randomUUID()
-                socket.call("prompt.submit", buildJsonObject { put("session_id", sid); put("text", full); put("submission_id", submissionId); route?.let { put("route", it) } }, timeoutMs = 120_000)
+                // `clarify_batch`: this chat answers the clarify tool's questions in one `clarify` server
+                // request (one card for the batch). Auto-route's `route` has no stock equivalent and is
+                // not sent: stock refuses a prompt that carries an unknown key.
+                socket.call("prompt.submit", buildJsonObject { put("session_id", sid); put("text", full); put("submission_id", submissionId); put("clarify_batch", true) }, timeoutMs = 120_000)
             } catch (e: RpcException) {
                 // Written, then the socket closed before the answer: outcome unknown, never resend.
                 if (e.reason == "connection_closed") throw PromptOutcomeUnknown(e) else throw e
@@ -185,8 +203,66 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
         }
     }
 
+    /**
+     * Stops the running turn. Stock fences it on the turn's execution generation. The queue is not
+     * held (`hold_queue`): this app has no control to release held input, so a message queued
+     * while the turn ran (a steer) still runs after the stop, as before.
+     */
     override suspend fun interrupt() {
-        withSession { sid -> socket.call("session.interrupt", buildJsonObject { put("session_id", sid) }) }
+        withSession { sid ->
+            ensureFences(sid)
+            fenced(sid) { socket.call("session.interrupt", buildJsonObject { put("session_id", sid); put("execution_generation", fences.generation ?: 0L) }) }
+        }
+    }
+
+    /** Reads the session's fences from a resume when a control needs them and none arrived yet. */
+    private suspend fun ensureFences(sid: String) {
+        if (fences.generation == null || fences.revision == null) refreshFences(sid)
+    }
+
+    /**
+     * Reads the session's current fences from a `session.resume` snapshot, without replaying its
+     * requests or turn state into the chat (the chat already has them).
+     */
+    private suspend fun refreshFences(sid: String) {
+        val r = socket.call(
+            "session.resume",
+            buildJsonObject { put("session_id", storedId ?: sid); put("omit_messages", true); put("defer_history", true) },
+        ).obj ?: return
+        fences.adoptSnapshot(r)
+    }
+
+    /**
+     * Runs a fenced control. A fence refusal (`revision_conflict`, `stale_generation`) wrote nothing,
+     * so it is retried once: at the fences the refusal named, or (a refused interrupt names none)
+     * at the ones a fresh snapshot gives.
+     */
+    private suspend fun <T> fenced(sid: String, block: suspend () -> T): T = try {
+        block()
+    } catch (e: RpcException) {
+        if (e.reason !in SessionFences.FENCE_REASONS) throw e
+        if (e.data?.long("revision") != null || e.data?.long("execution_generation") != null) fences.adoptRefusal(e.data) else refreshFences(sid)
+        block()
+    }
+
+    /**
+     * A `session.mutate` on the bound session (model, branch, workspace), fenced on its revision and
+     * generation. Returns the receipt.
+     */
+    private suspend fun mutate(operation: String, payload: JsonObject): JsonObject = withSession { sid ->
+        ensureFences(sid)
+        val receipt = fenced(sid) {
+            socket.call(
+                "session.mutate",
+                buildJsonObject {
+                    put("session_id", sid); put("request_id", java.util.UUID.randomUUID().toString())
+                    put("expected_revision", fences.revision ?: 0L); put("expected_generation", fences.generation ?: 0L)
+                    put("operation", operation); put("payload", payload)
+                },
+            ).obj ?: JsonObject(emptyMap())
+        }
+        fences.adoptReceipt(receipt)
+        receipt
     }
 
     override suspend fun answer(request: PendingRequest, answer: RequestAnswer) {
@@ -195,12 +271,24 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
             is RequestAnswer.Approval -> if (wire != null) {
                 socket.respond(wire, buildJsonObject { put("choice", answer.choice) })
             } else {
-                withSession { sid -> socket.call("approval.respond", buildJsonObject { put("session_id", sid); put("choice", answer.choice) }) }
+                // A stock prompt: answered by its prompt id, fenced on the generation it was asked in.
+                val promptId = request.requestId
+                withSession { sid ->
+                    socket.call(
+                        "approval.respond",
+                        buildJsonObject {
+                            put("session_id", sid); put("execution_generation", fences.promptGeneration(promptId) ?: 0L)
+                            put("prompt_id", promptId); put("choice", answer.choice)
+                        },
+                    )
+                }
             }
+            // Stock asks for a secret (or sudo password) only with a server request; its answer is
+            // `{value}`, and an empty value declines.
             is RequestAnswer.Secret -> if (wire != null) {
-                socket.respond(wire, buildJsonObject { if (answer.value != null) put("value", answer.value) else put("error", "declined") })
+                socket.respond(wire, buildJsonObject { put("value", answer.value.orEmpty()) })
             } else {
-                socket.call("secret.respond", buildJsonObject { put("request_id", request.requestId); put("value", answer.value.orEmpty()) })
+                throw IllegalStateException("This request can no longer be answered.")
             }
             is RequestAnswer.Scope -> {
                 val payload = buildJsonObject {
@@ -226,27 +314,44 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
                     })
                 })
             } else {
-                // Older gateways: a clarify.request event answered through clarify.respond.
-                val entries = answer.answers.entries.toList()
-                entries.forEach { (qid, text) ->
-                    socket.call(
-                        "clarify.respond",
-                        buildJsonObject {
-                            put("request_id", request.requestId); put("answer", text)
-                            if (entries.size > 1) put("question_id", qid)
-                        },
-                    )
+                // A stock clarify prompt (a viewer's card, or one restored by a resume): one question per
+                // prompt, whose id is the prompt id; an empty answer skips it.
+                withSession { sid ->
+                    answer.answers.forEach { (promptId, text) ->
+                        socket.call(
+                            "clarify.respond",
+                            buildJsonObject {
+                                put("session_id", sid); put("execution_generation", fences.promptGeneration(promptId) ?: 0L)
+                                put("prompt_id", promptId); put("answer", text)
+                            },
+                        )
+                    }
                 }
             }
         }
     }
 
+    /**
+     * Changes this chat's model: stock's `session.mutate` operation `model` (as the desktop picker's
+     * `pickerModelMutation`). A pick during a turn is recorded for the next one (`deferred`).
+     */
     override suspend fun setModel(provider: String?, model: String) {
-        val value = if (provider.isNullOrBlank() || provider == "custom") "$model --session" else "$model --provider $provider --session"
-        withSession { sid ->
-            val r = socket.call("config.set", buildJsonObject { put("session_id", sid); put("key", "model"); put("value", value) }).obj
-            if (r?.bool("confirm_required") == true) throw RpcException(-1, r.str("confirm_message") ?: "The gateway asked to confirm the model change")
+        val r = mutate("model", buildJsonObject {
+            put("model", model)
+            if (!provider.isNullOrBlank() && provider != "custom") put("provider", provider)
+        })
+        if (r.str("status") == "confirmation_required" || r.bool("confirm_required") == true) {
+            throw RpcException(-1, r.str("confirm_message") ?: "The gateway asked to confirm the model change")
         }
+    }
+
+    /**
+     * Copies this chat into a new one (`session.mutate` operation `branch`): through stored message
+     * [throughMessageId], or the whole chat. Returns the new chat's id (`branched_session_id`).
+     */
+    override suspend fun branch(throughMessageId: Long?): String? {
+        val r = mutate("branch", buildJsonObject { throughMessageId?.let { put("through_message_id", it) } })
+        return r.str("branched_session_id")?.takeIf { it.isNotBlank() }
     }
 
     override fun close() {

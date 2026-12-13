@@ -47,7 +47,12 @@ fun mapGatewayEvent(type: String, p: JsonObject): List<ChatEvent> = when (type) 
             else -> listOf(ChatEvent.Status(p.str("text")))
         }
     }
-    "thinking.delta" -> p.str("text")?.let { listOf(ChatEvent.Status(it)) }.orEmpty()
+    // Stock clears its spinner text with an empty delta.
+    "thinking.delta" -> when {
+        p.str("text") != null -> listOf(ChatEvent.Status(p.str("text")))
+        p["text"] != null -> listOf(ChatEvent.Status(null))
+        else -> emptyList()
+    }
     "reasoning.delta" -> p.str("text")?.let { listOf(ChatEvent.Reasoning(it, replace = false)) }.orEmpty()
     "reasoning.available" -> p.str("text")?.let { listOf(ChatEvent.Reasoning(it, replace = true)) }.orEmpty()
     "tool.start" -> parseTool(p)?.let { listOf(ChatEvent.ToolStarted(it)) }.orEmpty()
@@ -55,12 +60,17 @@ fun mapGatewayEvent(type: String, p: JsonObject): List<ChatEvent> = when (type) 
         listOf(ChatEvent.ToolUpdated(it, p.str("preview", "detail"), p.str("purpose")))
     }.orEmpty()
     "tool.complete" -> p.toolId()?.let {
-        // A refused or blocked tool reports its error inside the result ({"error": "BLOCKED: ..."}).
-        val error = p.str("error") ?: p.objAt("result")?.str("error")?.takeIf { it.isNotBlank() }
-        listOf(ChatEvent.ToolFinished(it, p.str("summary"), error, p.double("duration_s")))
+        listOf(ChatEvent.ToolFinished(it, p.str("summary"), toolError(p), p.double("duration_s")))
     }.orEmpty()
     "session.title" -> p.str("title")?.let { listOf(ChatEvent.Title(it)) }.orEmpty()
     "session.usage", "session.info" -> listOfNotNull(usage(p.objAt("usage")), if (type == "session.info") ChatEvent.ThreadSignal(type, p) else null)
+    "notice" -> p.str("message", "text")?.let { listOf(ChatEvent.Notice(it)) }.orEmpty()
+    // Stock asks approvals and clarify questions as session events with a prompt id, answered by
+    // approval.respond / clarify.respond, and settles them with an event (whoever answered).
+    "approval.request", "clarify.request" -> parsePrompt(p)?.let { listOf(ChatEvent.Request(it)) }.orEmpty()
+    "approval.settled", "clarify.settled" -> p.str("prompt_id")?.let { listOf(ChatEvent.RequestCancelled(it)) }.orEmpty()
+    // Pending approvals an interrupt or reap dropped (resolved as deny, not by the person).
+    "approval.cancelled" -> p.arrAt("request_ids")?.mapNotNull { (it as? JsonPrimitive)?.content?.let(ChatEvent::RequestCancelled) }.orEmpty()
     "notification.show" -> p.str("text")?.let { listOf(ChatEvent.Notice(it, p.str("level") == "error")) }.orEmpty()
     "background.complete", "review.summary" -> (p.str("headline") ?: p.str("text"))?.let { listOf(ChatEvent.Notice(it)) }.orEmpty()
     "model.progress" -> {
@@ -74,6 +84,20 @@ fun mapGatewayEvent(type: String, p: JsonObject): List<ChatEvent> = when (type) 
         SurfaceEventType.isRouted(type) -> listOf(ChatEvent.Surface(type, p))
         else -> emptyList()
     }
+}
+
+/**
+ * A tool's error, if it failed. Stock sends `is_error` and the tool's result as JSON text
+ * (`{"error": "BLOCKED: ..."}`); older gateways sent `error` or a parsed `result` object.
+ */
+private fun toolError(p: JsonObject): String? {
+    p.str("error")?.takeIf { it.isNotBlank() }?.let { return it }
+    val result: JsonObject? = p.objAt("result") ?: (p["result"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let {
+        runCatching { HermesJson.parseToJsonElement(it).obj }.getOrNull()
+    }
+    result?.str("error")?.takeIf { it.isNotBlank() }?.let { return it }
+    if (p.bool("is_error") == true) return p.str("result_text")?.takeIf { it.isNotBlank() } ?: "The tool failed"
+    return null
 }
 
 private fun usage(u: JsonObject?): ChatEvent.Usage? {
@@ -105,6 +129,45 @@ fun parseTool(p: JsonObject): ToolActivity? {
 
 /** Maps a gateway server request (approval, clarify, sudo, secret) to a card. */
 private const val RECOMMENDED_SUFFIX = " (Recommended)"
+
+/**
+ * A stock prompt (`approval.request` / `clarify.request` payload, or a row of a snapshot's
+ * `prompts`) as a card. It has no server request id ([PendingRequest.wireId] null); its
+ * [PendingRequest.requestId] is the `prompt_id` that approval.respond / clarify.respond take.
+ * A clarify prompt holds one question, whose id is the prompt id.
+ */
+fun parsePrompt(p: JsonObject): PendingRequest? {
+    val promptId = p.str("prompt_id") ?: return null
+    val choices = p.arrAt("choices")?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
+    return when (p.str("kind") ?: if (p.str("question") != null) "clarify" else "approval") {
+        "clarify" -> {
+            val marked = choices.firstOrNull { it.endsWith(RECOMMENDED_SUFFIX) }?.removeSuffix(RECOMMENDED_SUFFIX)?.trim()
+            PendingRequest.Clarify(
+                requestId = promptId,
+                wireId = null,
+                questions = listOf(
+                    PendingRequest.Clarify.Question(
+                        id = promptId,
+                        text = p.str("question") ?: "",
+                        choices = choices.map { it.removeSuffix(RECOMMENDED_SUFFIX).trim() },
+                        recommended = marked,
+                        multiSelect = p.bool("multi_select") ?: false,
+                    ),
+                ),
+            )
+        }
+        "approval" -> PendingRequest.Approval(
+            requestId = promptId,
+            wireId = null,
+            command = p.str("command") ?: p.str("description") ?: "A command",
+            description = p.str("description"),
+            toolName = p.str("tool_name"),
+            allowPermanent = if (choices.isEmpty()) true else "always" in choices,
+            cardOnly = false,
+        )
+        else -> null
+    }
+}
 
 fun parseServerRequest(wireId: String, method: String, p: JsonObject): PendingRequest? {
     val requestId = p.str("request_id") ?: wireId

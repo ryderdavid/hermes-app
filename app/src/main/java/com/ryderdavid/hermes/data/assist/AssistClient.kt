@@ -54,6 +54,11 @@ class AssistService(private val rpc: AssistRpc) {
         }
     }
 
+    /** The gateway has no assist service (its feature probe said "unknown method"). */
+    fun markUnavailable() {
+        _available.value = false
+    }
+
     /** Applies [changes] (a partial `assist.settings.set` body) and returns the settings as stored. */
     suspend fun update(changes: JsonObject): AssistSettings {
         val raw = rpc("assist.settings.set", changes, 20_000) ?: throw RpcException(-32601, "This needs the desktop gateway connection")

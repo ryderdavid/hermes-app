@@ -21,19 +21,37 @@ if dashboard fields set, `GET {dash}/api/model/info`.
 
 ## WS JSON-RPC 2.0
 - Request `{"jsonrpc":"2.0","method","params","id":int}`; add `params.profile` (except `client.capabilities`) when a profile is set.
-- Events: `{"method":"event","params":{type, session_id|sid, payload, turn_id?, seq?, message_id?}}`.
+- Events: `{"method":"event","params":{type, session_id|sid, payload, turn_id?, seq?, message_id?, execution_generation?}}`.
+- Fences (stock's session authority): every snapshot (`session.create`/`session.resume`) carries `revision` and
+  `execution_generation`; events carry the generation beside `payload`, `session.info` the revision; mutation
+  receipts and fence refusals (4001 `revision_conflict`/`stale_generation`, `data.{revision, execution_generation}`)
+  carry both. Kept per session in `data/chat/SessionFences.kt`; a fence refusal is retried once at the fences it
+  names (a refused interrupt names none: re-read them from a resume).
 - Server requests: `{"id":"srq-…","method","params"}` → answer `{"jsonrpc":"2.0","id","result"}`. Never answer -32601 (halts the turn); hold it.
 - Handshake: wait for event `gateway.ready`; send `client.capabilities {"server_requests":true}`; then session calls.
 - Heartbeat: `gateway.ping` every 15 s (id `heartbeat-N`); 45 s silence → close 4000, reconnect (backoff 1–30 s, jitter, reset after 10 s up).
-- `session.create {model?}` → `{session_id(runtime), stored_session_id, info}`.
+- `session.create {model?, project_id?}` → snapshot `{session_id, stored_session_id, revision, execution_generation, queue_held, prompts[], open_requests[], info}`.
 - `session.resume {session_id:<stored>, omit_messages:true, defer_history:true, inline_images:false}` → `{session_id, running?, inflight?{assistant,error,status}, open_requests?[{id,method,params}], info?}`. Error 4007/"not found" → create.
-- `prompt.submit {session_id, text}` → ack only; turn ends on `message.complete`, `turn.end`, `turn.error`, `error`. Never auto-resubmit.
-- `session.interrupt {session_id}` = Stop. `session.branch {session_id}`.
-- Model: `config.set {session_id, key:"model", value:"<model> --provider <prov> --session"}` (no provider/custom → `"<model> --session"`).
+  Its `prompts[]` (open approval/clarify prompts) come back as cards, answered by prompt id.
+- `prompt.submit {session_id, text, submission_id, clarify_batch:true}` → admission receipt; turn ends on `message.complete`,
+  `turn.end`, `turn.error`, `error`. Never auto-resubmit. No `route` (stock refuses unknown keys).
+- `session.interrupt {session_id, execution_generation}` = Stop (no `hold_queue`: the app has no control to release held input).
+- `session.mutate {session_id, request_id:<uuid>, expected_revision, expected_generation, operation, payload}`:
+  model `{model, provider?}` (a pick mid-turn answers `status:"deferred"`); branch `{through_message_id?}` → `branched_session_id`;
+  workspace `{cwd}` (a chat not open is resumed with `omit_messages` first, for its fences).
   Reasoning: `config.get|set {session_id,key:"reasoning",value}` values none|minimal|low|medium|high|xhigh|max|ultra.
 - Attach: `file.attach {session_id,name,path:"",data_url}` → `{attached, ref_text}`; prompt text += `"\n\n" + ref_texts.join("\n")`.
-- Server request answers: approval `{"choice":"once|session|always|deny"}` (card_only → once/deny only); sudo/secret `{"value"}`;
-  clarify via `clarify.respond {request_id, answer, question_id?}`. `request.cancel {id}` event withdraws a request.
+- Server request answers: approval `{"choice":"once|session|always|deny"}` (card_only → once/deny only); sudo/secret `{"value"}`
+  (`""` declines); clarify (the submitter's whole batch, from `clarify_batch`) `{"answers":{qid: text|null}}`.
+  `request.cancel {id}` event withdraws a request.
+- Stock prompts as events: `approval.request {kind, prompt_id, execution_generation, command, description, choices[]}` →
+  `approval.respond {session_id, execution_generation, prompt_id, choice}`; `clarify.request {kind, prompt_id,
+  execution_generation, question, choices[], multi_select}` (one question each) → `clarify.respond {session_id,
+  execution_generation, prompt_id, answer}` (`""` skips). `approval.settled`/`clarify.settled {prompt_id}` and
+  `approval.cancelled {request_ids[]}` close the cards.
+- Optional families (the fork's `assist.*`, `ui.surface.*`/`ui.canvas.*`/`ui.mcp.*`, `keys.*`, `scope.*`, thread extras,
+  `kanban.threads`, `projects.beads*`, `epic_runs.*`; REST `/api/gemini/...`): probed once per connect with an empty-param
+  read; sent only where present (`core/network/GatewayFeatures.kt`; list in `tools/contract-check/gated.txt`).
 - approval params: `command, description, choices[], allow_permanent, card_only, expires_at, request_id, tool_name, session_id`.
   clarify params: `questions:[{qid, question, choices[], recommended, multi_select}]`. secret: `env_var, prompt, request_id`. sudo: `request_id`.
 

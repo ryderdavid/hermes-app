@@ -1,1 +1,56 @@
 # Methods the app sends only behind a capability gate (one per line). Listed methods never fail the check.
+#
+# The gate: GatewaySocket.call refuses, without sending, any method of an optional family
+# (core/network/GatewayFeatures.kt, GatewayFeature.of) until that server's probe found the family.
+# After every connect the socket probes each family once with one harmless read and empty params
+# (the probe reads named below); "unknown method" (-32601) there, or on any later call, turns the
+# family off for that server. Stock Hermes answers -32601 to every probe, so none of these is ever
+# sent to it. The probes themselves are expected to be refused by stock; the check does not list them.
+
+# GatewayFeature.Assist (probe: assist.settings.get)
+assist.branch
+assist.capture
+assist.capture.save
+assist.merge_back
+assist.mindmap.expand
+assist.mindmap.from_chat
+assist.notes.delete
+assist.notes.get
+assist.notes.list
+assist.notes.put
+assist.settings.get
+assist.settings.set
+assist.triage
+assist.wiki.search
+
+# GatewayFeature.Surfaces (probe: ui.surface.list)
+ui.surface.get
+ui.surface.action
+ui.canvas.apply
+ui.mcp.message
+ui.mcp.resource
+
+# GatewayFeature.Keys (probe: keys.list)
+keys.list
+keys.test
+
+# GatewayFeature.Scope (probe: scope.get)
+scope.decision.respond
+
+# GatewayFeature.ThreadExtras (probe: subagent.transcript)
+subagent.transcript
+subagent.reply
+subagent.continue
+session.mode.set
+
+# GatewayFeature.KanbanThreads (probe: kanban.threads)
+kanban.threads
+kanban.thread.transcript
+
+# GatewayFeature.Beads (probe: projects.beads)
+projects.beads
+projects.beads.issue
+
+# GatewayFeature.EpicRuns (probe: epic_runs.live)
+epic_runs.live
+epic_runs.card

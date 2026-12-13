@@ -427,6 +427,8 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     var showAllChats by rememberSaveable { mutableStateOf(false) }
     var chosenColumn by rememberSaveable { mutableStateOf<BoardColumn?>(null) }
     val openBoard = { onNavigate(ProjectBoardRoute(id, name)) }
+    // The board reads the fork's projects.beads; on a gateway without it the project shows its chats only.
+    val hasBoard = com.ryderdavid.hermes.ui.util.hasFeature(com.ryderdavid.hermes.core.network.GatewayFeature.Beads)
     val actions = remember(controller, id, name) {
         BoardSectionActions(
             refresh = boardVm::refresh,
@@ -449,7 +451,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
                     onNavigate(com.ryderdavid.hermes.ui.navigation.FilesRoute(path = folder))
                 }
             })
-            TooltipIconButton(Icons.Rounded.OpenInFull, "Full board", openBoard)
+            if (hasBoard) TooltipIconButton(Icons.Rounded.OpenInFull, "Full board", openBoard)
         },
         floatingActionButton = {
             HermesExtendedFab("New chat", FluentIcons.ChatAddFilled, { onNavigate(ChatRoute(projectId = id)) })
@@ -472,7 +474,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
                     vm::refresh,
                     reconnecting = if (chatsWaiting) workspace.serverName to tryNow else null,
                 ) { onNavigate(ChatRoute(sessionId = it.id)) }
-                boardSection(boardState?.takeIf { controller != null }, defaultColumn(boardState, chosenColumn), wide, now, actions, boardReconnect)
+                if (hasBoard) boardSection(boardState?.takeIf { controller != null }, defaultColumn(boardState, chosenColumn), wide, now, actions, boardReconnect)
             }
         }
     }
