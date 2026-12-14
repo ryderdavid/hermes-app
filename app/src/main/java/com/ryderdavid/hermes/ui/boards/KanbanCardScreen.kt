@@ -128,6 +128,7 @@ fun KanbanCardScreen(route: KanbanCardRoute, onBack: () -> Unit) {
         title = state.detail?.task?.title ?: route.title ?: route.taskId,
         subtitle = "${route.taskId} · ${route.board}",
         onBack = onBack,
+        collapsible = false,
         snackbarHostState = snackbar,
         actions = {
             TooltipIconButton(Icons.Rounded.ContentCopy, "Copy card ID", {
@@ -150,7 +151,7 @@ fun KanbanCardScreen(route: KanbanCardRoute, onBack: () -> Unit) {
                 isError = true,
                 modifier = Modifier.padding(padding).belowHeader(),
             )
-            else -> CardBody(detail, state, controller, Modifier.padding(padding))
+            else -> CardBody(detail, state, controller, Modifier.padding(padding).belowHeader())
         }
     }
 }
@@ -162,7 +163,7 @@ private fun CardBody(detail: KanbanTaskDetail, state: KanbanCardState, controlle
     var confirmStop by remember { mutableStateOf(false) }
     LazyColumn(
         modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp).belowHeader(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
