@@ -482,6 +482,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
         title = name,
         subtitle = "Project",
         onBack = onBack,
+        collapsible = false,
         actions = {
             TooltipIconButton(FluentIcons.FolderRegular, "Project files", {
                 coroutines.launch {
@@ -497,15 +498,15 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     ) { padding ->
         val pull = rememberPullToRefreshState()
         val refreshing = state.refreshing || boardState.refreshing
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(padding).belowHeader()) {
             PullToRefreshBox(
                 isRefreshing = refreshing,
                 onRefresh = { vm.refresh(); boardVm.refresh() },
                 state = pull,
                 modifier = Modifier.fillMaxSize(),
-                indicator = { PullToRefreshDefaults.LoadingIndicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter).belowHeader()) },
+                indicator = { PullToRefreshDefaults.LoadingIndicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter)) },
             ) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 104.dp).belowHeader()) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp)) {
                     chatsSection(
                         state,
                         showAllChats,

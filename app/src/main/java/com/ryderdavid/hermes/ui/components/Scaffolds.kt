@@ -50,6 +50,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -149,13 +151,20 @@ private val MorphRange = 84.dp
  * top resyncs it to zero.
  */
 @Stable
-class HeaderScrollState {
-    var offset by mutableFloatStateOf(0f)
+class HeaderScrollState(initialOffset: Float = 0f) {
+    var offset by mutableFloatStateOf(initialOffset)
     val connection = object : NestedScrollConnection {
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
             offset = if (available.y > 0f) 0f else (offset - consumed.y).coerceAtLeast(0f)
             return Offset.Zero
         }
+    }
+
+    companion object {
+        val Saver: Saver<HeaderScrollState, Float> = Saver(
+            save = { it.offset },
+            restore = { HeaderScrollState(it) },
+        )
     }
 }
 
@@ -190,9 +199,15 @@ fun HermesScaffold(
         TopLevelScaffold(title, modifier, subtitle, actions, floatingActionButton, snackbarHostState, content)
         return
     }
-    val header = remember { HeaderScrollState() }
-    // A new title (another folder, another file) starts with its list at the top.
-    LaunchedEffect(title) { header.offset = 0f }
+    val header = rememberSaveable(saver = HeaderScrollState.Saver) { HeaderScrollState() }
+    var previousTitle by rememberSaveable { mutableStateOf(title) }
+    // A new title (another folder, another file) starts with its list at the top, without resetting on back-stack return.
+    LaunchedEffect(title) {
+        if (title != previousTitle) {
+            previousTitle = title
+            header.offset = 0f
+        }
+    }
     Scaffold(
         modifier = modifier.nestedScroll(header.connection),
         floatingActionButton = floatingActionButton,
