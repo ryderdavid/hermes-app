@@ -508,7 +508,9 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
             TooltipIconButton(Icons.Rounded.OpenInFull, "Full board", openBoard)
         },
         floatingActionButton = {
-            HermesExtendedFab("New chat", FluentIcons.ChatAddFilled, { onNavigate(ChatRoute(projectId = id)) })
+            if (!com.ryderdavid.hermes.ui.components.LocalHasFloatingBottomBar.current) {
+                HermesExtendedFab("New chat", FluentIcons.ChatAddFilled, { onNavigate(ChatRoute(projectId = id)) })
+            }
         },
     ) { padding ->
         val pull = rememberPullToRefreshState()

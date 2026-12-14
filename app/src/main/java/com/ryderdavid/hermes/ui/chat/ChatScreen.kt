@@ -712,6 +712,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         ),
                     ),
             )
+            val bottomBarInset = com.ryderdavid.hermes.ui.components.LocalBottomBarInset.current
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -719,7 +720,18 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     .onSizeChanged { composerAreaPx = it.height },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(
+                            start = 12.dp,
+                            end = 12.dp,
+                            top = 6.dp,
+                            bottom = if (bottomBarInset > 0.dp) bottomBarInset else 10.dp,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
                     chatComposer(Modifier, false)
                 }
             }

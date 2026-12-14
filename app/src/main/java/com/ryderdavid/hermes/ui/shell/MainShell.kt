@@ -89,8 +89,11 @@ import com.ryderdavid.hermes.ui.navigation.ChatRoute
 import com.ryderdavid.hermes.ui.navigation.ChatsRoute
 import com.ryderdavid.hermes.ui.navigation.HomeRoute
 import com.ryderdavid.hermes.ui.navigation.MoreRoute
+import com.ryderdavid.hermes.ui.navigation.ProjectBoardRoute
+import com.ryderdavid.hermes.ui.navigation.ProjectRoute
 import com.ryderdavid.hermes.ui.navigation.ProjectsRoute
 import com.ryderdavid.hermes.ui.navigation.TopLevel
+import androidx.compose.foundation.layout.ime
 import kotlinx.coroutines.flow.StateFlow
 
 /** Something the system asked the app to open: a shared text, a shortcut, a notification. */
@@ -171,6 +174,18 @@ fun adjacentFabKind(route: TopLevel): AdjacentFabKind = when (route) {
     else -> AdjacentFabKind.None
 }
 
+fun shouldShowBottomNav(top: NavKey?, compact: Boolean): Boolean =
+    !compact || top is TopLevel || top is ProjectRoute || top is ProjectBoardRoute || top is ChatRoute
+
+fun shouldHideBottomNavForIme(top: NavKey?, imeVisible: Boolean): Boolean =
+    top is ChatRoute && imeVisible
+
+fun adjacentFabKindForRoute(top: NavKey?, currentTopLevel: TopLevel): AdjacentFabKind = when (top) {
+    is ChatRoute, is ProjectBoardRoute -> AdjacentFabKind.None
+    is ProjectRoute -> AdjacentFabKind.NewChat
+    else -> adjacentFabKind(currentTopLevel)
+}
+
 fun shouldShowAdjacentNewChatFab(route: TopLevel): Boolean =
     adjacentFabKind(route) == AdjacentFabKind.NewChat
 
@@ -203,7 +218,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
     }
 
     val top = backStack.lastOrNull()
-    val showNav = top is TopLevel || !compact
+    val showNav = shouldShowBottomNav(top, compact)
     val type = if (showNav) NavigationSuiteScaffoldDefaults.navigationSuiteType(adaptiveInfo) else NavigationSuiteType.None
     val current = backStack.currentTopLevel
 
@@ -265,9 +280,11 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
         }
     }
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val effectiveBar = isBar && !shouldHideBottomNavForIme(top, imeVisible)
     val bottomInset = when {
-        isBar -> with(density) { barPx.toDp() }
-        showNav -> navInset
+        effectiveBar -> with(density) { barPx.toDp() }
+        showNav && !isBar -> navInset
         else -> 0.dp
     }
     NavigationSuiteScaffold(
@@ -287,12 +304,12 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
         Box(Modifier.fillMaxSize()) {
             CompositionLocalProvider(
                 LocalBottomBarInset provides bottomInset,
-                com.ryderdavid.hermes.ui.components.LocalHasFloatingBottomBar provides isBar,
+                com.ryderdavid.hermes.ui.components.LocalHasFloatingBottomBar provides effectiveBar,
                 com.ryderdavid.hermes.ui.components.LocalTopLevelFabHost provides { topLevelFab = it },
                 com.ryderdavid.hermes.ui.components.LocalNewProjectAction provides { newProjectAction = it },
             ) { HermesNavDisplay(backStack) }
-            if (isBar) {
-                val fabKind = adjacentFabKind(current)
+            if (effectiveBar) {
+                val fabKind = adjacentFabKindForRoute(top, current)
                 val spec = bubbleBarLayoutSpec(hasAdjacentFab = fabKind != AdjacentFabKind.None)
                 val barAreaDp = with(density) { barPx.toDp() }
                 val scrimSpec = bottomBubbleScrimSpec(barAreaDp.value, navInset.value)
@@ -352,6 +369,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                                             quickComposeOpen = false
                                             backStack.add(
                                                 ChatRoute(
+                                                    projectId = (top as? ProjectRoute)?.id,
                                                     kickoff = Kickoffs.put(
                                                         prompt = prompt,
                                                         model = modelToUse,

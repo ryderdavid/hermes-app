@@ -2,10 +2,14 @@ package com.ryderdavid.hermes.ui.shell
 
 import com.ryderdavid.hermes.ui.chat.chatListBottomPaddingDp
 import com.ryderdavid.hermes.ui.components.headerScrimAlphaStops
+import com.ryderdavid.hermes.ui.navigation.ChatRoute
 import com.ryderdavid.hermes.ui.navigation.ChatsRoute
 import com.ryderdavid.hermes.ui.navigation.HomeRoute
 import com.ryderdavid.hermes.ui.navigation.MoreRoute
+import com.ryderdavid.hermes.ui.navigation.ProjectBoardRoute
+import com.ryderdavid.hermes.ui.navigation.ProjectRoute
 import com.ryderdavid.hermes.ui.navigation.ProjectsRoute
+import com.ryderdavid.hermes.ui.navigation.SettingsRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -103,5 +107,33 @@ class BubbleBarDockTest {
         assertEquals(model, taken?.model)
         assertEquals(listOf(attachment), taken?.attachments)
         assertEquals(null, com.ryderdavid.hermes.data.extensions.Kickoffs.take(token))
+    }
+
+    @Test fun bottomNavStaysVisibleOnProjectBoardAndChatPages() {
+        assertTrue(shouldShowBottomNav(HomeRoute, compact = true))
+        assertTrue(shouldShowBottomNav(ProjectRoute(id = "p1", name = "hermes-app"), compact = true))
+        assertTrue(shouldShowBottomNav(ProjectBoardRoute(projectId = "p1", projectName = "hermes-app"), compact = true))
+        assertTrue(shouldShowBottomNav(ChatRoute(sessionId = "s1"), compact = true))
+        assertFalse(shouldShowBottomNav(SettingsRoute, compact = true))
+        assertTrue(shouldShowBottomNav(SettingsRoute, compact = false))
+    }
+
+    @Test fun bottomNavHidesForImeOnlyOnChatRoute() {
+        val chat = ChatRoute(sessionId = "s1")
+        val project = ProjectRoute(id = "p1", name = "hermes-app")
+        assertTrue(shouldHideBottomNavForIme(chat, imeVisible = true))
+        assertFalse(shouldHideBottomNavForIme(chat, imeVisible = false))
+        assertFalse(shouldHideBottomNavForIme(project, imeVisible = true))
+        assertFalse(shouldHideBottomNavForIme(HomeRoute, imeVisible = true))
+    }
+
+    @Test fun adjacentFabForRouteHidesOnChatAndBoardAndShowsNewChatOnProject() {
+        val chat = ChatRoute(sessionId = "s1")
+        val project = ProjectRoute(id = "p1", name = "hermes-app")
+        val board = ProjectBoardRoute(projectId = "p1", projectName = "hermes-app")
+        assertEquals(AdjacentFabKind.None, adjacentFabKindForRoute(chat, ChatsRoute))
+        assertEquals(AdjacentFabKind.None, adjacentFabKindForRoute(board, ProjectsRoute))
+        assertEquals(AdjacentFabKind.NewChat, adjacentFabKindForRoute(project, ProjectsRoute))
+        assertEquals(AdjacentFabKind.NewProject, adjacentFabKindForRoute(ProjectsRoute, ProjectsRoute))
     }
 }
