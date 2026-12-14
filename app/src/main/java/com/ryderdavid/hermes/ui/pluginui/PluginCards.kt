@@ -204,9 +204,9 @@ private fun AtlasCanvasView(api: PluginUiApi, info: AtlasCanvasInfo, modifier: M
 // ---- mock-review ----
 
 /**
- * The review boards to show under one reply: those its text links (when the plugin knows the
- * board), and, on the newest finished reply, this chat's boards that no message links. Nothing
- * shows when mock-review is not installed (404).
+ * The review boards to show under one reply: every board link in its text (rendered immediately
+ * with fallback metadata and enriched once the plugin list loads), plus, on the newest finished
+ * reply, this chat's boards that no message links.
  */
 @Composable
 fun MockReviewCards(text: String, isLatestReply: Boolean, modifier: Modifier = Modifier) {
@@ -219,10 +219,10 @@ fun MockReviewCards(text: String, isLatestReply: Boolean, modifier: Modifier = M
     LaunchedEffect(api, text, isLatestReply) {
         reviews = (api.mockReviews() as? PluginFetch.Ok)?.value ?: emptyList()
     }
-    val all = reviews ?: return
+    val all = reviews.orEmpty()
     val byId = all.associateBy { it.reviewId }
-    val linked = links.mapNotNull { link -> byId[link.reviewId]?.let { link to it } }
-    val unlinked = if (!wantsUnlinked) emptyList() else MockReviews.forChat(all, plugin?.sessionId)
+    val linked = links.map { link -> link to (byId[link.reviewId] ?: MockReviews.fallback(link)) }
+    val unlinked = if (!wantsUnlinked || reviews == null) emptyList() else MockReviews.forChat(all, plugin?.sessionId)
         .filter { it.reviewId !in plugin!!.linkedReviewIds }
         .map { null to it }
     val cards = linked + unlinked

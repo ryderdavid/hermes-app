@@ -193,6 +193,17 @@ object MockReviews {
         val stored = review?.boardUrl ?: return null
         return TranscriptMarkers.mockReviewLinks(stored).firstOrNull()?.boardUrl
     }
+
+    /** Fallback board metadata when the plugin list is still loading, failed, or does not include [link]. */
+    fun fallback(link: MockReviewLink): MockReview = MockReview(
+        reviewId = link.reviewId,
+        title = link.reviewId,
+        status = null,
+        rounds = null,
+        boardUrl = link.boardUrl,
+        chatId = null,
+        updatedAt = null,
+    )
 }
 
 /** Whether a live board answers at all (any HTTP status counts; only no answer does not). */
