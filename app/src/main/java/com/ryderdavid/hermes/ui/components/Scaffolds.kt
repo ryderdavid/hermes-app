@@ -196,7 +196,7 @@ fun HermesScaffold(
     Scaffold(
         modifier = modifier.nestedScroll(header.connection),
         floatingActionButton = floatingActionButton,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { HermesSnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = contentWindowInsets,
     ) { padding ->
@@ -328,7 +328,7 @@ private fun TopLevelScaffold(
     Scaffold(
         modifier = modifier,
         floatingActionButton = { Box(Modifier.padding(bottom = bottom)) { floatingActionButton() } },
-        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = bottom)) },
+        snackbarHost = { HermesSnackbarHost(snackbarHostState, Modifier.padding(bottom = bottom)) },
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
     ) { padding ->

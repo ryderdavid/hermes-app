@@ -159,6 +159,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     val extensions = com.ryderdavid.hermes.ui.extensions.LocalExtensions.current
     // Starters: the sheet, optionally opened straight at one starter's form.
     var startersOpen by remember { mutableStateOf(false) }
+    var threadsSheetOpen by remember { mutableStateOf(false) }
     var starterForm by remember { mutableStateOf<com.ryderdavid.hermes.data.extensions.StarterEntry?>(null) }
     val putInBox: (String) -> Unit = { prompt ->
         val current = vm.draft.value.text
@@ -412,7 +413,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     Scaffold(
         // Fold detection sits outside the header so it sees every drag before the header consumes it.
         modifier = Modifier.nestedScroll(foldOnScrollUp),
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { com.ryderdavid.hermes.ui.components.HermesSnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0),
         containerColor = MaterialTheme.colorScheme.surface,
     ) { padding ->
@@ -639,7 +640,12 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     }
                 },
             )
-            FloatingHeaderRow(
+            val totalThreadsBadge = threadsBadgeCount(
+                branchCount = familyCount,
+                activeWorkerCount = threads?.state?.active?.size ?: 0,
+                kanbanCount = threads?.state?.kanban?.size ?: 0,
+            )
+            SymmetricalChatTopBar(
                 // Narrow: Back. Wide: the chat can take the whole window, and give the list back.
                 navigationIcon = if (compact) { { TooltipIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) } } else {
                     {
@@ -647,25 +653,23 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         else TooltipIconButton(Icons.Rounded.OpenInFull, "Focus on this chat", { panes.focused = true })
                     }
                 },
-                lead = { ChatHeaderTitle(chatTitle, meta, onOpenMenu = { chatMenuOpen = true }) },
-                actions = {},
-                trailing = {
-                  Row(verticalAlignment = Alignment.CenterVertically) {
-                    // The chat's family, when it has one: the header is where a branch is found again.
-                    if (familyCount > 0) BranchMapButton(familyCount, onClick = { branchMapOpen = true })
-                    ChatMarkMenuButton(
-                        markId = state.sessionId ?: vm.controller.key,
-                        menu = menu,
-                        busy = state.running,
-                        connection = when (connectionWord) {
-                            ConnectionWord.Reconnecting -> MarkConnection.Reconnecting
-                            ConnectionWord.Disconnected -> MarkConnection.Disconnected
-                            else -> MarkConnection.Ok
-                        },
-                        open = chatMenuOpen,
-                        onOpenChange = { chatMenuOpen = it },
-                    )
-                  }
+                markId = state.sessionId ?: vm.controller.key,
+                title = chatTitle,
+                meta = meta,
+                menu = menu,
+                busy = state.running,
+                connection = when (connectionWord) {
+                    ConnectionWord.Reconnecting -> MarkConnection.Reconnecting
+                    ConnectionWord.Disconnected -> MarkConnection.Disconnected
+                    else -> MarkConnection.Ok
+                },
+                menuOpen = chatMenuOpen,
+                onMenuOpenChange = { chatMenuOpen = it },
+                threadsCount = totalThreadsBadge,
+                threadsRunning = (threads?.state?.runningCount ?: 0) > 0,
+                onOpenThreads = {
+                    if (threads != null) threadsSheetOpen = true
+                    else branchMapOpen = true
                 },
                 modifier = Modifier.padding(top = statusTop),
             )
@@ -728,6 +732,18 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         onChange = { on -> scope.launch { container.assistPrefs.setAutoRoute(on) } },
                     )
                 }
+            } else null,
+        )
+    }
+    if (threadsSheetOpen && threads != null) {
+        val lastReply = finishedReplies.lastOrNull()
+        com.ryderdavid.hermes.ui.threads.ThreadsSheet(
+            ui = threads,
+            onDismiss = { threadsSheetOpen = false },
+            branchCount = familyCount,
+            onOpenBranchMap = { branchMapOpen = true },
+            onBranchFromLastReply = if (canBranchFromLastReply(vm.controller.canBranch, state.running, lastReply != null)) {
+                { lastReply?.let { branchFrom(it, null) } }
             } else null,
         )
     }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.Hub
@@ -136,7 +137,13 @@ fun ThreadsComposerPill(ui: ChatThreadsUi, modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ThreadsSheet(ui: ChatThreadsUi, onDismiss: () -> Unit) {
+fun ThreadsSheet(
+    ui: ChatThreadsUi,
+    onDismiss: () -> Unit,
+    branchCount: Int = 0,
+    onOpenBranchMap: (() -> Unit)? = null,
+    onBranchFromLastReply: (() -> Unit)? = null,
+) {
     val state = ui.state
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val now = rememberNow(state.runningCount > 0)
@@ -151,10 +158,59 @@ fun ThreadsSheet(ui: ChatThreadsUi, onDismiss: () -> Unit) {
                 val note = listOfNotNull(slots, if (state.rosterStale) "May be out of date" else null).joinToString(" · ")
                 if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (onBranchFromLastReply != null) {
+                Surface(
+                    onClick = { onDismiss(); onBranchFromLastReply() },
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.CallSplit, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Branch from last reply", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Explore a tangent in a linked chat",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                            )
+                        }
+                    }
+                }
+            }
+            if (branchCount > 0 && onOpenBranchMap != null) {
+                Surface(
+                    onClick = { onDismiss(); onOpenBranchMap() },
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.AccountTree, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Chat branches ($branchCount)", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "View the branch map for this conversation",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
             val active = state.active
-            if (active.isNotEmpty()) ThreadGroup("Working", active, state, now, ui, onDismiss)
+            if (active.isNotEmpty()) ThreadGroup("Coordinator workers", active, state, now, ui, onDismiss)
             val finished = state.finished
-            if (finished.isNotEmpty()) ThreadGroup("Finished", finished, state, now, ui, onDismiss)
+            if (finished.isNotEmpty()) ThreadGroup("Finished workers", finished, state, now, ui, onDismiss)
             if (state.kanban.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
@@ -174,8 +230,13 @@ fun ThreadsSheet(ui: ChatThreadsUi, onDismiss: () -> Unit) {
                     }
                 }
             }
-            if (!state.hasThreads && state.kanban.isEmpty()) {
-                Text("No threads in this chat yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!state.hasThreads && state.kanban.isEmpty() && branchCount == 0) {
+                Text(
+                    "No background worker threads or branches in this chat yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
             }
             if (state.support.roster) {
                 ListGroup(title = "Settings") {

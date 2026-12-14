@@ -1,19 +1,28 @@
 package com.ryderdavid.hermes.ui.chat
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Refresh
@@ -25,8 +34,10 @@ import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
@@ -209,41 +221,187 @@ fun ChatMarkMenuButton(
         ) {
             ChatMark(markId, menu.title, busy = busy, connection = connection, size = 46.dp)
         }
-        DropdownMenuPopup(expanded = open, onDismissRequest = { onOpenChange(false) }) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 2)) {
-                Column(Modifier.widthIn(max = 320.dp).padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text(menu.title, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    listOfNotNull(
-                        menu.folderPath?.let { Icons.Rounded.Folder to it },
-                        menu.model?.let { Icons.Rounded.AutoAwesome to it },
-                        menu.contextLine?.let { Icons.Rounded.EditNote to it },
-                    ).forEach { (icon, text) ->
-                        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.size(10.dp))
-                            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ChatSplitMenuPopup(menu = menu, open = open, onOpenChange = onOpenChange)
+    }
+}
+
+/**
+ * Symmetrical M3E chat top bar: 44dp circular Back and Threads buttons framing a centered
+ * Title Pill (leading thematic icon + title/meta + chevron) with the centered split Chat Menu
+ * anchored directly underneath.
+ */
+@Composable
+fun SymmetricalChatTopBar(
+    navigationIcon: @Composable () -> Unit,
+    markId: String,
+    title: String,
+    meta: List<MetaSegment>,
+    menu: ChatMenuModel,
+    busy: Boolean,
+    connection: MarkConnection,
+    menuOpen: Boolean,
+    onMenuOpenChange: (Boolean) -> Unit,
+    threadsCount: Int,
+    threadsRunning: Boolean,
+    onOpenThreads: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pillBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+    val chevronRotation by animateFloatAsState(
+        targetValue = titlePillChevronRotation(menuOpen),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 440f),
+        label = "chat-title-chevron",
+    )
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Left: 44dp circular Back (or focus/unfocus) button
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shadowElevation = 3.dp,
+            border = pillBorder,
+            modifier = Modifier.size(44.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                navigationIcon()
+            }
+        }
+
+        // Center: Title Pill with leading thematic icon + chevron, anchoring the centered split Chat Menu
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box {
+                Surface(
+                    onClick = { onMenuOpenChange(!menuOpen) },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shadowElevation = 3.dp,
+                    border = pillBorder,
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .semantics { contentDescription = "Chat menu, $title" },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 6.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ChatMark(markId, title, busy = busy, connection = connection, size = 30.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Column(
+                            modifier = Modifier.weight(1f, fill = false),
+                            horizontalAlignment = Alignment.Start,
+                        ) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (meta.isNotEmpty()) {
+                                ChatMetaLine(meta, Modifier.padding(top = 1.dp))
+                            }
                         }
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .graphicsLayer { rotationZ = chevronRotation },
+                        )
+                    }
+                }
+                ChatSplitMenuPopup(menu = menu, open = menuOpen, onOpenChange = onMenuOpenChange)
+            }
+        }
+
+        // Right: 44dp circular Threads button (always visible, even at 0 threads)
+        Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+            Surface(
+                onClick = onOpenThreads,
+                shape = CircleShape,
+                color = if (threadsRunning) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = if (threadsRunning) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                shadowElevation = 3.dp,
+                border = pillBorder,
+                modifier = Modifier
+                    .size(44.dp)
+                    .semantics {
+                        contentDescription = if (threadsCount > 0) "Threads, $threadsCount" else "Threads"
+                    },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.AccountTree, contentDescription = null, modifier = Modifier.size(20.dp))
+                }
+            }
+            if (threadsCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(18.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (threadsCount > 9) "9+" else "$threadsCount",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatSplitMenuPopup(
+    menu: ChatMenuModel,
+    open: Boolean,
+    onOpenChange: (Boolean) -> Unit,
+) {
+    DropdownMenuPopup(expanded = open, onDismissRequest = { onOpenChange(false) }) {
+        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 2)) {
+            Column(Modifier.widthIn(max = 320.dp).padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Text(menu.title, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                listOfNotNull(
+                    menu.folderPath?.let { Icons.Rounded.Folder to it },
+                    menu.model?.let { Icons.Rounded.AutoAwesome to it },
+                    menu.contextLine?.let { Icons.Rounded.EditNote to it },
+                ).forEach { (icon, text) ->
+                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.size(10.dp))
+                        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
-            Spacer(Modifier.size(6.dp))
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 2)) {
-                val items = buildList {
-                    add(Triple("New chat", Icons.Rounded.EditNote, menu.onNewChat))
-                    menu.onRename?.let { add(Triple("Rename", Icons.Rounded.DriveFileRenameOutline, it)) }
-                    add(Triple("Refresh", Icons.Rounded.Refresh, menu.onRefresh))
-                    menu.onMapChat?.let { add(Triple("Map this chat", Icons.Rounded.AccountTree, it)) }
-                    add(Triple("Share transcript", Icons.Rounded.Share, menu.onShare))
-                    add(Triple("Insert server file", Icons.Rounded.FolderOpen, menu.onInsertFile))
-                }
-                items.forEachIndexed { i, (label, icon, action) ->
-                    DropdownMenuItem(
-                        text = { Text(label) },
-                        leadingIcon = { Icon(icon, null) },
-                        onClick = { onOpenChange(false); action() },
-                        shape = MenuDefaults.itemShape(i, items.size).shape,
-                    )
-                }
+        }
+        Spacer(Modifier.size(6.dp))
+        DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 2)) {
+            val items = buildList {
+                add(Triple("New chat", Icons.Rounded.EditNote, menu.onNewChat))
+                menu.onRename?.let { add(Triple("Rename", Icons.Rounded.DriveFileRenameOutline, it)) }
+                add(Triple("Refresh", Icons.Rounded.Refresh, menu.onRefresh))
+                menu.onMapChat?.let { add(Triple("Map this chat", Icons.Rounded.AccountTree, it)) }
+                add(Triple("Share transcript", Icons.Rounded.Share, menu.onShare))
+                add(Triple("Insert server file", Icons.Rounded.FolderOpen, menu.onInsertFile))
+            }
+            items.forEachIndexed { i, (label, icon, action) ->
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    leadingIcon = { Icon(icon, null) },
+                    onClick = { onOpenChange(false); action() },
+                    shape = MenuDefaults.itemShape(i, items.size).shape,
+                )
             }
         }
     }

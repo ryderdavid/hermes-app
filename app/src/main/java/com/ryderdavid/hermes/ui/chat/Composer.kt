@@ -3,10 +3,14 @@ package com.ryderdavid.hermes.ui.chat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,10 +22,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -61,8 +67,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
@@ -393,26 +402,132 @@ private fun ModelPill(modelLabel: String?, modelProvider: String?, compact: Bool
     }
 }
 
+/** Target rotation in degrees for the composer (+) button when the attachment menu opens. */
+internal fun attachButtonRotation(expanded: Boolean): Float = if (expanded) 45f else 0f
+
+/** Declarative row spec for the M3E composer attachment menu. */
+internal data class AttachMenuOption(
+    val title: String,
+    val subtitle: String,
+)
+
+internal val ComposerAttachOptions: List<AttachMenuOption> = listOf(
+    AttachMenuOption(title = "Photos", subtitle = "Pick images from gallery"),
+    AttachMenuOption(title = "Files", subtitle = "Attach documents or code"),
+)
+
 @Composable
 private fun AttachMenu(onPickImages: () -> Unit, onPickFiles: () -> Unit) {
     var open by remember { mutableStateOf(false) }
+    val rotation by animateFloatAsState(
+        targetValue = attachButtonRotation(open),
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
+        label = "attach-plus-rotate",
+    )
     Box {
-        IconButton(onClick = { open = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Add, "Attach") }
+        IconButton(
+            onClick = { open = !open },
+            shapes = IconButtonDefaults.shapes(),
+            colors = if (open) {
+                IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            } else {
+                IconButtonDefaults.iconButtonColors()
+            },
+        ) {
+            Icon(
+                Icons.Rounded.Add,
+                contentDescription = if (open) "Close attach menu" else "Attach",
+                modifier = Modifier.graphicsLayer { rotationZ = rotation },
+            )
+        }
         DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                DropdownMenuItem(
-                    text = { Text("Photos") },
-                    leadingIcon = { Icon(Icons.Rounded.Image, null) },
-                    onClick = { open = false; onPickImages() },
-                    shape = MenuDefaults.leadingItemShape,
-                )
-                DropdownMenuItem(
-                    text = { Text("Files") },
-                    leadingIcon = { Icon(Icons.Rounded.AttachFile, null) },
-                    onClick = { open = false; onPickFiles() },
-                    shape = MenuDefaults.trailingItemShape,
-                )
+            val scaleAnim = remember { Animatable(0.92f) }
+            LaunchedEffect(Unit) {
+                scaleAnim.animateTo(1f, spring(dampingRatio = 0.76f, stiffness = 460f))
             }
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .widthIn(min = 240.dp, max = 280.dp)
+                    .graphicsLayer {
+                        val s = scaleAnim.value
+                        scaleX = s
+                        scaleY = s
+                        alpha = ((s - 0.88f) / 0.12f).coerceIn(0f, 1f)
+                    },
+            ) {
+                Column(
+                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    AttachMenuRow(
+                        icon = Icons.Rounded.Image,
+                        option = ComposerAttachOptions[0],
+                        badgeContainer = MaterialTheme.colorScheme.primaryContainer,
+                        badgeContent = MaterialTheme.colorScheme.onPrimaryContainer,
+                        onClick = { open = false; onPickImages() },
+                    )
+                    AttachMenuRow(
+                        icon = Icons.Rounded.AttachFile,
+                        option = ComposerAttachOptions[1],
+                        badgeContainer = MaterialTheme.colorScheme.secondaryContainer,
+                        badgeContent = MaterialTheme.colorScheme.onSecondaryContainer,
+                        onClick = { open = false; onPickFiles() },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttachMenuRow(
+    icon: ImageVector,
+    option: AttachMenuOption,
+    badgeContainer: androidx.compose.ui.graphics.Color,
+    badgeContent: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .background(badgeContainer, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = badgeContent, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = option.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = option.subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

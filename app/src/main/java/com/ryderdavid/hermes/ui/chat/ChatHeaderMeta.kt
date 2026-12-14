@@ -43,3 +43,14 @@ internal fun chatHeaderMeta(
 /** The folder name shown for a project path: its last segment. */
 internal fun folderLabel(path: String?): String? =
     path?.trimEnd('/', '\\')?.substringAfterLast('/')?.substringAfterLast('\\')?.takeIf { it.isNotBlank() }
+
+/** Target chevron rotation in degrees for the centered chat title pill. */
+internal fun titlePillChevronRotation(menuOpen: Boolean): Float = if (menuOpen) 180f else 0f
+
+/** Combined badge count shown on the always-visible top-bar Threads button. */
+internal fun threadsBadgeCount(branchCount: Int, activeWorkerCount: Int, kanbanCount: Int): Int =
+    branchCount.coerceAtLeast(0) + activeWorkerCount.coerceAtLeast(0) + kanbanCount.coerceAtLeast(0)
+
+/** Whether the Threads sheet can offer "Branch from last reply". */
+internal fun canBranchFromLastReply(canBranch: Boolean, running: Boolean, hasFinishedReply: Boolean): Boolean =
+    canBranch && !running && hasFinishedReply
