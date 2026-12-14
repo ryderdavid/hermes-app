@@ -1,0 +1,93 @@
+diff --git a/mockreview/board/board.css b/mockreview/board/board.css
+index f733b70..30bb408 100644
+--- a/mockreview/board/board.css
++++ b/mockreview/board/board.css
+@@ -632,7 +632,7 @@ figure.ctx-fig { margin-top: 16px; }
+ .dz:has(> .doc > .blk-art-bare:only-child:is(.blk-art-page, .blk-art-canvas)) { padding-bottom: 0; }
+ .blk-art-canvas .art-fig { margin: 0 calc(50% - var(--page-w, 100vw) / 2) 16px; }
+ .blk-art-canvas .ctx-cap { padding-inline: 16px; }
+-.blk-art-canvas .art-canvas { height: calc(100dvh - var(--barh, 52px) - var(--footh, 0px) - var(--bannerh, 0px)); margin: 0;
++.blk-art-canvas .art-canvas { height: calc(100dvh - var(--barh, 52px) - var(--footh, 0px) - var(--bannerh, 0px) - var(--cv-barh, 52px)); margin: 0;
+   isolation: isolate; overflow: clip; border-radius: 0; outline: none;
+   /* The ground is the project's own colour with a touch of its accent, dotted, and the dots travel with the camera
+      (--cv-x/y/z are set by the board). Below about a third of full size the dots would only be noise, so they fade out. */
+@@ -645,9 +645,10 @@ figure.ctx-fig { margin-top: 16px; }
+ .canvas-world { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; }
+ .canvas-shield { position: absolute; inset: 0; cursor: grab; touch-action: none; }
+ .canvas-dragging .canvas-shield { cursor: grabbing; }
+-.canvas-controls { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+-  display: flex; align-items: center; gap: 2px; padding: 4px;
+-  border: 1px solid var(--line); border-radius: var(--rc); background: var(--surface); box-shadow: var(--sh); }
++.canvas-bar { display: flex; justify-content: center; align-items: center; padding: 6px 12px;
++  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--bg); }
++.canvas-controls { display: flex; align-items: center; gap: 2px; padding: 2px 4px;
++  border: 1px solid var(--line); border-radius: var(--rc); background: var(--surface); }
+ .canvas-controls .icon-btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+ .canvas-percent { min-width: 44px; text-align: center; color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
+ .canvas-text-btn { min-height: var(--hit); padding: 0 8px; border-radius: var(--r); color: var(--muted); font-size: 13px; }
+diff --git a/mockreview/board/board.js b/mockreview/board/board.js
+index 5a2268a..07bcdcf 100644
+--- a/mockreview/board/board.js
++++ b/mockreview/board/board.js
+@@ -2237,8 +2237,9 @@ import {paintAvatar} from './avatar.js';
+       control('Zoom in', 'plus', function () { artifactCanvasKey(f, '+', true); }),
+       control('Fit', 'scan', function () { fitArtifactCanvas(f); }),
+       control('100%', null, function () { zoomArtifactCanvas(f, 1); }));
++    f.controls = h('div', { class: 'canvas-bar', 'data-mr-no-pin': '' }, controls);
+     var el = h('div', { class: 'art art-canvas', role: 'region', 'aria-label': (f.b.title || 'Artifact') + ' canvas',
+-      tabindex: '0', 'data-mr-no-pin': '' }, f.world, f.shield, controls);
++      tabindex: '0', 'data-mr-no-pin': '' }, f.world, f.shield);
+     f.el = el;   // the first paint sets the ground's camera variables on it
+     canvasSpace(f, false);
+     paintArtifactCanvas(f);
+@@ -2316,6 +2317,7 @@ import {paintAvatar} from './avatar.js';
+         : h('div', { class: 'art', style: b.desktop_width ? { maxWidth: b.desktop_width + 'px' } : null }, f.iframe);
+       S.frames.push(f);
+       fig.appendChild(f.el);
++      if (f.controls) fig.appendChild(f.controls);
+     } else {
+       fig.appendChild(h('p', { class: 'art-missing', text: 'This artifact has no page to show.' }));
+     }
+diff --git a/mockreview/board/tw.css b/mockreview/board/tw.css
+index 2823f09..a64d436 100644
+--- a/mockreview/board/tw.css
++++ b/mockreview/board/tw.css
+@@ -2951,7 +2951,7 @@
+     padding-inline: 16px;
+   }
+   .blk-art-canvas .art-canvas {
+-    height: calc(100dvh - var(--barh, 52px) - var(--footh, 0px) - var(--bannerh, 0px));
++    height: calc(100dvh - var(--barh, 52px) - var(--footh, 0px) - var(--bannerh, 0px) - var(--cv-barh, 52px));
+     margin: 0;
+     isolation: isolate;
+     overflow: clip;
+@@ -2987,19 +2987,23 @@
+   .canvas-dragging .canvas-shield {
+     cursor: grabbing;
+   }
++  .canvas-bar {
++    display: flex;
++    justify-content: center;
++    align-items: center;
++    padding: 6px 12px;
++    border-top: 1px solid var(--line);
++    border-bottom: 1px solid var(--line);
++    background: var(--bg);
++  }
+   .canvas-controls {
+-    position: absolute;
+-    left: 50%;
+-    bottom: 12px;
+-    transform: translateX(-50%);
+     display: flex;
+     align-items: center;
+     gap: 2px;
+-    padding: 4px;
++    padding: 2px 4px;
+     border: 1px solid var(--line);
+     border-radius: var(--rc);
+     background: var(--surface);
+-    box-shadow: var(--sh);
+   }
+   .canvas-controls .icon-btn[aria-pressed="true"] {
+     color: var(--accent);
