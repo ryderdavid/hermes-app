@@ -132,6 +132,29 @@ fun Composer(
             focusOnUnfold = false
         }
     }
+    val slashCommands = remember {
+        listOf(
+            Triple("/model", "Session", "Switch the active model or provider for this chat."),
+            Triple("/new", "Session", "Start a fresh conversation in the current project."),
+            Triple("/clear", "Session", "Clear the transcript while keeping session settings."),
+            Triple("/kanban", "Boards", "Inspect, create, or subscribe to project Kanban tasks."),
+            Triple("/mockreview", "UI", "List, open, close, or configure live mock-review boards."),
+            Triple("/skin", "Theme", "Change the active Hermes theme across surfaces."),
+            Triple("/stop", "Session", "Stop the currently running turn or background work."),
+            Triple("/help", "General", "Show all available slash commands for this session."),
+        )
+    }
+    var slashOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(text.text) {
+        if (text.text.startsWith("/")) slashOpen = true
+        else if (text.text.isEmpty() && slashOpen) slashOpen = false
+    }
+    val filteredSlash = remember(text.text, slashOpen) {
+        val q = text.text.removePrefix("/").trim().lowercase()
+        slashCommands.filter { (cmd, _, desc) ->
+            q.isEmpty() || cmd.lowercase().contains(q) || desc.lowercase().contains(q)
+        }
+    }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = if (isFolded) CircleShape else MaterialTheme.shapes.extraLarge,
@@ -142,7 +165,7 @@ fun Composer(
         // Dictation outlines the composer in primary so the listening state reads at a glance.
         border = if (listening) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
             else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-        modifier = modifier.widthIn(max = 840.dp).fillMaxWidth(),
+        modifier = modifier.widthIn(max = 840.dp).fillMaxWidth().animateContentSize(),
     ) {
         if (isFolded) {
             Row(
@@ -187,6 +210,51 @@ fun Composer(
             return@Surface
         }
         Column(Modifier.animateContentSize().padding(top = 6.dp, bottom = 6.dp)) {
+            AnimatedVisibility(slashOpen && !launcher) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        "Slash commands (${filteredSlash.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                    filteredSlash.take(5).forEach { (cmd, cat, desc) ->
+                        Surface(
+                            onClick = {
+                                val next = "$cmd "
+                                onTextChange(TextFieldValue(next, androidx.compose.ui.text.TextRange(next.length)))
+                                slashOpen = false
+                            },
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        cmd,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Text(cat, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(
+                                    desc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             AnimatedVisibility(attachments.isNotEmpty() || attaching) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -242,6 +310,23 @@ fun Composer(
             )
             Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!launcher) AttachMenu(onPickImages, onPickFiles)
+                if (!launcher) {
+                    IconButton(
+                        onClick = {
+                            slashOpen = !slashOpen
+                            if (slashOpen && !text.text.startsWith("/")) {
+                                onTextChange(TextFieldValue("/", androidx.compose.ui.text.TextRange(1)))
+                            }
+                        },
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
+                        Text(
+                            "/",
+                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                            color = if (slashOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
                 if (onOpenStarters != null) {
                     IconButton(onClick = onOpenStarters, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Bolt, "Starters") }
                 }
