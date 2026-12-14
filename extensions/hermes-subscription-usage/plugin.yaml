@@ -1,0 +1,7 @@
+name: subscription-usage
+version: 0.1.0
+description: Query and cache subscription limit usage for ChatGPT (Codex), Claude Code, and Gemini Ultra
+provides_tools:
+  - subscription_usage
+provides_hooks: []
+requires_env: []
