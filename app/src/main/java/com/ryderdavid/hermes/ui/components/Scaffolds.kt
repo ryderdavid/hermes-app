@@ -212,7 +212,24 @@ fun HermesScaffold(
             bottom = padding.calculateBottomPadding(),
         )
         val rangePx = with(density) { MorphRange.toPx() }
-        val fraction = if (collapsible) (header.offset / rangePx).coerceIn(0f, 1f) else 1f
+        val rawFraction = if (collapsible) (header.offset / rangePx).coerceIn(0f, 1f) else 1f
+        // Snap cleanly to collapsed or expanded when past the midpoint so the title never rests half-morphed.
+        val snappedTarget = when {
+            !collapsible -> 1f
+            rawFraction >= 0.45f -> 1f
+            rawFraction <= 0.08f -> 0f
+            else -> rawFraction
+        }
+        val fraction by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = snappedTarget,
+            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 420f),
+            label = "header-morph",
+        )
+        // Expand the pill ahead of the title so the pill is already full width when the title arrives.
+        val pillReveal = if (collapsible) {
+            val p = (fraction / 0.5f).coerceIn(0f, 1f)
+            1f - (1f - p).pow(3)
+        } else 1f
         val eased = 1f - (1f - fraction).pow(3)
         var origin by remember { mutableStateOf(Offset.Zero) }
         var target by remember { mutableStateOf<Rect?>(null) }
@@ -225,8 +242,9 @@ fun HermesScaffold(
             }
             FloatingHeaderRow(
                 navigationIcon = onBack?.let { back -> { TooltipIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", back) } },
-                reveal = eased,
-                textAlpha = if (collapsible) ((fraction - 0.78f) / 0.22f).coerceIn(0f, 1f) else 1f,
+                reveal = pillReveal,
+                // Disjoint fade ranges: ghost fades out by 0.65, pill text fades in from 0.65..0.85 so they never double-render.
+                textAlpha = if (collapsible) ((fraction - 0.65f) / 0.20f).coerceIn(0f, 1f) else 1f,
                 lead = {
                     HeaderTitle(title, subtitle, onTitlePositioned = { c -> target = c.boundsInRoot().translate(-origin) })
                 },
@@ -265,7 +283,7 @@ fun HermesScaffold(
                                     translationX = (t.left - baseX.toPx()) * eased
                                     translationY = (t.top + (t.height - ghostHeight * scaleTo) / 2f - baseY.toPx()) * eased
                                 }
-                                alpha = 1f - ((fraction - 0.8f) / 0.2f).coerceIn(0f, 1f)
+                                alpha = 1f - ((fraction - 0.45f) / 0.20f).coerceIn(0f, 1f)
                             },
                     )
                     if (subtitle != null) {
