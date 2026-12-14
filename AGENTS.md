@@ -27,6 +27,10 @@ bd dolt push          # Push beads data to remote
 
 Every new or modified interactive Android Compose UI element (buttons, pills, menus, sheets, pickers, FABs, composers) MUST have a Compose UI interaction test (`createComposeRule()` with Robolectric under `app/src/test/`) that renders the composable, performs the real click/tap, and asserts the expected callback, sheet, or launcher fires. Pure-function unit tests alone are not sufficient for UI changes, and no-op `{}` click handlers on visible controls are forbidden.
 
+## Chat Composer Clearance Rule
+
+The latest message and any bottom timeline buttons below the text must always stay clear of the floating composer. Do not pad the bottom of the scroll with arbitrary extra whitespace; instead, keep content clear of the measured composer height so that when the composer expands, the transcript and bottom buttons shift/scroll up out of its way.
+
 ## Non-Interactive Shell Commands
 
 **ALWAYS use non-interactive flags** with file operations to avoid hanging on confirmation prompts.
