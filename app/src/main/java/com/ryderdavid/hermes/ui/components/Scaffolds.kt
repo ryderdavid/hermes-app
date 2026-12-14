@@ -113,8 +113,7 @@ fun floatingChromeColor(): Color =
     }
 
 @Composable
-fun floatingChromeShadow(): Dp =
-    if (MaterialTheme.colorScheme.surface.luminance() >= 0.5f) 1.5.dp else 3.dp
+fun floatingChromeShadow(): Dp = 2.dp
 
 @Composable
 fun floatingChromeBorder(): BorderStroke =
