@@ -97,7 +97,7 @@ val LocalBottomBarInset = compositionLocalOf { 0.dp }
 fun softEdgeAlpha(): Float = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) 0.30f else 0.45f
 
 /** Length of the soft edge below a bar or above the navigation bar. */
-val SoftEdgeLength = 16.dp
+val SoftEdgeLength = 10.dp
 
 /**
  * Shared floating-chrome tokens for pills, composers, and scroll-to-bottom buttons.
@@ -133,13 +133,17 @@ fun floatingChromeBorder(): BorderStroke =
 @Composable
 fun SoftEdge(solid: Dp, fromTop: Boolean, modifier: Modifier = Modifier) {
     val surface = MaterialTheme.colorScheme.surface
+    val isDark = surface.luminance() < 0.5f
     val total = solid + SoftEdgeLength
     val stop = if (total.value > 0f) solid / total else 0f
     val mid = (stop + 1f) * 0.5f
+    // Concave falloff: drops quickly near the bar edge (stronger in dark mode where a
+    // dark scrim over lighter cards reads heavier and otherwise darkens content too early).
+    val midAlpha = if (isDark) 0.22f else 0.38f
     val stops = arrayOf(
         0f to surface,
         stop to surface,
-        mid to surface.copy(alpha = 0.5f),
+        mid to surface.copy(alpha = midAlpha),
         1f to surface.copy(alpha = 0f),
     )
     Box(
