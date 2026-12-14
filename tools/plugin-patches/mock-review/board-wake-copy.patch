@@ -1,0 +1,13 @@
+diff --git a/mockreview/board/board.js b/mockreview/board/board.js
+index 5a2268a..bdf1eda 100644
+--- a/mockreview/board/board.js
++++ b/mockreview/board/board.js
+@@ -200,7 +200,7 @@ import {paintAvatar} from './avatar.js';
+   var STORED_GUEST_COPY = 'Saved by a share-link guest. Hermes was not pinged: tell it in chat.';
+   var OWNER_ONLY_COPY = 'Only the owner sends this round to Hermes. Your comments and pins are on the board for them.';
+   function savedCopy(state, otherwise, sub) {
+-    if (state && state.wake === false) return 'Saved. This board does not ping Hermes: tell it in chat.';
++    if (state && state.wake === false) return 'Feedback saved.';
+     if (!ownerSends()) return 'Saved on the board. Hermes was not pinged: only the owner sends a round to Hermes.';
+     return (sub && sub.detail) || otherwise;
+   }
