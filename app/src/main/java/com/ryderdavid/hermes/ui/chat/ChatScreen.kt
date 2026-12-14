@@ -532,16 +532,18 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                                     Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         if (settings.showToolActivity) ToolGroup(item)
                                         val offerTools = item.tools.filter { tool ->
-                                            tool.state == com.ryderdavid.hermes.core.model.ToolState.Done &&
-                                                (tool.name == "dev_offer_app_build" ||
-                                                    (tool.name == "tool_call" && (tool.args.orEmpty().contains("dev_offer_app_build") || tool.summary.orEmpty().contains("off_"))))
+                                            if (tool.state != com.ryderdavid.hermes.core.model.ToolState.Done) return@filter false
+                                            if (tool.name == "dev_offer_app_build") return@filter true
+                                            val haystack = listOfNotNull(tool.args, tool.preview, tool.summary, tool.purpose, tool.purposeDone).joinToString(" ")
+                                            tool.name == "tool_call" && (haystack.contains("dev_offer_app_build") || haystack.contains("off_"))
                                         }
                                         LaunchedEffect(offerTools.size) {
                                             if (offerTools.isNotEmpty()) workspace.devLoop.refreshOffers()
                                         }
                                         if (offerTools.isNotEmpty() && offerCards.isNotEmpty()) {
                                             val matched = offerTools.mapNotNull { tool ->
-                                                val idMatch = Regex("""off_[A-Za-z0-9_]+""").find(tool.summary.orEmpty())?.value
+                                                val haystack = listOfNotNull(tool.summary, tool.preview, tool.args).joinToString(" ")
+                                                val idMatch = Regex("""off_[A-Za-z0-9_]+""").find(haystack)?.value
                                                 if (idMatch != null) offerCards.firstOrNull { it.offer.id == idMatch } else offerCards.firstOrNull()
                                             }.distinctBy { it.offer.id }
                                             matched.forEach { card ->
