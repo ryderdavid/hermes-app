@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.boards
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SyncProblem
@@ -709,42 +711,78 @@ fun ProjectBeadTile(
                 }
             }
             if (childBeads.isNotEmpty()) {
+                var childrenExpanded by remember(bead.id) { mutableStateOf(false) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    childBeads.forEach { child ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                .clickable { onOpenChild(child) }
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                        ) {
-                            val dotColor = when (child.state) {
-                                BeadState.InProgress -> MaterialTheme.colorScheme.tertiary
-                                BeadState.Closed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                                BeadState.Blocked -> MaterialTheme.colorScheme.error
-                                else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                Column(
+                    modifier = Modifier.fillMaxWidth().animateContentSize(),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    val toggleLabel = if (childrenExpanded) {
+                        "Hide children"
+                    } else if (childBeads.size == 1) {
+                        "Show 1 child"
+                    } else {
+                        "Show ${childBeads.size} children"
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { childrenExpanded = !childrenExpanded }
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            toggleLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            if (childrenExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = toggleLabel,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    if (childrenExpanded) {
+                        childBeads.forEach { child ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                    .clickable { onOpenChild(child) }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                            ) {
+                                val dotColor = when (child.state) {
+                                    BeadState.InProgress -> MaterialTheme.colorScheme.tertiary
+                                    BeadState.Closed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                                    BeadState.Blocked -> MaterialTheme.colorScheme.error
+                                    else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                }
+                                Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+                                Text(
+                                    childSuffixOf(child.id, bead.id),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    child.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
-                            Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
-                            Text(
-                                childSuffixOf(child.id, bead.id),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                child.title,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
                         }
                     }
                 }
