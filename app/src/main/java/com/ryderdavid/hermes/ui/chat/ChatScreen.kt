@@ -540,7 +540,12 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                                                 if (idMatch != null) offerCards.firstOrNull { it.offer.id == idMatch } else offerCards.firstOrNull()
                                             }.distinctBy { it.offer.id }
                                             matched.forEach { card ->
-                                                com.ryderdavid.hermes.ui.devloop.OfferApprovalCard(card, workspace.devLoop, offerDevice)
+                                                com.ryderdavid.hermes.ui.devloop.OfferApprovalCard(
+                                                    card = card,
+                                                    devLoop = workspace.devLoop,
+                                                    device = offerDevice,
+                                                    onWrapUp = { prompt -> vm.send(prompt) },
+                                                )
                                             }
                                         }
                                     }

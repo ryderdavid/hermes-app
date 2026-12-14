@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,13 +45,29 @@ fun rememberOfferDevice(): OfferDevice {
 /** "3.0.0-compose.48 (48)". */
 fun versionLine(version: String, versionCode: Long) = if (versionCode > 0) "$version ($versionCode)" else version
 
+/** Show the post-install wrap-up / keep-working lifecycle card once Android's installer has been launched. */
+fun shouldShowPostInstallLifecycle(progress: OfferProgress): Boolean = progress == OfferProgress.HandedToInstaller
+
+/** Chat message sent when the user chooses "Wrap up" after installing an offered release. */
+fun postInstallWrapUpPrompt(version: String, commit: String?): String {
+    val label = listOfNotNull(version.takeIf(String::isNotBlank), commit?.let { "($it)" }).joinToString(" ")
+    return "Release $label is installed. Please wrap up: close the tracked Beads issue(s) and archive the OpenSpec change."
+}
+
 /**
  * "Install this build?": the approval a build needs before it goes on the owner's phone (spec
  * app-on-stock-hermes). Version, commit, what changed and which app it installs; Refuse and
- * Approve. After Approve, Android's own installer asks to confirm.
+ * Approve. After Approve, Android's own installer asks to confirm, and a post-install lifecycle
+ * card offers "Keep working" or "Wrap up" (close Beads + archive OpenSpec).
  */
 @Composable
-fun OfferApprovalCard(card: OfferCard, devLoop: DevLoop, device: OfferDevice, modifier: Modifier = Modifier) {
+fun OfferApprovalCard(
+    card: OfferCard,
+    devLoop: DevLoop,
+    device: OfferDevice,
+    modifier: Modifier = Modifier,
+    onWrapUp: ((String) -> Unit)? = null,
+) {
     val offer = card.offer
     val p = card.progress
     val haptics = com.ryderdavid.hermes.ui.util.LocalHaptics.current
@@ -94,13 +112,41 @@ fun OfferApprovalCard(card: OfferCard, devLoop: DevLoop, device: OfferDevice, mo
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 when {
-                    p == OfferProgress.HandedToInstaller || (p is OfferProgress.Failed && offer.state != com.ryderdavid.hermes.data.devloop.OfferState.Offered) -> {
+                    shouldShowPostInstallLifecycle(p) -> {
+                        OutlinedButton(
+                            onClick = { devLoop.dismiss(offer.id) },
+                            modifier = Modifier.weight(1f),
+                            shapes = ButtonDefaults.shapes(),
+                        ) { Text("Keep working") }
+                        if (onWrapUp != null) {
+                            Button(
+                                onClick = {
+                                    haptics.confirm()
+                                    onWrapUp(postInstallWrapUpPrompt(offer.version, offer.shortCommit))
+                                    devLoop.dismiss(offer.id)
+                                },
+                                modifier = Modifier.weight(1f),
+                                shapes = ButtonDefaults.shapes(),
+                            ) {
+                                Icon(Icons.Rounded.Archive, null, Modifier.size(18.dp))
+                                Spacer(Modifier.size(6.dp))
+                                Text("Wrap up")
+                            }
+                        } else if (card.installable) {
+                            OutlinedButton(
+                                onClick = { haptics.confirm(); devLoop.approve(offer, device) },
+                                modifier = Modifier.weight(1f),
+                                shapes = ButtonDefaults.shapes(),
+                            ) { Text("Install again") }
+                        }
+                    }
+                    p is OfferProgress.Failed && offer.state != com.ryderdavid.hermes.data.devloop.OfferState.Offered -> {
                         TextButton(onClick = { devLoop.dismiss(offer.id) }, modifier = Modifier.weight(1f)) { Text("Dismiss") }
                         if (card.installable) {
                             OutlinedButton(
                                 onClick = { haptics.confirm(); devLoop.approve(offer, device) },
                                 modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes(),
-                            ) { Text(if (p is OfferProgress.Failed) "Try again" else "Install again") }
+                            ) { Text("Try again") }
                         }
                     }
                     else -> {
