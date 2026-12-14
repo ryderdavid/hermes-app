@@ -495,9 +495,9 @@ fun FloatingHeaderRow(
 fun HeaderScrim(statusTop: Dp, opacity: androidx.compose.ui.unit.Density.() -> Float) {
     val surface = MaterialTheme.colorScheme.surface
     val isDark = surface.luminance() < 0.5f
-    val solid = statusTop + HeaderTopGap + PillHeight
-    val height = solid + SoftEdgeLength
-    val stops = headerScrimAlphaStops(solid.value, SoftEdgeLength.value, isDark)
+    val fade = HeaderTopGap + PillHeight * 0.85f
+    val height = statusTop + fade
+    val stops = headerScrimAlphaStops(statusTop.value, fade.value, isDark)
         .map { (pos, alpha) -> pos to surface.copy(alpha = alpha) }
         .toTypedArray()
     Box(

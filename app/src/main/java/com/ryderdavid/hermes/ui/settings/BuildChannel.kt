@@ -61,7 +61,7 @@ fun DevMarker(onClick: () -> Unit, modifier: Modifier = Modifier) {
         shape = CircleShape,
         color = MaterialTheme.colorScheme.tertiaryContainer,
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-        modifier = modifier.semantics { contentDescription = "This is a ${ownChannelLabel()}. Open About." },
+        modifier = modifier.padding(start = 6.dp).semantics { contentDescription = "This is a ${ownChannelLabel()}. Open About." },
     ) {
         Row(Modifier.heightIn(min = 32.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)

@@ -32,19 +32,21 @@ class BubbleBarDockTest {
     }
 
     @Test fun headerScrimUsesTightConcaveFalloffMatchingBottomSoftEdge() {
-        val darkStops = headerScrimAlphaStops(solidDp = 84f, fadeDp = 10f, isDark = true)
+        val statusTop = 32f
+        val fade = 8f + 52f * 0.85f
+        val total = statusTop + fade
+        val darkStops = headerScrimAlphaStops(solidDp = statusTop, fadeDp = fade, isDark = true)
         assertEquals(4, darkStops.size)
         assertEquals(0f, darkStops[0].first, 0.0001f)
         assertEquals(1f, darkStops[0].second, 0.0001f)
-        // Solid through the header pill edge (~89.4% of 94dp)
-        assertEquals(84f / 94f, darkStops[1].first, 0.001f)
+        // Solid only behind the status bar; dissolves behind the header pills without bleeding onto cards below
+        assertEquals(statusTop / total, darkStops[1].first, 0.001f)
         assertEquals(1f, darkStops[1].second, 0.0001f)
-        // Concave midpoint in dark mode is 0.22f
         assertEquals(0.22f, darkStops[2].second, 0.001f)
         assertEquals(1f, darkStops[3].first, 0.0001f)
         assertEquals(0f, darkStops[3].second, 0.0001f)
 
-        val lightStops = headerScrimAlphaStops(solidDp = 84f, fadeDp = 10f, isDark = false)
+        val lightStops = headerScrimAlphaStops(solidDp = statusTop, fadeDp = fade, isDark = false)
         assertEquals(0.38f, lightStops[2].second, 0.001f)
     }
 
