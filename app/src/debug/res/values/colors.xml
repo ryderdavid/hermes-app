@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Warning-pink launcher and splash identity for Hermes Dev so it stands out from release Hermes. -->
+    <color name="ic_launcher_background">#C2185B</color>
+    <color name="splash_glyph">#D81B60</color>
+</resources>
