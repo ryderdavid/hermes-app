@@ -324,14 +324,16 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     label = "home-composer-morph",
                 ) { expanded ->
                     if (!expanded) {
-                        androidx.compose.material3.FloatingActionButton(
-                            onClick = { composerFolded = false },
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(end = 4.dp, bottom = 2.dp),
-                        ) {
-                            Icon(FluentIcons.ChatAddFilled, contentDescription = "Start a new chat")
+                        if (!com.ryderdavid.hermes.ui.components.LocalHasFloatingBottomBar.current) {
+                            androidx.compose.material3.FloatingActionButton(
+                                onClick = { composerFolded = false },
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(end = 4.dp, bottom = 2.dp),
+                            ) {
+                                Icon(FluentIcons.ChatAddFilled, contentDescription = "Start a new chat")
+                            }
                         }
                     } else {
                         Composer(

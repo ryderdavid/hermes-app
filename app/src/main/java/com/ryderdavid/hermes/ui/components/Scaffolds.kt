@@ -384,17 +384,9 @@ private fun TopLevelScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val bottom = LocalBottomBarInset.current
-    val hasFloatingBar = LocalHasFloatingBottomBar.current
-    val fabHost = LocalTopLevelFabHost.current
-    androidx.compose.runtime.DisposableEffect(hasFloatingBar, floatingActionButton) {
-        if (hasFloatingBar) fabHost(floatingActionButton)
-        onDispose { if (hasFloatingBar) fabHost(null) }
-    }
     Scaffold(
         modifier = modifier,
-        floatingActionButton = {
-            if (!hasFloatingBar) Box(Modifier.padding(bottom = bottom)) { floatingActionButton() }
-        },
+        floatingActionButton = { Box(Modifier.padding(bottom = bottom)) { floatingActionButton() } },
         snackbarHost = { HermesSnackbarHost(snackbarHostState, Modifier.padding(bottom = bottom)) },
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
@@ -412,6 +404,21 @@ private fun TopLevelScaffold(
                 actions = actions,
                 modifier = Modifier.padding(top = statusTop),
             )
+        }
+    }
+}
+
+/** Tonal leading icon badge for top-level tab title pills (Chats, Projects, More). */
+@Composable
+fun TabHeaderIcon(icon: ImageVector, modifier: Modifier = Modifier) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = modifier.padding(start = 8.dp, end = 6.dp).height(32.dp).width(32.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, modifier = Modifier.height(18.dp).width(18.dp))
         }
     }
 }

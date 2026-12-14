@@ -112,6 +112,9 @@ import com.ryderdavid.hermes.ui.util.LocalWorkspace
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** End-of-chat bottom padding so the final message and its action row clear the floating composer. */
+fun chatListBottomPaddingDp(composerAreaDp: Float): Float = composerAreaDp + 40f
+
 @Composable
 fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Unit) {
     val workspace = LocalWorkspace.current
@@ -462,7 +465,12 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     else -> LazyColumn(
                         state = listState,
                         reverseLayout = true,
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headerInset + 8.dp, bottom = composerArea + 8.dp),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = headerInset + 8.dp,
+                            bottom = chatListBottomPaddingDp(composerArea.value).dp,
+                        ),
                         verticalArrangement = Arrangement.spacedBy(if (client.chatDensity == ChatDensity.Compact) 6.dp else 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxSize(),

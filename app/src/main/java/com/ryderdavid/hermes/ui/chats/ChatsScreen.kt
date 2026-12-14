@@ -156,19 +156,23 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
     val excludedSources by remember(workspace.connection.id) { sourcesPref.excluded(workspace.connection.id) }.collectAsStateWithLifecycle(emptySet())
     var moving by remember { mutableStateOf<Session?>(null) }
 
+    val hasFloatingBar = com.ryderdavid.hermes.ui.components.LocalHasFloatingBottomBar.current
     HermesScaffold(
         title = "Chats",
         topLevel = true,
+        leading = { com.ryderdavid.hermes.ui.components.TabHeaderIcon(FluentIcons.ChatFilled) },
         actions = {
             TooltipIconButton(FluentIcons.Search, "Search", { onNavigate(SearchRoute) })
             ServerMenuButton(onNavigate)
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { onNavigate(ChatRoute()) },
-                shape = androidx.compose.foundation.shape.CircleShape,
-                modifier = Modifier.size(58.dp),
-            ) { Icon(FluentIcons.ChatAddFilled, "New chat") }
+            if (!hasFloatingBar) {
+                FloatingActionButton(
+                    onClick = { onNavigate(ChatRoute()) },
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    modifier = Modifier.size(58.dp),
+                ) { Icon(FluentIcons.ChatAddFilled, "New chat") }
+            }
         },
     ) { padding ->
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { sessions ->

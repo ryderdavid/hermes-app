@@ -139,6 +139,7 @@ fun ProjectsScreen(onNavigate: (NavKey) -> Unit) {
     HermesScaffold(
         title = "Projects",
         topLevel = true,
+        leading = { com.ryderdavid.hermes.ui.components.TabHeaderIcon(FluentIcons.FolderFilled) },
         actions = { ServerMenuButton(onNavigate) },
         floatingActionButton = {
             if (supported) {

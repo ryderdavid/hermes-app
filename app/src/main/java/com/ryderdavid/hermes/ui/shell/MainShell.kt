@@ -1,15 +1,21 @@
 package com.ryderdavid.hermes.ui.shell
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -89,6 +96,29 @@ fun bubbleBarLayoutSpec(hasAdjacentFab: Boolean): BubbleBarLayoutSpec = BubbleBa
     fabSizeDp = 58,
     dockGapDp = 12,
 )
+
+/** Scroll-under bottom scrim matching ChatScreen's composer fade so cards pass under the bubble bar. */
+data class BottomBubbleScrimSpec(
+    val fadeHeightDp: Float,
+    val alphaStops: List<Pair<Float, Float>>,
+)
+
+fun bottomBubbleScrimSpec(barAreaDp: Float, navInsetDp: Float): BottomBubbleScrimSpec {
+    val fadeHeight = barAreaDp * 0.6f + 16f
+    val solidFrom = if (fadeHeight > 0f) (1f - navInsetDp / fadeHeight).coerceIn(0.4f, 1f) else 1f
+    return BottomBubbleScrimSpec(
+        fadeHeightDp = fadeHeight,
+        alphaStops = listOf(
+            0f to 0f,
+            0.55f * solidFrom to 0.85f,
+            solidFrom to 1f,
+            1f to 1f,
+        ),
+    )
+}
+
+fun shouldShowAdjacentNewChatFab(route: TopLevel): Boolean =
+    route == HomeRoute || route == ChatsRoute
 
 /** The back stack always starts at Home; another tab sits on top of it, so Back returns Home. */
 fun NavBackStack<NavKey>.selectTopLevel(route: TopLevel) {
@@ -175,23 +205,36 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                 com.ryderdavid.hermes.ui.components.LocalTopLevelFabHost provides { topLevelFab = it },
             ) { HermesNavDisplay(backStack) }
             if (isBar) {
-                val spec = bubbleBarLayoutSpec(hasAdjacentFab = topLevelFab != null)
+                val showNewChatFab = shouldShowAdjacentNewChatFab(current)
+                val spec = bubbleBarLayoutSpec(hasAdjacentFab = showNewChatFab)
+                val barAreaDp = with(density) { barPx.toDp() }
+                val scrimSpec = bottomBubbleScrimSpec(barAreaDp.value, navInset.value)
+                val surface = MaterialTheme.colorScheme.surface
+                val scrimStops = scrimSpec.alphaStops
+                    .map { (pos, alpha) -> pos to surface.copy(alpha = alpha) }
+                    .toTypedArray()
                 // Measure only the dock row (with its margins and the navigation inset), never this
-                // Box: the Box also holds the SoftEdge, whose height is derived from barPx, so
-                // measuring the Box made the edge grow each frame until it covered the screen.
-                Box(Modifier.align(Alignment.BottomCenter)) {
-                    SoftEdge(solid = with(density) { barPx.toDp() }, fromTop = false)
+                // Box: the Box also holds the scrim, whose height is derived from barPx.
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(scrimSpec.fadeHeightDp.dp)
+                            .background(Brush.verticalGradient(*scrimStops)),
+                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(spec.dockGapDp.dp),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
                             .onSizeChanged { barPx = it.height }
                             .padding(horizontal = 16.dp, vertical = 10.dp)
                             .padding(bottom = navInset),
                     ) {
                         androidx.compose.material3.Surface(
-                            shape = androidx.compose.foundation.shape.CircleShape,
+                            shape = CircleShape,
                             color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
                             shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
                             border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
@@ -210,16 +253,16 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                                     val selected = d.route == current
                                     androidx.compose.material3.Surface(
                                         onClick = { onSelect(d) },
-                                        shape = androidx.compose.foundation.shape.CircleShape,
+                                        shape = CircleShape,
                                         color = if (selected) {
-                                            androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer
+                                            MaterialTheme.colorScheme.secondaryContainer
                                         } else {
                                             Color.Transparent
                                         },
                                         contentColor = if (selected) {
-                                            androidx.compose.material3.MaterialTheme.colorScheme.onSecondaryContainer
+                                            MaterialTheme.colorScheme.onSecondaryContainer
                                         } else {
-                                            androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                                            MaterialTheme.colorScheme.onSurfaceVariant
                                         },
                                         modifier = Modifier
                                             .weight(1f)
@@ -231,7 +274,17 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                                 }
                             }
                         }
-                        topLevelFab?.let { fab -> fab() }
+                        if (showNewChatFab) {
+                            FloatingActionButton(
+                                onClick = { backStack.add(ChatRoute()) },
+                                shape = CircleShape,
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(spec.fabSizeDp.dp),
+                            ) {
+                                Icon(FluentIcons.ChatAddFilled, contentDescription = "New chat")
+                            }
+                        }
                     }
                 }
             }

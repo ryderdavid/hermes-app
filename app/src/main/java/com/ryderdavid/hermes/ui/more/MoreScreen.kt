@@ -50,7 +50,12 @@ fun MoreScreen(onNavigate: (NavKey) -> Unit) {
     val uri = LocalUriHandler.current
     val hasKeys = com.ryderdavid.hermes.ui.util.hasFeature(com.ryderdavid.hermes.core.network.GatewayFeature.Keys)
     val hasDevLoop = com.ryderdavid.hermes.ui.util.hasFeature(com.ryderdavid.hermes.core.network.GatewayFeature.DevLoop)
-    HermesScaffold(title = "More", topLevel = true, actions = { ServerMenuButton(onNavigate) }) { padding ->
+    HermesScaffold(
+        title = "More",
+        topLevel = true,
+        leading = { com.ryderdavid.hermes.ui.components.TabHeaderIcon(FluentIcons.MoreFilled) },
+        actions = { ServerMenuButton(onNavigate) },
+    ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp).belowHeader(),
