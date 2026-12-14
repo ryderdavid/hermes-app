@@ -1,0 +1,6 @@
+name: android-wake
+version: 0.1.0
+description: Bridge mock-review feedback submissions to active Hermes Android sessions
+provides_tools:
+  - android_wake_status
+  - android_wake_poll
