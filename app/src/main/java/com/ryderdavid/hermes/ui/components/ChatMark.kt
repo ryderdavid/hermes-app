@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -89,23 +90,26 @@ fun ChatMark(
     title: String?,
     modifier: Modifier = Modifier,
     busy: Boolean = false,
+    needsAttention: Boolean = false,
     connection: MarkConnection = MarkConnection.Ok,
     size: Dp = 44.dp,
 ) {
     val (shapeIx, toneIx) = remember(id) { chatMarkIndices(id) }
     val scheme = MaterialTheme.colorScheme
     val warn = LocalHermesColors.current.warning
-    val (fill, ink) = when (connection) {
-        MarkConnection.Reconnecting -> warn to scheme.surface
-        MarkConnection.Disconnected -> scheme.error to scheme.onError
-        MarkConnection.Ok -> when (toneIx) {
+    val (fill, ink) = when {
+        connection == MarkConnection.Reconnecting -> warn to scheme.surface
+        connection == MarkConnection.Disconnected -> scheme.error to scheme.onError
+        needsAttention -> warn to if (scheme.surface.luminance() >= 0.5f) Color.White else Color(0xFF2A1800)
+        busy -> scheme.primary to scheme.onPrimary
+        else -> when (toneIx) {
             0 -> scheme.primaryContainer to scheme.onPrimaryContainer
             1 -> scheme.secondaryContainer to scheme.onSecondaryContainer
             else -> scheme.tertiaryContainer to scheme.onTertiaryContainer
         }
     }
     val still = reducedMotion()
-    val animate = !still && (busy || connection == MarkConnection.Reconnecting) && connection != MarkConnection.Disconnected
+    val animate = !still && ((busy && !needsAttention) || connection == MarkConnection.Reconnecting) && connection != MarkConnection.Disconnected
     val icon = remember(title) { matchChatTopic(title)?.icon ?: ChatMarkFallbackIcon }
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         if (animate) {

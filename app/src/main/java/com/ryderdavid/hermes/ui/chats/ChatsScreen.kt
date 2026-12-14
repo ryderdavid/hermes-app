@@ -7,7 +7,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.font.FontWeight
+import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -275,11 +279,14 @@ fun SessionRow(
             Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val workspace = com.ryderdavid.hermes.ui.util.LocalWorkspace.current
                 val runningChats by workspace.runningChats.collectAsStateWithLifecycle()
+                val attention by workspace.attention.collectAsStateWithLifecycle()
                 val running = s.id in runningChats
+                val needsYou = attention.any { it.chatKey == s.id || it.sessionId == s.id }
                 com.ryderdavid.hermes.ui.components.ChatMark(
                     id = s.id,
                     title = s.displayTitle,
-                    busy = running,
+                    busy = running && !needsYou,
+                    needsAttention = needsYou,
                     size = 40.dp,
                 )
                 Spacer(Modifier.size(12.dp))
@@ -298,11 +305,44 @@ fun SessionRow(
                 }
                 Spacer(Modifier.size(12.dp))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(relativeTime(s.sortTime), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (s.isActive()) {
-                        Spacer(Modifier.size(6.dp))
-                        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.small) {
-                            Text("Live", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                    when {
+                        needsYou -> {
+                            val hermesColors = LocalHermesColors.current
+                            Text(relativeTime(s.sortTime), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.size(5.dp))
+                            Surface(color = hermesColors.warningContainer, shape = CircleShape) {
+                                Text(
+                                    "Needs you",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = hermesColors.onWarningContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
+                        running -> {
+                            Surface(color = MaterialTheme.colorScheme.primary, shape = CircleShape) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onPrimary))
+                                    Text(
+                                        "Live",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                }
+                            }
+                        }
+                        else -> {
+                            Text(relativeTime(s.sortTime), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (s.isActive()) {
+                                Spacer(Modifier.size(6.dp))
+                                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.small) {
+                                    Text("Live", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                }
+                            }
                         }
                     }
                 }
