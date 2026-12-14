@@ -221,6 +221,24 @@ class Workspace(
         }
     }
 
+    private val subscriptionUsageClient = com.ryderdavid.hermes.data.usage.SubscriptionUsageClient(dashboard)
+    private val _subscriptionUsage = MutableStateFlow<com.ryderdavid.hermes.data.usage.SubscriptionUsageSnapshot?>(null)
+    /** Subscription quota snapshot for configured providers; null when unavailable or plugin absent. */
+    val subscriptionUsage: StateFlow<com.ryderdavid.hermes.data.usage.SubscriptionUsageSnapshot?> = _subscriptionUsage.asStateFlow()
+    private var subscriptionUsageJob: kotlinx.coroutines.Job? = null
+    private var subscriptionUsageFetchedAtMs: Long = 0L
+
+    /** Fetches subscription usage from the host plugin, throttled to once per minute unless [force] is true. */
+    fun loadSubscriptionUsage(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && (subscriptionUsageJob?.isActive == true || (now - subscriptionUsageFetchedAtMs) < 60_000L)) return
+        subscriptionUsageJob = scope.launch {
+            val snap = subscriptionUsageClient.fetch(forceRefresh = force)
+            subscriptionUsageFetchedAtMs = System.currentTimeMillis()
+            _subscriptionUsage.value = snap
+        }
+    }
+
     // Projects live only on the socket.
     suspend fun projects(): List<Project>? {
         val s = socket ?: return null

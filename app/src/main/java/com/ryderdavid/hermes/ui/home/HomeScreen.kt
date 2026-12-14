@@ -156,8 +156,12 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
     var model by remember(workspace.connection.id) { mutableStateOf<ModelOption?>(null) }
     var models by remember(workspace.connection.id) { mutableStateOf(com.ryderdavid.hermes.ui.chat.ModelsState()) }
     var showModels by remember { mutableStateOf(false) }
-    LaunchedEffect(workspace) { workspace.loadDefaultModel() }
+    LaunchedEffect(workspace) {
+        workspace.loadDefaultModel()
+        workspace.loadSubscriptionUsage()
+    }
     val defaultModel by workspace.defaultModel.collectAsStateWithLifecycle()
+    val subscriptionUsage by workspace.subscriptionUsage.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
     // A new chat that sends [prompt] as it opens, or holds it in its chat box to edit.
     val start: (String, Boolean) -> Unit = { prompt, send ->
@@ -346,6 +350,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                             sendOnEnter = false,
                             modelLabel = com.ryderdavid.hermes.data.models.ModelPicker.pillLabel(model, com.ryderdavid.hermes.data.models.ModelPicker.defaultName(defaultModel, models.providers)),
                             modelProvider = com.ryderdavid.hermes.data.models.ModelPicker.pillProvider(model, defaultModel),
+                            subscriptionUsage = subscriptionUsage?.forProvider(com.ryderdavid.hermes.data.models.ModelPicker.pillProvider(model, defaultModel)),
                             onSend = {
                                 val prompt = text.text.trim()
                                 if (prompt.isNotEmpty()) {
