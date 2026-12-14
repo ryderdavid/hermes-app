@@ -578,9 +578,9 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     Surface(
                         onClick = { scope.launch { listState.animateScrollToItem(0) } },
                         shape = androidx.compose.foundation.shape.CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shadowElevation = 3.dp,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                        color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
+                        shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
+                        border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
                         modifier = Modifier.size(44.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.KeyboardArrowDown, "Scroll to latest", Modifier.size(24.dp)) }

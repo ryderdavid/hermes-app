@@ -97,20 +97,51 @@ val LocalBottomBarInset = compositionLocalOf { 0.dp }
 fun softEdgeAlpha(): Float = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) 0.30f else 0.45f
 
 /** Length of the soft edge below a bar or above the navigation bar. */
-val SoftEdgeLength = 12.dp
+val SoftEdgeLength = 16.dp
 
 /**
- * A surface-coloured band that is solid for [solid] and then falls off over [SoftEdgeLength],
- * starting at [softEdgeAlpha]. [fromTop] draws it hanging from the top edge; otherwise it rises
+ * Shared floating-chrome tokens for pills, composers, and scroll-to-bottom buttons.
+ * In day mode, floating chrome sits lighter than recessed cards (`surfaceContainerLowest`)
+ * with a crisp subtle shadow; in dark mode, `surfaceContainerHigh` + hairline border carries it.
+ */
+@Composable
+fun floatingChromeColor(): Color =
+    if (MaterialTheme.colorScheme.surface.luminance() >= 0.5f) {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+
+@Composable
+fun floatingChromeShadow(): Dp =
+    if (MaterialTheme.colorScheme.surface.luminance() >= 0.5f) 1.5.dp else 3.dp
+
+@Composable
+fun floatingChromeBorder(): BorderStroke =
+    BorderStroke(
+        1.dp,
+        MaterialTheme.colorScheme.outlineVariant.copy(
+            alpha = if (MaterialTheme.colorScheme.surface.luminance() >= 0.5f) 0.55f else 0.4f,
+        ),
+    )
+
+/**
+ * A surface-coloured band that is solid for [solid] and then falls off smoothly over
+ * [SoftEdgeLength]. [fromTop] draws it hanging from the top edge; otherwise it rises
  * from the bottom edge.
  */
 @Composable
 fun SoftEdge(solid: Dp, fromTop: Boolean, modifier: Modifier = Modifier) {
     val surface = MaterialTheme.colorScheme.surface
-    val edge = softEdgeAlpha()
     val total = solid + SoftEdgeLength
     val stop = if (total.value > 0f) solid / total else 0f
-    val stops = arrayOf(0f to surface, stop to surface, stop + 0.0001f to surface.copy(alpha = edge), 1f to surface.copy(alpha = 0f))
+    val mid = (stop + 1f) * 0.5f
+    val stops = arrayOf(
+        0f to surface,
+        stop to surface,
+        mid to surface.copy(alpha = 0.5f),
+        1f to surface.copy(alpha = 0f),
+    )
     Box(
         modifier
             .fillMaxWidth()
@@ -451,10 +482,9 @@ fun HeaderScrim(statusTop: Dp, opacity: androidx.compose.ui.unit.Density.() -> F
 private fun HeaderPill(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 3.dp,
-        // Same hairline as the floating composer so the pills read in dark theme.
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        color = floatingChromeColor(),
+        shadowElevation = floatingChromeShadow(),
+        border = floatingChromeBorder(),
         modifier = modifier.height(PillHeight),
         content = { Box(contentAlignment = Alignment.CenterStart) { content() } },
     )

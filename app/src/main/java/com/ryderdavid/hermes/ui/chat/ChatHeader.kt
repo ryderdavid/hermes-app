@@ -262,9 +262,9 @@ fun SymmetricalChatTopBar(
         // Left: 44dp circular Back (or focus/unfocus) button
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shadowElevation = 3.dp,
-            border = pillBorder,
+            color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
+            shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
+            border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
             modifier = Modifier.size(44.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -281,9 +281,9 @@ fun SymmetricalChatTopBar(
                 Surface(
                     onClick = { onMenuOpenChange(!menuOpen) },
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shadowElevation = 3.dp,
-                    border = pillBorder,
+                    color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
+                    shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
+                    border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
                     modifier = Modifier
                         .heightIn(min = 44.dp)
                         .semantics { contentDescription = "Chat menu, $title" },
@@ -328,10 +328,10 @@ fun SymmetricalChatTopBar(
             Surface(
                 onClick = onOpenThreads,
                 shape = CircleShape,
-                color = if (threadsRunning) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = if (threadsRunning) MaterialTheme.colorScheme.secondaryContainer else com.ryderdavid.hermes.ui.components.floatingChromeColor(),
                 contentColor = if (threadsRunning) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-                shadowElevation = 3.dp,
-                border = pillBorder,
+                shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
+                border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
                 modifier = Modifier
                     .size(44.dp)
                     .semantics {
