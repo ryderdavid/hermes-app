@@ -266,6 +266,7 @@ private fun MockReviewCard(api: PluginUiApi, review: MockReview, link: MockRevie
 @Composable
 private fun MockBoardView(api: PluginUiApi, review: MockReview, url: String?, modifier: Modifier) {
     val context = LocalContext.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     // null while checking; true = live board; false = read-only copy.
     var live by remember(review.reviewId) { mutableStateOf<Boolean?>(null) }
     var readOnly by remember(review.reviewId) { mutableStateOf<PluginFetch<String>?>(null) }
@@ -282,8 +283,9 @@ private fun MockBoardView(api: PluginUiApi, review: MockReview, url: String?, mo
                 val board = remember(url, review.reviewId) {
                     MockBoardWebView(context, onFeedbackSubmitted = {
                         sendToChat?.invoke("Check feedback for mock review ${review.reviewId}")
-                    })
+                    }).also { it.setDarkTheme(isDark) }
                 }
+                LaunchedEffect(board, isDark) { board.setDarkTheme(isDark) }
                 DisposableEffect(board) {
                     board.loadBoard(url!!)
                     onDispose { board.destroy() }
@@ -299,7 +301,10 @@ private fun MockBoardView(api: PluginUiApi, review: MockReview, url: String?, mo
                 when (val r = readOnly) {
                     null -> Box(Modifier.fillMaxSize()) { LoadingIndicator(Modifier.align(Alignment.Center)) }
                     is PluginFetch.Ok -> {
-                        val board = remember(r.value) { MockBoardWebView(context) }
+                        val board = remember(r.value) {
+                            MockBoardWebView(context).also { it.setDarkTheme(isDark) }
+                        }
+                        LaunchedEffect(board, isDark) { board.setDarkTheme(isDark) }
                         DisposableEffect(board) {
                             board.loadReadOnly(r.value)
                             onDispose { board.destroy() }

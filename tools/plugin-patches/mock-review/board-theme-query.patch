@@ -1,0 +1,29 @@
+diff --git a/mockreview/board/board.js b/mockreview/board/board.js
+index 5a2268a..74cfd88 100644
+--- a/mockreview/board/board.js
++++ b/mockreview/board/board.js
+@@ -1383,7 +1383,16 @@ import {paintAvatar} from './avatar.js';
+   }
+ 
+   // ---- theme: starts at default_theme; the toggle (if shown) remembers the viewer's flip per review ----
++  var HOST_THEME = (function () {
++    var t = new URLSearchParams(location.search).get('theme');
++    return t === 'dark' || t === 'light' ? t : '';
++  })();
++  window.__hermesSetTheme = function (t) {
++    HOST_THEME = t === 'dark' || t === 'light' ? t : '';
++    try { applyDesign(viewed()); } catch (e) {}
++  };
+   function boardTheme() {   // no design profile: the board's own auto / light / dark
++    if (HOST_THEME) return HOST_THEME;
+     var init = CFG.default_theme === 'dark' || CFG.default_theme === 'light' ? CFG.default_theme : 'auto';
+     return CFG.show_theme_toggle ? pref('theme:' + R().id, init) : init;
+   }
+@@ -1391,6 +1400,7 @@ import {paintAvatar} from './avatar.js';
+   // ---- design profile: the project's colours + font become the board's own tokens ----
+   function designTheme(r) {
+     var d = r && r.design; if (!d) return null;
++    if (HOST_THEME && d.themes[HOST_THEME]) return HOST_THEME;
+     var want = CFG.default_theme !== 'project' && d.themes[CFG.default_theme] ? CFG.default_theme : d.default_theme;
+     var t = CFG.show_theme_toggle ? pref('dtheme:' + R().id + ':' + d.name, want) : want;
+     return d.themes[t] ? t : want;

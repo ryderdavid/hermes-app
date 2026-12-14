@@ -219,6 +219,7 @@ class MockBoardWebView(
     }
     private var origin: String? = null
     private var destroyed = false
+    private var darkTheme: Boolean? = null
 
     init {
         view.settings.apply {
@@ -248,6 +249,11 @@ class MockBoardWebView(
                 return super.shouldInterceptRequest(v, request)
             }
 
+            override fun onPageFinished(v: WebView, url: String?) {
+                super.onPageFinished(v, url)
+                pushThemeToPage()
+            }
+
             override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
                 destroy()
                 return true
@@ -255,12 +261,30 @@ class MockBoardWebView(
         }
     }
 
+    fun setDarkTheme(isDark: Boolean) {
+        if (destroyed || darkTheme == isDark) return
+        darkTheme = isDark
+        pushThemeToPage()
+    }
+
+    private fun pushThemeToPage() {
+        val isDark = darkTheme ?: return
+        if (destroyed) return
+        val mode = if (isDark) "dark" else "light"
+        view.evaluateJavascript(
+            "(function(){if(window.__hermesSetTheme){window.__hermesSetTheme('$mode');}" +
+                "else{document.documentElement.setAttribute('data-theme','$mode');}})();",
+            null,
+        )
+    }
+
     fun loadBoard(url: String) {
         if (destroyed) return
-        val uri = Uri.parse(url)
+        val themedUrl = darkTheme?.let { appendThemeQuery(url, it) } ?: url
+        val uri = Uri.parse(themedUrl)
         origin = "${uri.scheme}://${uri.authority}"
         view.settings.blockNetworkLoads = false
-        view.loadUrl(url)
+        view.loadUrl(themedUrl)
     }
 
     /** The read-only page of the newest round (`data:text/html;base64,…`). */
@@ -283,6 +307,18 @@ class MockBoardWebView(
     }
 
     companion object {
+        fun appendThemeQuery(url: String, isDark: Boolean): String {
+            val mode = if (isDark) "dark" else "light"
+            val hashIdx = url.indexOf('#')
+            val base = if (hashIdx >= 0) url.substring(0, hashIdx) else url
+            val hash = if (hashIdx >= 0) url.substring(hashIdx) else ""
+            if (Regex("([?&])theme=(dark|light)(&|$)").containsMatchIn(base)) {
+                return base.replace(Regex("([?&])theme=(dark|light)"), "$1theme=$mode") + hash
+            }
+            val sep = if ('?' in base) '&' else '?'
+            return "$base${sep}theme=$mode$hash"
+        }
+
         fun isFeedbackSubmitRequest(method: String?, path: String?): Boolean {
             if (!method.equals("POST", ignoreCase = true)) return false
             val p = path.orEmpty().lowercase()
