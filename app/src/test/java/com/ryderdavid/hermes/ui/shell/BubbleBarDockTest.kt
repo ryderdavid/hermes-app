@@ -71,4 +71,12 @@ class BubbleBarDockTest {
         assertEquals(120f, chatListBottomPaddingDp(composerAreaDp = 80f), 0.01f)
         assertEquals(40f, chatListBottomPaddingDp(composerAreaDp = 0f), 0.01f)
     }
+
+    @Test fun composeFabStateTracksOpenAndDraftTransitions() {
+        assertEquals(ComposeFabState.ClosedEmpty, composeFabState(open = false, draft = ""))
+        assertEquals(ComposeFabState.ClosedEmpty, composeFabState(open = false, draft = "   "))
+        assertEquals(ComposeFabState.OpenEmpty, composeFabState(open = true, draft = ""))
+        assertEquals(ComposeFabState.OpenWithDraft, composeFabState(open = true, draft = "Hello Hermes"))
+        assertEquals(ComposeFabState.ClosedWithDraft, composeFabState(open = false, draft = "Hello Hermes"))
+    }
 }

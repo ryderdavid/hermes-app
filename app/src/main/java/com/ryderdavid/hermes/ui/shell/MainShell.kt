@@ -1,19 +1,36 @@
 package com.ryderdavid.hermes.ui.shell
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -25,6 +42,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.TextFieldValue
+import com.ryderdavid.hermes.data.extensions.Kickoffs
+import com.ryderdavid.hermes.ui.chat.Composer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -119,6 +139,19 @@ fun bottomBubbleScrimSpec(barAreaDp: Float, navInsetDp: Float): BottomBubbleScri
 
 enum class AdjacentFabKind { None, NewChat, NewProject }
 
+/** 4-state morphing FAB for the slide-up compose bubble on Home & Chats. */
+enum class ComposeFabState { ClosedEmpty, OpenEmpty, OpenWithDraft, ClosedWithDraft }
+
+fun composeFabState(open: Boolean, draft: String): ComposeFabState {
+    val hasDraft = draft.isNotBlank()
+    return when {
+        !open && !hasDraft -> ComposeFabState.ClosedEmpty
+        open && !hasDraft -> ComposeFabState.OpenEmpty
+        open && hasDraft -> ComposeFabState.OpenWithDraft
+        else -> ComposeFabState.ClosedWithDraft
+    }
+}
+
 fun adjacentFabKind(route: TopLevel): AdjacentFabKind = when (route) {
     HomeRoute, ChatsRoute -> AdjacentFabKind.NewChat
     ProjectsRoute -> AdjacentFabKind.NewProject
@@ -187,6 +220,8 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
     var barPx by remember { mutableIntStateOf(0) }
     var topLevelFab by remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     var newProjectAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var quickComposeOpen by remember { mutableStateOf(false) }
+    var quickDraft by remember { mutableStateOf(TextFieldValue()) }
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomInset = when {
         isBar -> with(density) { barPx.toDp() }
@@ -225,7 +260,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                     .toTypedArray()
                 // Measure only the dock row (with its margins and the navigation inset), never this
                 // Box: the Box also holds the scrim, whose height is derived from barPx.
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()) {
                     Box(
                         Modifier
                             .align(Alignment.BottomCenter)
@@ -233,77 +268,147 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                             .height(scrimSpec.fadeHeightDp.dp)
                             .background(Brush.verticalGradient(*scrimStops)),
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(spec.dockGapDp.dp),
+                    Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .onSizeChanged { barPx = it.height }
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
                             .padding(bottom = navInset),
                     ) {
-                        androidx.compose.material3.Surface(
-                            shape = CircleShape,
-                            color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
-                            shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
-                            border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
-                            modifier = Modifier
-                                .weight(1f, fill = true)
-                                .height(spec.barHeightDp.dp),
+                        AnimatedVisibility(
+                            visible = quickComposeOpen && fabKind == AdjacentFabKind.NewChat,
+                            enter = slideInVertically(spring(dampingRatio = 0.72f, stiffness = 380f)) { it / 2 } +
+                                fadeIn() +
+                                scaleIn(spring(dampingRatio = 0.72f, stiffness = 380f), initialScale = 0.92f),
+                            exit = slideOutVertically(spring(dampingRatio = 1f, stiffness = 500f)) { it / 2 } +
+                                fadeOut() +
+                                scaleOut(targetScale = 0.94f),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceEvenly,
+                            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                                Composer(
+                                    text = quickDraft,
+                                    onTextChange = { quickDraft = it },
+                                    attachments = emptyList(),
+                                    attaching = false,
+                                    running = false,
+                                    canSend = quickDraft.text.isNotBlank(),
+                                    sendOnEnter = false,
+                                    modelLabel = null,
+                                    modelProvider = null,
+                                    onSend = {
+                                        val prompt = quickDraft.text.trim()
+                                        if (prompt.isNotEmpty()) {
+                                            quickDraft = TextFieldValue()
+                                            quickComposeOpen = false
+                                            backStack.add(ChatRoute(kickoff = Kickoffs.put(prompt, null)))
+                                        }
+                                    },
+                                    onStop = {},
+                                    onPickImages = {},
+                                    onPickFiles = {},
+                                    onRemoveAttachment = {},
+                                    onOpenModels = {},
+                                    listening = false,
+                                    folded = false,
+                                    onUnfold = {},
+                                )
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(spec.dockGapDp.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged { barPx = it.height }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                        ) {
+                            androidx.compose.material3.Surface(
+                                shape = CircleShape,
+                                color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
+                                shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
+                                border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 6.dp),
+                                    .weight(1f, fill = true)
+                                    .height(spec.barHeightDp.dp),
                             ) {
-                                destinations.forEach { d ->
-                                    val selected = d.route == current
-                                    androidx.compose.material3.Surface(
-                                        onClick = { onSelect(d) },
-                                        shape = CircleShape,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.secondaryContainer
-                                        } else {
-                                            Color.Transparent
-                                        },
-                                        contentColor = if (selected) {
-                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(46.dp)
-                                            .semantics { contentDescription = d.label },
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) { icon(d) }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 6.dp),
+                                ) {
+                                    destinations.forEach { d ->
+                                        val selected = d.route == current
+                                        androidx.compose.material3.Surface(
+                                            onClick = { onSelect(d) },
+                                            shape = CircleShape,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.secondaryContainer
+                                            } else {
+                                                Color.Transparent
+                                            },
+                                            contentColor = if (selected) {
+                                                MaterialTheme.colorScheme.onSecondaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(46.dp)
+                                                .semantics { contentDescription = d.label },
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) { icon(d) }
+                                        }
                                     }
                                 }
                             }
-                        }
-                        when (fabKind) {
-                            AdjacentFabKind.NewChat -> FloatingActionButton(
-                                onClick = { backStack.add(ChatRoute()) },
-                                shape = CircleShape,
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(spec.fabSizeDp.dp),
-                            ) {
-                                Icon(FluentIcons.ChatAddFilled, contentDescription = "New chat")
+                            when (fabKind) {
+                                AdjacentFabKind.NewChat -> {
+                                    val fabState = composeFabState(quickComposeOpen, quickDraft.text)
+                                    val isOpenState = fabState == ComposeFabState.OpenEmpty || fabState == ComposeFabState.OpenWithDraft
+                                    val corner by animateDpAsState(
+                                        targetValue = if (isOpenState) 20.dp else 29.dp,
+                                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f),
+                                        label = "fab-corner",
+                                    )
+                                    val containerColor by animateColorAsState(
+                                        targetValue = if (isOpenState) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primary,
+                                        label = "fab-bg",
+                                    )
+                                    val contentColor by animateColorAsState(
+                                        targetValue = if (isOpenState) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimary,
+                                        label = "fab-fg",
+                                    )
+                                    FloatingActionButton(
+                                        onClick = { quickComposeOpen = !quickComposeOpen },
+                                        shape = RoundedCornerShape(corner),
+                                        containerColor = containerColor,
+                                        contentColor = contentColor,
+                                        modifier = Modifier.size(spec.fabSizeDp.dp),
+                                    ) {
+                                        AnimatedContent(fabState, label = "fab-icon") { st ->
+                                            when (st) {
+                                                ComposeFabState.ClosedEmpty -> Icon(FluentIcons.ChatAddFilled, contentDescription = "New chat")
+                                                ComposeFabState.OpenEmpty -> Icon(Icons.Rounded.Close, contentDescription = "Close composer")
+                                                ComposeFabState.OpenWithDraft -> Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Hide draft")
+                                                ComposeFabState.ClosedWithDraft -> BadgedBox(badge = { Badge() }) {
+                                                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Resume draft")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                AdjacentFabKind.NewProject -> FloatingActionButton(
+                                    onClick = { newProjectAction?.invoke() },
+                                    shape = CircleShape,
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(spec.fabSizeDp.dp),
+                                ) {
+                                    Icon(FluentIcons.FolderAddFilled, contentDescription = "New project")
+                                }
+                                AdjacentFabKind.None -> Unit
                             }
-                            AdjacentFabKind.NewProject -> FloatingActionButton(
-                                onClick = { newProjectAction?.invoke() },
-                                shape = CircleShape,
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(spec.fabSizeDp.dp),
-                            ) {
-                                Icon(FluentIcons.FolderAddFilled, contentDescription = "New project")
-                            }
-                            AdjacentFabKind.None -> Unit
                         }
                     }
                 }
