@@ -265,35 +265,15 @@ fun SessionRow(
             ),
         ) {
             Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                val topicIcon = remember(s.displayTitle) {
-                    com.ryderdavid.hermes.ui.components.matchChatTopic(s.displayTitle)?.icon
-                        ?: FluentIcons.ChatRegular
-                }
                 val workspace = com.ryderdavid.hermes.ui.util.LocalWorkspace.current
                 val runningChats by workspace.runningChats.collectAsStateWithLifecycle()
                 val running = s.id in runningChats
-                val pulse = if (running) {
-                    val inf = rememberInfiniteTransition(label = "active-chat")
-                    inf.animateFloat(
-                        initialValue = 0.92f,
-                        targetValue = 1.08f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(900),
-                            repeatMode = RepeatMode.Reverse,
-                        ),
-                        label = "pulse",
-                    ).value
-                } else 1f
-                Surface(
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    color = if (running || open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = if (running || open) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(40.dp).graphicsLayer { scaleX = pulse; scaleY = pulse },
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(topicIcon, null, Modifier.size(20.dp))
-                    }
-                }
+                com.ryderdavid.hermes.ui.components.ChatMark(
+                    id = s.id,
+                    title = s.displayTitle,
+                    busy = running,
+                    size = 40.dp,
+                )
                 Spacer(Modifier.size(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
