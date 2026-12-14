@@ -538,6 +538,10 @@ private fun ReplyActions(
 
 @Composable
 fun NoticeRow(item: TranscriptItem.Notice, modifier: Modifier = Modifier) {
+    if (!item.isError && item.text.contains("self-improvement review", ignoreCase = true)) {
+        SelfImprovementNoticeCard(item, modifier)
+        return
+    }
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Surface(
             color = if (item.isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -548,6 +552,100 @@ fun NoticeRow(item: TranscriptItem.Notice, modifier: Modifier = Modifier) {
                 Icon(if (item.isError) Icons.Rounded.ErrorOutline else Icons.Rounded.Info, null, Modifier.size(16.dp))
                 Spacer(Modifier.size(8.dp))
                 Text(item.text, style = MaterialTheme.typography.labelLarge, maxLines = 3)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelfImprovementNoticeCard(item: TranscriptItem.Notice, modifier: Modifier = Modifier) {
+    var expanded by remember(item.key) { mutableStateOf(false) }
+    val cleaned = remember(item.text) {
+        item.text.replace("💾", "").replace("Self-improvement review:", "", ignoreCase = true).trim()
+    }
+    Surface(
+        modifier = modifier.fillMaxWidth().animateContentSize(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(22.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+    ) {
+        Column {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Info, null, Modifier.size(16.dp))
+                    }
+                }
+                Spacer(Modifier.size(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Self-improvement review",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        cleaned.ifEmpty { item.text },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = if (expanded) 4 else 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+                Icon(
+                    Icons.Rounded.ExpandMore,
+                    if (expanded) "Collapse" else "Expand",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+                )
+            }
+            if (expanded) {
+                Column(
+                    Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                "Why it changed",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                "Hermes reviewed this session and updated its local skill/memory so future turns apply what worked here automatically.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        shape = RoundedCornerShape(14.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            cleaned.ifEmpty { item.text },
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
             }
         }
     }
