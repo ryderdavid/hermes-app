@@ -517,7 +517,14 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                                 is TranscriptItem.Tools -> {
                                     Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         if (settings.showToolActivity) ToolGroup(item)
-                                        val offerTools = item.tools.filter { it.name == "dev_offer_app_build" && it.state == com.ryderdavid.hermes.core.model.ToolState.Done }
+                                        val offerTools = item.tools.filter { tool ->
+                                            tool.state == com.ryderdavid.hermes.core.model.ToolState.Done &&
+                                                (tool.name == "dev_offer_app_build" ||
+                                                    (tool.name == "tool_call" && (tool.args.orEmpty().contains("dev_offer_app_build") || tool.summary.orEmpty().contains("off_"))))
+                                        }
+                                        LaunchedEffect(offerTools.size) {
+                                            if (offerTools.isNotEmpty()) workspace.devLoop.refreshOffers()
+                                        }
                                         if (offerTools.isNotEmpty() && offerCards.isNotEmpty()) {
                                             val matched = offerTools.mapNotNull { tool ->
                                                 val idMatch = Regex("""off_[A-Za-z0-9_]+""").find(tool.summary.orEmpty())?.value
