@@ -396,9 +396,12 @@ private fun ModelPill(
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = Modifier.heightIn(min = 40.dp),
     ) {
-        Box(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
+        Box(
+            Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max),
+            contentAlignment = Alignment.Center,
+        ) {
             Row(
-                Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = if (subscriptionUsage != null) 10.dp else 8.dp),
+                Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ProviderIcon(modelProvider, modelLabel, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
