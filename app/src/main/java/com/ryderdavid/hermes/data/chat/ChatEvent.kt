@@ -66,6 +66,8 @@ interface ChatTransport {
     suspend fun send(text: String, history: List<Pair<String, String>>, attachments: List<Attachment>, model: String?, route: String?) =
         send(text, history, attachments, model)
     suspend fun interrupt()
+    /** Injects mid-turn steer guidance without interrupting the running turn (`session.steer`). */
+    suspend fun steer(text: String): Boolean = false
     suspend fun answer(request: PendingRequest, answer: RequestAnswer)
     suspend fun setModel(provider: String?, model: String)
     fun events(): kotlinx.coroutines.flow.Flow<ChatEvent>

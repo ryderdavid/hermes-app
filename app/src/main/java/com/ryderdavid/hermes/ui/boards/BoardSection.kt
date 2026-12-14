@@ -175,6 +175,7 @@ class BoardSectionActions(
     val selectQueueTab: (KanbanQueueTab) -> Unit = {},
     val selectColumn: (KanbanColumn) -> Unit = {},
     val openCard: (KanbanTask) -> Unit,
+    val watchLive: (KanbanTask) -> Unit = {},
     val openBead: (ProjectBead) -> Unit = {},
     val workBeadInChat: (ProjectBead) -> Unit = {},
     val runBeadInKanban: (ProjectBead) -> Unit = {},
@@ -878,7 +879,15 @@ private fun LazyListScope.kanbanQueueContent(
     }
     val shown = cards.take(INLINE_CARD_LIMIT)
     items(shown, key = { "card-${it.id}" }, contentType = { "card" }) { task ->
-        KanbanCardTile(task, state.worker(task.id), state.bead(task.id), now, onClick = { actions.openCard(task) }, modifier = Modifier.padding(bottom = 8.dp).animateItem())
+        KanbanCardTile(
+            task,
+            state.worker(task.id),
+            state.bead(task.id),
+            now,
+            onClick = { actions.openCard(task) },
+            onWatchLive = if (task.running) ({ actions.watchLive(task) }) else null,
+            modifier = Modifier.padding(bottom = 8.dp).animateItem(),
+        )
     }
     val more = cards.size - shown.size
     if (more > 0) {
@@ -905,7 +914,14 @@ private fun InlineQueueLanes(state: KanbanBoardState, now: Long, actions: BoardS
                             Text("Nothing here", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
                         }
                         cards.take(INLINE_CARD_LIMIT).forEach { task ->
-                            KanbanCardTile(task, state.worker(task.id), state.bead(task.id), now, onClick = { actions.openCard(task) })
+                            KanbanCardTile(
+                                task,
+                                state.worker(task.id),
+                                state.bead(task.id),
+                                now,
+                                onClick = { actions.openCard(task) },
+                                onWatchLive = if (task.running) ({ actions.watchLive(task) }) else null,
+                            )
                         }
                         if (cards.size > INLINE_CARD_LIMIT) {
                             TextButton(onClick = actions.openFullBoard) { Text("${cards.size - INLINE_CARD_LIMIT} more") }

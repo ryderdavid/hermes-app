@@ -44,6 +44,13 @@ sealed interface TopLevel : NavKey
 @Serializable data class ProjectBoardRoute(val projectId: String, val projectName: String) : NavKey
 /** One Kanban card: description, comments, live worker log, runs; comment and Stop. [board] is the board slug. */
 @Serializable data class KanbanCardRoute(val board: String, val taskId: String, val title: String? = null) : NavKey
+/** Live worker thread for a running Kanban card, with mid-turn Steer composer. */
+@Serializable data class KanbanWorkerThreadRoute(
+    val board: String,
+    val taskId: String,
+    val title: String? = null,
+    val sessionId: String? = null,
+) : NavKey
 @Serializable data object SurfacesSettingsRoute : NavKey
 @Serializable data object IntelligenceRoute : NavKey
 @Serializable data object McpAppsRoute : NavKey

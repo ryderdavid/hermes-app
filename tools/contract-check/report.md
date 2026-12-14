@@ -1,6 +1,6 @@
 # Android app vs installed Hermes gateway: contract check
 
-Gateway source: `/Users/ryder/.hermes/hermes-agent` (287 socket methods served). App call sites: 57 (49 methods). Failing (not gated): 0 call sites, methods: none. Analysis gaps: 0.
+Gateway source: `/Users/ryder/.hermes/hermes-agent` (287 socket methods served). App call sites: 58 (50 methods). Failing (not gated): 0 call sites, methods: none. Analysis gaps: 0.
 
 Key notation: `k?` = sent only under a condition (e.g. `profile?` when a profile is selected).
 
@@ -26,7 +26,7 @@ Key notation: `k?` = sent only under a condition (e.g. `profile?` when a profile
 | unknown method (gated) | `kanban.threads` | cursor?, profile?, session_id | live: -32601 unknown_method | `data/threads/ThreadsGateway.kt:97` | SocketThreadsGateway.call -> GatewaySocket.call |
 | unknown method (gated) | `keys.list` | profile? | live: -32601 unknown_method | `data/workspace/Workspace.kt:311` | GatewaySocket.call |
 | unknown method (gated) | `keys.test` | id, profile? |  | `data/workspace/Workspace.kt:417` | GatewaySocket.call |
-| unknown method (gated) | `scope.decision.respond` | chosen_project_id?, decision, profile?, request_id, revision?, session_id |  | `data/chat/SocketChatTransport.kt:304` | GatewaySocket.call |
+| unknown method (gated) | `scope.decision.respond` | chosen_project_id?, decision, profile?, request_id, revision?, session_id |  | `data/chat/SocketChatTransport.kt:323` | GatewaySocket.call |
 | unknown method (gated) | `session.mode.set` | coordinator, profile?, session_id |  | `data/threads/ThreadsGateway.kt:89` | SocketThreadsGateway.call -> GatewaySocket.call |
 | unknown method (gated) | `subagent.continue` | profile?, session_id, subagent_id, text |  | `data/threads/ThreadsGateway.kt:86` | SocketThreadsGateway.call -> GatewaySocket.call |
 | unknown method (gated) | `subagent.reply` | answered_by, profile?, question_id, session_id, subagent_id, text |  | `data/threads/ThreadsGateway.kt:76` | SocketThreadsGateway.call -> GatewaySocket.call |
@@ -36,8 +36,8 @@ Key notation: `k?` = sent only under a condition (e.g. `profile?` when a profile
 | unknown method (gated) | `ui.mcp.resource` | profile?, session_id, surface_id |  | `ui/mcp/McpAppViews.kt:152` | SurfaceEnv.rpc = ChatController::surfaceRpc -> SocketChatTransport.rpc (adds session_id) |
 | unknown method (gated) | `ui.surface.action` | action, context, profile?, request_id, revision, session_id, surface_id |  | `data/surfaces/SurfaceActions.kt:33` | SurfaceActions.rpc = ChatController::surfaceRpc -> SocketChatTransport.rpc (adds session_id) |
 | unknown method (gated) | `ui.surface.get` | profile?, session_id, surface_id | live: -32601 unknown_method | `data/chat/ChatController.kt:171` | ChatController.surfaceRpc -> SocketChatTransport.rpc -> GatewaySocket.call (adds session_id) |
-| ok | `approval.respond` | choice, execution_generation, profile?, prompt_id, session_id |  | `data/chat/SocketChatTransport.kt:277` | GatewaySocket.call |
-| ok | `clarify.respond` | answer, execution_generation, profile?, prompt_id, session_id |  | `data/chat/SocketChatTransport.kt:321` | GatewaySocket.call |
+| ok | `approval.respond` | choice, execution_generation, profile?, prompt_id, session_id |  | `data/chat/SocketChatTransport.kt:296` | GatewaySocket.call |
+| ok | `clarify.respond` | answer, execution_generation, profile?, prompt_id, session_id |  | `data/chat/SocketChatTransport.kt:340` | GatewaySocket.call |
 | ok | `client.capabilities` | server_requests |  | `core/network/GatewaySocket.kt:278` | GatewaySocket.call (connect) (scoped = false) |
 | ok | `client.capabilities` | client |  | `core/network/GatewaySocket.kt:281` | GatewaySocket.call (connect) (scoped = false) |
 | ok | `delegation.pause` | paused, profile? |  | `data/threads/ThreadsGateway.kt:59` | SocketThreadsGateway.call -> GatewaySocket.call |
@@ -56,11 +56,12 @@ Key notation: `k?` = sent only under a condition (e.g. `profile?` when a profile
 | ok | `prompt.submit` | clarify_batch, profile?, session_id, submission_id, text |  | `data/chat/SocketChatTransport.kt:196` | GatewaySocket.call |
 | ok | `session.create` | model?, profile?, project_id? |  | `data/chat/SocketChatTransport.kt:99` | GatewaySocket.call |
 | ok | `session.interrupt` | execution_generation, profile?, session_id |  | `data/chat/SocketChatTransport.kt:214` | GatewaySocket.call |
-| ok | `session.mutate` | expected_generation, expected_revision, operation, payload, profile?, request_id, session_id |  | `data/chat/SocketChatTransport.kt:255` | GatewaySocket.call |
+| ok | `session.mutate` | expected_generation, expected_revision, operation, payload, profile?, request_id, session_id |  | `data/chat/SocketChatTransport.kt:274` | GatewaySocket.call |
 | ok | `session.mutate` | expected_generation, expected_revision, operation, payload, profile?, request_id, session_id |  | `data/workspace/Workspace.kt:399` | GatewaySocket.call |
 | ok | `session.resume` | defer_history, omit_messages, profile?, session_id |  | `data/chat/SocketChatTransport.kt:117` | GatewaySocket.call |
-| ok | `session.resume` | defer_history, omit_messages, profile?, session_id |  | `data/chat/SocketChatTransport.kt:228` | GatewaySocket.call |
+| ok | `session.resume` | defer_history, omit_messages, profile?, session_id |  | `data/chat/SocketChatTransport.kt:247` | GatewaySocket.call |
 | ok | `session.resume` | omit_messages, profile?, session_id |  | `data/workspace/Workspace.kt:396` | GatewaySocket.call |
+| ok | `session.steer` | execution_generation, profile?, session_id, text |  | `data/chat/SocketChatTransport.kt:225` | GatewaySocket.call |
 | ok | `subagent.interrupt` | profile?, session_id, subagent_id |  | `data/threads/ThreadsGateway.kt:73` | SocketThreadsGateway.call -> GatewaySocket.call |
 | ok | `subagent.list` | profile?, session_id |  | `data/threads/ThreadsGateway.kt:54` | SocketThreadsGateway.call -> GatewaySocket.call |
 | ok | `subagent.steer` | profile?, session_id, subagent_id, text |  | `data/threads/ThreadsGateway.kt:70` | SocketThreadsGateway.call -> GatewaySocket.call |
@@ -70,7 +71,7 @@ Call-site paths are relative to `app/src/main/java/com/ryderdavid/hermes/`.
 
 ### Details
 
-- `approval.respond` at `data/chat/SocketChatTransport.kt:277`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler; handler requires exactly {choice, execution_generation, prompt_id, session_id} (gateway/session_controls.py); else 4001 invalid_params
+- `approval.respond` at `data/chat/SocketChatTransport.kt:296`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler; handler requires exactly {choice, execution_generation, prompt_id, session_id} (gateway/session_controls.py); else 4001 invalid_params
 - `assist.branch` at `data/assist/AssistClient.kt:118`: neither the session authority nor the legacy sidecar registers it: -32601
 - `assist.capture` at `data/assist/AssistClient.kt:132`: neither the session authority nor the legacy sidecar registers it: -32601
 - `assist.capture.save` at `data/assist/AssistClient.kt:143`: neither the session authority nor the legacy sidecar registers it: -32601; `body` is the local value at line 135
@@ -86,7 +87,7 @@ Call-site paths are relative to `app/src/main/java/com/ryderdavid/hermes/`.
 - `assist.settings.set` at `data/assist/AssistClient.kt:64`: neither the session authority nor the legacy sidecar registers it: -32601; `changes` is a parameter of update(); keys from its 3 caller(s): data/assist/AssistClient.kt:68, data/assist/AssistClient.kt:70, data/assist/AssistClient.kt:72
 - `assist.triage` at `data/assist/AssistClient.kt:108`: neither the session authority nor the legacy sidecar registers it: -32601; `params` is the local value at line 101
 - `assist.wiki.search` at `data/assist/AssistClient.kt:82`: neither the session authority nor the legacy sidecar registers it: -32601
-- `clarify.respond` at `data/chat/SocketChatTransport.kt:321`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler; handler requires exactly {answer, execution_generation, prompt_id, session_id} (gateway/session_controls.py); else 4001 invalid_params
+- `clarify.respond` at `data/chat/SocketChatTransport.kt:340`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler; handler requires exactly {answer, execution_generation, prompt_id, session_id} (gateway/session_controls.py); else 4001 invalid_params
 - `client.capabilities` at `core/network/GatewaySocket.kt:278`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
 - `client.capabilities` at `core/network/GatewaySocket.kt:281`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
 - `delegation.pause` at `data/threads/ThreadsGateway.kt:59`: authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks; handler refuses keys outside {paused, profile, session_id} (gateway/session_tui_ops.py)
@@ -106,15 +107,16 @@ Call-site paths are relative to `app/src/main/java/com/ryderdavid/hermes/`.
 - `projects.project_sessions` at `data/workspace/Workspace.kt:283`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
 - `projects.project_sessions` at `data/workspace/Workspace.kt:300`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
 - `prompt.submit` at `data/chat/SocketChatTransport.kt:196`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
-- `scope.decision.respond` at `data/chat/SocketChatTransport.kt:304`: neither the session authority nor the legacy sidecar registers it: -32601; `payload` is the local value at line 294
+- `scope.decision.respond` at `data/chat/SocketChatTransport.kt:323`: neither the session authority nor the legacy sidecar registers it: -32601; `payload` is the local value at line 313
 - `session.create` at `data/chat/SocketChatTransport.kt:99`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
 - `session.interrupt` at `data/chat/SocketChatTransport.kt:214`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
 - `session.mode.set` at `data/threads/ThreadsGateway.kt:89`: neither the session authority nor the legacy sidecar registers it: -32601; params built by scoped() at data/threads/ThreadsGateway.kt:49
-- `session.mutate` at `data/chat/SocketChatTransport.kt:255`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
+- `session.mutate` at `data/chat/SocketChatTransport.kt:274`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
 - `session.mutate` at `data/workspace/Workspace.kt:399`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
 - `session.resume` at `data/chat/SocketChatTransport.kt:117`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
-- `session.resume` at `data/chat/SocketChatTransport.kt:228`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
+- `session.resume` at `data/chat/SocketChatTransport.kt:247`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
 - `session.resume` at `data/workspace/Workspace.kt:396`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
+- `session.steer` at `data/chat/SocketChatTransport.kt:225`: canonical contract: unknown/missing keys answer 4001 invalid_params before the handler; handler refuses keys outside {execution_generation, profile, session_id, text, voice_aside} (gateway/session_busy_controls.py)
 - `subagent.continue` at `data/threads/ThreadsGateway.kt:86`: neither the session authority nor the legacy sidecar registers it: -32601; params built by scoped() at data/threads/ThreadsGateway.kt:49
 - `subagent.interrupt` at `data/threads/ThreadsGateway.kt:73`: authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks; params built by scoped() at data/threads/ThreadsGateway.kt:49
 - `subagent.list` at `data/threads/ThreadsGateway.kt:54`: authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks; params built by scoped() at data/threads/ThreadsGateway.kt:49
@@ -140,9 +142,9 @@ Call-site paths are relative to `app/src/main/java/com/ryderdavid/hermes/`.
 | `data/assist/AssistClient.kt:37` | `rpc(method, …)` | yes |
 | `data/chat/ChatController.kt:97` | `transport.rpc(method, …)` | yes |
 | `data/chat/ChatController.kt:178` | `transport.rpc(method, …)` | yes |
-| `data/chat/ChatEvent.kt:75` | `rpc(method, …)` | yes |
-| `data/chat/SocketChatTransport.kt:363` | `rpc(method, …)` | yes |
-| `data/chat/SocketChatTransport.kt:366` | `socket.call(method, …)` | yes |
+| `data/chat/ChatEvent.kt:77` | `rpc(method, …)` | yes |
+| `data/chat/SocketChatTransport.kt:382` | `rpc(method, …)` | yes |
+| `data/chat/SocketChatTransport.kt:385` | `socket.call(method, …)` | yes |
 | `data/kanban/KanbanClient.kt:16` | `request(method, …)` | yes |
 | `data/mindmap/GatewayMindMaps.kt:27` | `rpc(method, …)` | yes |
 | `data/threads/ThreadsGateway.kt:47` | `socket.call(method, …)` | yes |

@@ -188,6 +188,11 @@ data class KanbanEvent(
     val payload: JsonObject?,
     val createdAt: Long?,
 ) {
+    /** Gateway session id carried by `owner_admitted` events. */
+    val sessionId: String? get() = payload?.get("session_id").text()
+    /** Optional progress note carried by `heartbeat` events. */
+    val note: String? get() = payload?.get("note").text()
+
     companion object {
         fun parse(o: JsonObject): KanbanEvent? {
             val id = o["id"].num() ?: return null
@@ -254,6 +259,32 @@ data class KanbanTaskDetail(
     /** The run a Stop ends: the card's current run while it has not ended. */
     val activeRun: KanbanRun? get() = runs.firstOrNull { it.active && (task.currentRunId == null || it.id == task.currentRunId) }
 
+    /**
+     * The active worker's gateway `session_id`, extracted from the newest `owner_admitted` event
+     * for the current run. Null when no `owner_admitted` event exists for the current run.
+     */
+    val activeSessionId: String?
+        get() {
+            val runId = task.currentRunId ?: activeRun?.id
+            return events
+                .asSequence()
+                .filter { it.kind == "owner_admitted" && (runId == null || it.runId == runId) }
+                .maxByOrNull { it.id }
+                ?.sessionId
+        }
+
+    /** Latest heartbeat note for the current run, falling back to the task's latest summary. */
+    val latestActivity: String?
+        get() {
+            val runId = task.currentRunId ?: activeRun?.id
+            val note = events
+                .asSequence()
+                .filter { it.kind == "heartbeat" && (runId == null || it.runId == runId) && it.note != null }
+                .maxByOrNull { it.id }
+                ?.note
+            return note ?: task.latestSummary
+        }
+
     companion object {
         fun parse(o: JsonObject): KanbanTaskDetail {
             val task = KanbanTask.parse(o["task"] as? JsonObject ?: throw KanbanFormatException("no task"))
@@ -294,12 +325,21 @@ data class KanbanWorker(
     val workerPid: Long?,
     val startedAt: Long?,
     val lastHeartbeatAt: Long?,
+    val sessionId: String? = null,
 ) {
     companion object {
         fun parse(o: JsonObject): KanbanWorker? {
             val run = o["run_id"].num() ?: return null
             val task = o["task_id"].text() ?: return null
-            return KanbanWorker(run, task, o["profile"].text(), o["worker_pid"].num(), o["started_at"].num(), o["last_heartbeat_at"].num())
+            return KanbanWorker(
+                run,
+                task,
+                o["profile"].text(),
+                o["worker_pid"].num(),
+                o["started_at"].num(),
+                o["last_heartbeat_at"].num(),
+                o["session_id"].text(),
+            )
         }
 
         /** Keyed by card id. */
