@@ -145,11 +145,10 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
         Box(Modifier.fillMaxSize()) {
             CompositionLocalProvider(LocalBottomBarInset provides bottomInset) { HermesNavDisplay(backStack) }
             if (isBar) {
-                Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .onSizeChanged { barPx = it.height },
-                ) {
+                // Measure only the pill (with its margins and the navigation inset), never this
+                // Box: the Box also holds the SoftEdge, whose height is derived from barPx, so
+                // measuring the Box made the edge grow each frame until it covered the screen.
+                Box(Modifier.align(Alignment.BottomCenter)) {
                     SoftEdge(solid = with(density) { barPx.toDp() }, fromTop = false)
                     androidx.compose.material3.Surface(
                         shape = androidx.compose.foundation.shape.CircleShape,
@@ -158,6 +157,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                         border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
+                            .onSizeChanged { barPx = it.height }
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                             .padding(bottom = navInset),
                     ) {
