@@ -42,6 +42,8 @@ data class KanbanBoardState(
     /** Live workers by card id. */
     val workers: Map<String, KanbanWorker> = emptyMap(),
     val beads: BoardBeads = BoardBeads.Absent,
+    /** Project backlog beads (Ready, Blocked, Closed) from beads-bridge. */
+    val projectBeads: List<ProjectBead> = emptyList(),
     val latestEventId: Long = 0,
     /** When the shown board was read (epoch ms). */
     val readAt: Long? = null,
@@ -52,8 +54,10 @@ data class KanbanBoardState(
     val live: KanbanLiveMode = KanbanLiveMode.Off,
 ) {
     fun cards(column: KanbanColumn): List<KanbanTask> = tasks.filter { it.column == column }
+    fun beads(bucket: BeadBucket): List<ProjectBead> = projectBeads.filter { it.bucket == bucket }
 
     val openCount: Int get() = tasks.count { it.column != KanbanColumn.Done }
+    val openBeadCount: Int get() = projectBeads.count { it.bucket != BeadBucket.Closed }
     val runningCount: Int get() = tasks.count { it.running }
 
     fun bead(taskId: String): BeadLink? = beads.forTask(taskId)
@@ -127,16 +131,17 @@ class KanbanBoardController(
         }
         try {
             // One structured read: a failure of any part ends here, in the catch below.
-            val (snapshot, w, b) = coroutineScope {
+            val (snapshot, w, b, pb) = coroutineScope {
                 val board = async { source.board(target.slug) }
                 val workers = async { runCatching { source.activeWorkers(target.slug) }.getOrDefault(emptyMap()) }
                 val links = async { beads.boardBeads(target.slug) }
-                Triple(board.await(), workers.await(), links.await())
+                val projBeads = async { runCatching { beads.projectBeads(target.slug) }.getOrDefault(emptyList()) }
+                Quad(board.await(), workers.await(), links.await(), projBeads.await())
             }
             val tasks = target.cardsOfProject?.let { p -> snapshot.tasks.filter { it.projectId == p } } ?: snapshot.tasks
             if (target.cardsOfProject != null && tasks.isEmpty()) {
                 // Not this project's board after all: look again next time (a board may be made for it).
-                _state.update { it.copy(load = KanbanLoad.NoBoard, target = null, tasks = emptyList(), error = null, staleSince = null, readAt = clock()) }
+                _state.update { it.copy(load = KanbanLoad.NoBoard, target = null, tasks = emptyList(), projectBeads = emptyList(), error = null, staleSince = null, readAt = clock()) }
                 return
             }
             _state.update {
@@ -146,6 +151,7 @@ class KanbanBoardController(
                     tasks = tasks,
                     workers = w,
                     beads = b,
+                    projectBeads = pb,
                     latestEventId = maxOf(it.latestEventId, snapshot.latestEventId),
                     readAt = clock(),
                     staleSince = null,
@@ -229,3 +235,5 @@ class KanbanBoardController(
         stopLive()
     }
 }
+
+private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)

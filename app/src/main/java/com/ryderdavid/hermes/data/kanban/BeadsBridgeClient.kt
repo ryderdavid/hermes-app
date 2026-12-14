@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 /*
  * The beads-bridge plugin (ours, `~/Code/HomeAgentic/hermes-beads-bridge`): it turns ready beads
@@ -113,10 +114,78 @@ sealed interface CardBeadLookup {
     data class Linked(val bead: CardBead) : CardBeadLookup
 }
 
+/** How a project bead is bucketed in the Project page's Beads tab. */
+enum class BeadBucket { Ready, Blocked, Closed }
+
+/** One bead in a project's backlog (`GET /beads` or derived from `/links` + `/beads/{id}`). */
+@Immutable
+data class ProjectBead(
+    val id: String,
+    val title: String,
+    val status: String = "open",
+    val priority: Int = 2,
+    val description: String? = null,
+    val assignee: String? = null,
+    val closeReason: String? = null,
+    val dependencies: List<String> = emptyList(),
+    val children: List<String> = emptyList(),
+    val comments: List<BeadComment> = emptyList(),
+    val openspecChange: String? = null,
+    val linkedTaskId: String? = null,
+) {
+    val state: BeadState get() = beadStateOf(status)
+
+    val bucket: BeadBucket
+        get() = when {
+            state == BeadState.Closed -> BeadBucket.Closed
+            state == BeadState.Blocked -> BeadBucket.Blocked
+            else -> BeadBucket.Ready
+        }
+
+    companion object {
+        private fun JsonElement?.numInt(): Int? =
+            (this as? JsonPrimitive)?.takeIf { it !is JsonNull && !it.isString }?.intOrNull
+
+        private fun JsonElement?.idList(): List<String> = (this as? JsonArray)?.mapNotNull { el ->
+            when (el) {
+                is JsonPrimitive -> el.text()
+                is JsonObject -> el["id"].text() ?: el["bead_id"].text() ?: el["depends_on_id"].text()
+                else -> null
+            }
+        }.orEmpty()
+
+        fun parse(o: JsonObject, linkedTaskId: String? = null): ProjectBead? {
+            val id = o["id"].text() ?: o["bead_id"].text() ?: return null
+            val labels = (o["labels"] as? JsonArray)?.mapNotNull { it.text() }.orEmpty()
+            val openspec = o["openspec_change"].text()
+                ?: o["openspec"].text()
+                ?: labels.firstOrNull { it.startsWith("openspec:", ignoreCase = true) }?.substringAfter(':')?.takeIf { it.isNotBlank() }
+            return ProjectBead(
+                id = id,
+                title = o["title"].text() ?: id,
+                status = o["status"].text() ?: "open",
+                priority = o["priority"].numInt() ?: 2,
+                description = o["description"].text() ?: o["notes"].text(),
+                assignee = o["assignee"].text(),
+                closeReason = o["close_reason"].text(),
+                dependencies = (o["dependencies"].idList() + o["blocked_by"].idList()).distinct(),
+                children = (o["children"].idList() + o["subtasks"].idList()).distinct(),
+                comments = (o["comments"] as? JsonArray)?.filterIsInstance<JsonObject>()?.mapNotNull { c ->
+                    c["text"].text()?.let { BeadComment(c["author"].text(), it, c["created_at"].text()) }
+                }.orEmpty(),
+                openspecChange = openspec,
+                linkedTaskId = linkedTaskId ?: o["task_id"].text(),
+            )
+        }
+    }
+}
+
 /** What the screens read from the bridge. Tests pass a fake. */
 interface BeadsSource {
     suspend fun boardBeads(board: String): BoardBeads
     suspend fun cardBead(taskId: String): CardBeadLookup
+    suspend fun projectBeads(board: String, store: String? = null): List<ProjectBead> = emptyList()
+    suspend fun beadDetail(beadId: String, store: String? = null): ProjectBead? = null
 }
 
 /**
@@ -149,6 +218,79 @@ class BeadsBridgeClient(private val http: DashboardRequester) : BeadsSource {
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             CardBeadLookup.Absent
+        }
+    }
+
+    override suspend fun projectBeads(board: String, store: String?): List<ProjectBead> {
+        if (absent) return emptyList()
+        val query = buildMap<String, Any?> {
+            put("board", board)
+            if (!store.isNullOrBlank()) put("store", store)
+            put("limit", 1000)
+        }
+        val reply = try {
+            http.request("GET", "$BASE/beads", query, null).obj
+        } catch (e: HttpException) {
+            if (e.code == 404 && isPluginMissing(e)) absent = true
+            null
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            null
+        }
+        val direct = (reply?.get("beads") as? JsonArray)
+            ?.filterIsInstance<JsonObject>()
+            ?.mapNotNull { ProjectBead.parse(it) }
+            .orEmpty()
+        if (direct.isNotEmpty()) return direct
+
+        // Fallback for bridges without GET /beads: derive from board links.
+        val links = (boardBeads(board) as? BoardBeads.Present)?.byTask?.values.orEmpty()
+        return links.distinctBy { it.beadId }.map { link ->
+            ProjectBead(
+                id = link.beadId,
+                title = link.beadId,
+                status = when (link.state) {
+                    BeadState.Closed -> "closed"
+                    BeadState.Blocked -> "blocked"
+                    BeadState.InProgress -> "in_progress"
+                    else -> "open"
+                },
+                description = link.lastNote,
+                linkedTaskId = link.taskId,
+            )
+        }
+    }
+
+    override suspend fun beadDetail(beadId: String, store: String?): ProjectBead? {
+        if (absent) return null
+        val query = buildMap<String, Any?> {
+            if (!store.isNullOrBlank()) put("store", store)
+        }
+        return try {
+            val o = http.request(
+                "GET",
+                "$BASE/beads/${java.net.URLEncoder.encode(beadId, "UTF-8")}",
+                query,
+                null,
+            ).obj ?: return null
+            val beadObj = o["bead"] as? JsonObject ?: o
+            val base = ProjectBead.parse(beadObj) ?: return null
+            val extraComments = (o["comments"] as? JsonArray)?.filterIsInstance<JsonObject>()?.mapNotNull { c ->
+                c["text"].text()?.let { BeadComment(c["author"].text(), it, c["created_at"].text()) }
+            }.orEmpty()
+            val linkedTask = (o["links"] as? JsonArray)?.filterIsInstance<JsonObject>()
+                ?.firstOrNull()?.get("task_id").text()
+                ?: (o["link"] as? JsonObject)?.get("task_id").text()
+            base.copy(
+                comments = if (base.comments.isNotEmpty()) base.comments else extraComments,
+                linkedTaskId = base.linkedTaskId ?: linkedTask,
+            )
+        } catch (e: HttpException) {
+            if (e.code == 404 && isPluginMissing(e)) absent = true
+            null
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            null
         }
     }
 

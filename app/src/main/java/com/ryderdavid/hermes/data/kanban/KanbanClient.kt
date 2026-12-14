@@ -25,7 +25,14 @@ interface KanbanSource {
     suspend fun run(board: String, runId: Long): KanbanRun
     suspend fun activeWorkers(board: String): Map<String, KanbanWorker>
     /** The new card's id. */
-    suspend fun createTask(board: String, title: String, body: String?, assignee: String? = null, priority: Int = 0): String
+    suspend fun createTask(
+        board: String,
+        title: String,
+        body: String?,
+        assignee: String? = null,
+        priority: Int = 0,
+        parents: List<String> = emptyList(),
+    ): String
     /** A comment is how the owner steers a run: the worker reads the card's comments. */
     suspend fun comment(board: String, taskId: String, body: String)
     suspend fun terminateRun(board: String, runId: Long, reason: String?)
@@ -68,7 +75,14 @@ class KanbanClient(private val http: DashboardRequester) : KanbanSource {
 
     override suspend fun activeWorkers(board: String) = KanbanWorker.parseList(get("workers/active", mapOf("board" to board)))
 
-    override suspend fun createTask(board: String, title: String, body: String?, assignee: String?, priority: Int): String {
+    override suspend fun createTask(
+        board: String,
+        title: String,
+        body: String?,
+        assignee: String?,
+        priority: Int,
+        parents: List<String>,
+    ): String {
         val reply = post(
             "tasks",
             mapOf("board" to board),
@@ -77,6 +91,9 @@ class KanbanClient(private val http: DashboardRequester) : KanbanSource {
                 body?.takeIf { it.isNotBlank() }?.let { put("body", it) }
                 assignee?.takeIf { it.isNotBlank() }?.let { put("assignee", it) }
                 put("priority", priority)
+                if (parents.isNotEmpty()) {
+                    put("parents", kotlinx.serialization.json.JsonArray(parents.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+                }
             },
         )
         val task = reply["task"] as? JsonObject ?: throw KanbanFormatException("the card was not created")

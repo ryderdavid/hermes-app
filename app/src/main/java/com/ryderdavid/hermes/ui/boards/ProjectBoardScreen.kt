@@ -115,6 +115,33 @@ class ProjectBoardViewModel(workspace: Workspace, projectId: String) : ViewModel
         }
     }
 
+    /** Submits a bead and its dependencies/children in topological order as linked Kanban tasks. */
+    suspend fun runBeadInKanban(beadId: String): Result<com.ryderdavid.hermes.data.kanban.BeadKanbanSubmission> {
+        val board = controller.state.value.target?.slug
+            ?: return Result.failure(IllegalStateException("This project has no Kanban board yet."))
+        val allBeads = controller.state.value.projectBeads
+        val plan = com.ryderdavid.hermes.data.kanban.BeadDagPlanner.plan(beadId, allBeads)
+        if (plan.ordered.isEmpty()) {
+            return Result.failure(IllegalStateException("Bead $beadId was not found."))
+        }
+        return try {
+            val submission = com.ryderdavid.hermes.data.kanban.BeadDagPlanner.submit(
+                source = services.source,
+                boardSlug = board,
+                plan = plan,
+            )
+            controller.refresh()
+            Result.success(submission)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Result.failure(e)
+        }
+    }
+
+    /** Loads live bead detail (description, dependencies, comments) from beads-bridge. */
+    suspend fun loadBeadDetail(beadId: String): com.ryderdavid.hermes.data.kanban.ProjectBead? =
+        runCatching { services.beads.beadDetail(beadId) }.getOrNull()
+
     override fun onCleared() {
         controller.close()
     }

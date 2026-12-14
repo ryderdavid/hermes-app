@@ -25,14 +25,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.window.core.layout.WindowSizeClass
+import com.ryderdavid.hermes.data.kanban.BeadBucket
 import com.ryderdavid.hermes.data.kanban.KanbanColumn
 import com.ryderdavid.hermes.data.kanban.KanbanLoad
+import com.ryderdavid.hermes.data.kanban.ProjectBead
+import com.ryderdavid.hermes.ui.boards.BeadDetailSheet
 import com.ryderdavid.hermes.ui.boards.BoardSectionActions
+import com.ryderdavid.hermes.ui.boards.BoardViewMode
 import com.ryderdavid.hermes.ui.boards.InlineNote
+import com.ryderdavid.hermes.ui.boards.KanbanQueueTab
 import com.ryderdavid.hermes.ui.boards.ProjectBoardViewModel
 import com.ryderdavid.hermes.ui.boards.SectionHeader
 import com.ryderdavid.hermes.ui.boards.boardSection
-import com.ryderdavid.hermes.ui.boards.defaultColumn
+import com.ryderdavid.hermes.ui.boards.defaultBeadBucket
+import com.ryderdavid.hermes.ui.boards.defaultQueueTab
 import com.ryderdavid.hermes.ui.chats.SessionRow
 import com.ryderdavid.hermes.ui.components.Load
 import com.ryderdavid.hermes.ui.components.segmentShape
@@ -425,14 +431,48 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     val now = rememberNow(true)
     val wide = currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     var showAllChats by rememberSaveable { mutableStateOf(false) }
-    var chosenColumn by rememberSaveable { mutableStateOf<KanbanColumn?>(null) }
+    var boardMode by rememberSaveable { mutableStateOf(BoardViewMode.Beads) }
+    var chosenBeadBucket by rememberSaveable { mutableStateOf<BeadBucket?>(null) }
+    var chosenQueueTab by rememberSaveable { mutableStateOf<KanbanQueueTab?>(null) }
+    var beadStack by remember { mutableStateOf<List<String>>(emptyList()) }
+    var submittingBeadId by remember { mutableStateOf<String?>(null) }
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
     val openBoard = { onNavigate(ProjectBoardRoute(id, name)) }
-    // The board reads the fork's projects.beads; on a gateway without it the project shows its chats only.
+    val workBeadInChat: (ProjectBead) -> Unit = { bead ->
+        beadStack = emptyList()
+        onNavigate(ChatRoute(projectId = id, prefill = "Work on bead ${bead.id}: ${bead.title}"))
+    }
+    val runBeadInKanban: (ProjectBead) -> Unit = { bead ->
+        if (submittingBeadId == null) {
+            submittingBeadId = bead.id
+            coroutines.launch {
+                val res = boardVm.runBeadInKanban(bead.id)
+                submittingBeadId = null
+                res.onSuccess { sub ->
+                    beadStack = emptyList()
+                    boardMode = BoardViewMode.Kanban
+                    val msg = if (sub.count == 1) {
+                        "Queued ${bead.id} on ${sub.boardSlug}"
+                    } else {
+                        "Queued ${sub.count} linked tasks for ${bead.id} on ${sub.boardSlug}"
+                    }
+                    snackbar.showSnackbar(msg)
+                }.onFailure { err ->
+                    snackbar.showSnackbar(err.message ?: "Couldn't submit ${bead.id} to Kanban")
+                }
+            }
+        }
+    }
     val actions = remember(controller, id, name) {
         BoardSectionActions(
             refresh = boardVm::refresh,
-            selectColumn = { chosenColumn = it },
+            selectMode = { boardMode = it },
+            selectBeadBucket = { chosenBeadBucket = it },
+            selectQueueTab = { chosenQueueTab = it },
             openCard = { task -> controller.state.value.target?.let { onNavigate(KanbanCardRoute(it.slug, task.id, task.title)) } },
+            openBead = { bead -> beadStack = listOf(bead.id) },
+            workBeadInChat = workBeadInChat,
+            runBeadInKanban = runBeadInKanban,
             openFullBoard = openBoard,
             askToSetUpBoard = { onNavigate(ChatRoute(projectId = id, prefill = SET_UP_BOARD_PROMPT)) },
         )
@@ -457,24 +497,54 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     ) { padding ->
         val pull = rememberPullToRefreshState()
         val refreshing = state.refreshing || boardState.refreshing
-        PullToRefreshBox(
-            isRefreshing = refreshing,
-            onRefresh = { vm.refresh(); boardVm.refresh() },
-            state = pull,
-            modifier = Modifier.fillMaxSize().padding(padding),
-            indicator = { PullToRefreshDefaults.LoadingIndicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter).belowHeader()) },
-        ) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 104.dp).belowHeader()) {
-                chatsSection(
-                    state,
-                    showAllChats,
-                    { showAllChats = !showAllChats },
-                    vm::refresh,
-                    reconnecting = if (chatsWaiting) workspace.serverName to tryNow else null,
-                ) { onNavigate(ChatRoute(sessionId = it.id)) }
-                boardSection(boardState, defaultColumn(boardState, chosenColumn), wide, now, actions, boardReconnect)
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = { vm.refresh(); boardVm.refresh() },
+                state = pull,
+                modifier = Modifier.fillMaxSize(),
+                indicator = { PullToRefreshDefaults.LoadingIndicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter).belowHeader()) },
+            ) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 104.dp).belowHeader()) {
+                    chatsSection(
+                        state,
+                        showAllChats,
+                        { showAllChats = !showAllChats },
+                        vm::refresh,
+                        reconnecting = if (chatsWaiting) workspace.serverName to tryNow else null,
+                    ) { onNavigate(ChatRoute(sessionId = it.id)) }
+                    boardSection(
+                        state = boardState,
+                        mode = boardMode,
+                        beadBucket = defaultBeadBucket(boardState, chosenBeadBucket),
+                        queueTab = defaultQueueTab(boardState, chosenQueueTab),
+                        wide = wide,
+                        now = now,
+                        actions = actions,
+                        submittingBeadId = submittingBeadId,
+                        reconnect = boardReconnect,
+                    )
+                }
             }
+            androidx.compose.material3.SnackbarHost(
+                hostState = snackbar,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp),
+            )
         }
+    }
+
+    if (beadStack.isNotEmpty()) {
+        BeadDetailSheet(
+            beadStack = beadStack,
+            allBeads = boardState.projectBeads,
+            loadDetail = boardVm::loadBeadDetail,
+            submittingBeadId = submittingBeadId,
+            onNavigateBead = { nextId -> if (beadStack.lastOrNull() != nextId) beadStack = beadStack + nextId },
+            onBackBead = { if (beadStack.size > 1) beadStack = beadStack.dropLast(1) },
+            onDismiss = { beadStack = emptyList() },
+            onWorkInChat = workBeadInChat,
+            onRunInKanban = runBeadInKanban,
+        )
     }
 }
 
