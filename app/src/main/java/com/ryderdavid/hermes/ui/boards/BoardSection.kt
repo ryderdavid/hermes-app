@@ -494,6 +494,24 @@ private fun BeadKindSplitDropdown(
 }
 
 @Composable
+private fun BeadLabelPill(label: String, modifier: Modifier = Modifier) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = modifier.semantics { contentDescription = "Label $label" },
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
 private fun InProgressBadge() {
     Surface(
         shape = CircleShape,
@@ -691,9 +709,10 @@ fun ProjectBeadTile(
                 PriorityBadge(bead.priority)
             }
             Text(bead.title, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (bead.openspecChange != null || bead.dependencies.isNotEmpty() || bead.children.isNotEmpty()) {
+            if (bead.openspecChange != null || bead.displayLabels.isNotEmpty() || bead.dependencies.isNotEmpty() || bead.children.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     bead.openspecChange?.let { OpenSpecBadge(it) }
+                    bead.displayLabels.forEach { BeadLabelPill(it) }
                     if (bead.dependencies.isNotEmpty()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.HourglassTop, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))

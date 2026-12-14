@@ -131,10 +131,15 @@ data class ProjectBead(
     val dependencies: List<String> = emptyList(),
     val children: List<String> = emptyList(),
     val comments: List<BeadComment> = emptyList(),
+    val labels: List<String> = emptyList(),
     val openspecChange: String? = null,
     val linkedTaskId: String? = null,
 ) {
     val state: BeadState get() = beadStateOf(status)
+
+    /** Labels to display as pills on bead cards (excludes `openspec:` which renders as OpenSpecBadge). */
+    val displayLabels: List<String>
+        get() = labels.filterNot { it.startsWith("openspec:", ignoreCase = true) }
 
     val isEpic: Boolean
         get() = issueType.equals("epic", ignoreCase = true) || children.isNotEmpty()
@@ -179,6 +184,7 @@ data class ProjectBead(
                 comments = (o["comments"] as? JsonArray)?.filterIsInstance<JsonObject>()?.mapNotNull { c ->
                     c["text"].text()?.let { BeadComment(c["author"].text(), it, c["created_at"].text()) }
                 }.orEmpty(),
+                labels = labels.distinct(),
                 openspecChange = openspec,
                 linkedTaskId = linkedTaskId ?: o["task_id"].text(),
             )

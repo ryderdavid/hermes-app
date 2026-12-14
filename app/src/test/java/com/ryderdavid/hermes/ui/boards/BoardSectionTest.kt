@@ -1,10 +1,12 @@
 package com.ryderdavid.hermes.ui.boards
 
+import com.ryderdavid.hermes.data.kanban.BeadBucket
 import com.ryderdavid.hermes.data.kanban.KanbanBoardState
 import com.ryderdavid.hermes.data.kanban.KanbanColumn
 import com.ryderdavid.hermes.data.kanban.KanbanLiveMode
 import com.ryderdavid.hermes.data.kanban.KanbanLoad
 import com.ryderdavid.hermes.data.kanban.KanbanTask
+import com.ryderdavid.hermes.data.kanban.ProjectBead
 import com.ryderdavid.hermes.data.kanban.ProjectBoardTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -66,5 +68,59 @@ class BoardSectionTest {
         assertEquals("Blocked: need staging hostname", runLine(KanbanTask("t", "x", "blocked", latestSummary = "need staging hostname"), null, 0))
         assertEquals("Waiting for a worker", runLine(KanbanTask("t", "x", "ready", assignee = "default"), null, 0))
         assertEquals("Worker default · running 2 min · heartbeat 10 s ago", runLine(KanbanTask("t", "x", "running", assignee = "default", currentRunStartedAt = 1000, lastHeartbeatAt = 1110), null, 1_120_000))
+    }
+
+    @Test fun compactLayoutPinsInProgressIntoReadyAndOmitsInProgressPill() {
+        val state = KanbanBoardState(
+            load = KanbanLoad.Ready,
+            projectBeads = listOf(
+                ProjectBead("b-ready", "Ready ticket", status = "open", priority = 1),
+                ProjectBead("b-wip", "Active ticket", status = "in_progress", priority = 2),
+                ProjectBead("b-epic", "Epic", status = "in_progress", issueType = "epic"),
+            ),
+        )
+        assertEquals(listOf(BeadBucket.Ready, BeadBucket.Blocked, BeadBucket.Closed), CompactBeadBucketOrder)
+        assertEquals(
+            listOf("b-wip", "b-ready"),
+            state.filteredBeads(BeadBucket.Ready, BeadKindFilter.Tickets, wide = false).map { it.id },
+        )
+        assertEquals(
+            BeadBucket.Ready,
+            defaultBeadBucket(state, chosen = BeadBucket.InProgress, wide = false, kind = BeadKindFilter.Tickets),
+        )
+    }
+
+    @Test fun wideLayoutSeparatesInProgressFromReady() {
+        val state = KanbanBoardState(
+            load = KanbanLoad.Ready,
+            projectBeads = listOf(
+                ProjectBead("b-ready", "Ready ticket", status = "open", priority = 1),
+                ProjectBead("b-wip", "Active ticket", status = "in_progress", priority = 2),
+                ProjectBead("b-epic", "Epic", status = "in_progress", issueType = "epic"),
+            ),
+        )
+        assertEquals(listOf(BeadBucket.InProgress, BeadBucket.Ready, BeadBucket.Blocked, BeadBucket.Closed), WideBeadBucketOrder)
+        assertEquals(
+            listOf("b-wip"),
+            state.filteredBeads(BeadBucket.InProgress, BeadKindFilter.Tickets, wide = true).map { it.id },
+        )
+        assertEquals(
+            listOf("b-ready"),
+            state.filteredBeads(BeadBucket.Ready, BeadKindFilter.Tickets, wide = true).map { it.id },
+        )
+        assertEquals(
+            listOf("b-epic"),
+            state.filteredBeads(BeadBucket.InProgress, BeadKindFilter.Epics, wide = true).map { it.id },
+        )
+        assertEquals(
+            BeadBucket.InProgress,
+            defaultBeadBucket(state, chosen = null, wide = true, kind = BeadKindFilter.Tickets),
+        )
+    }
+
+    @Test fun childSuffixExtractsCompactEpicChildSuffix() {
+        assertEquals(".1", childSuffixOf("hermes-app-5c3.1", "hermes-app-5c3"))
+        assertEquals(".12", childSuffixOf("other-id.12", "hermes-app-5c3"))
+        assertEquals("standalone", childSuffixOf("standalone", "hermes-app-5c3"))
     }
 }

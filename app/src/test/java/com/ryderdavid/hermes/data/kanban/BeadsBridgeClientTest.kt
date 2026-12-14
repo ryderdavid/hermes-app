@@ -2,6 +2,8 @@ package com.ryderdavid.hermes.data.kanban
 
 import com.ryderdavid.hermes.data.kanban.KanbanFixtures.json
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -80,5 +82,23 @@ class BeadsBridgeClientTest {
         // The bridge is there: the next card is asked.
         server.enqueue(json("bridge-card.json"))
         assertTrue(bridge.cardBead("t_af5870a6") is CardBeadLookup.Linked)
+    }
+
+    @Test fun projectBeadParsePreservesLabelsAndFiltersOpenSpecFromDisplayLabels() {
+        val obj = Json.parseToJsonElement(
+            """
+            {
+              "id": "hermes-app-5c3.1",
+              "title": "Add label pills",
+              "status": "in_progress",
+              "priority": 1,
+              "labels": ["ready-to-merge", "openspec:board-m3e", "ready-to-merge", "ui"]
+            }
+            """.trimIndent(),
+        ).jsonObject
+        val bead = ProjectBead.parse(obj)!!
+        assertEquals("board-m3e", bead.openspecChange)
+        assertEquals(listOf("ready-to-merge", "openspec:board-m3e", "ui"), bead.labels)
+        assertEquals(listOf("ready-to-merge", "ui"), bead.displayLabels)
     }
 }
