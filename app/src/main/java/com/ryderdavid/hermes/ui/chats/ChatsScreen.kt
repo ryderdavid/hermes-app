@@ -1,6 +1,12 @@
 package com.ryderdavid.hermes.ui.chats
 
 import com.ryderdavid.hermes.ui.components.belowHeader
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -261,13 +267,28 @@ fun SessionRow(
             Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val topicIcon = remember(s.displayTitle) {
                     com.ryderdavid.hermes.ui.components.matchChatTopic(s.displayTitle)?.icon
-                        ?: com.ryderdavid.hermes.ui.components.ChatMarkFallbackIcon
+                        ?: FluentIcons.ChatRegular
                 }
+                val workspace = com.ryderdavid.hermes.ui.util.LocalWorkspace.current
+                val runningChats by workspace.runningChats.collectAsStateWithLifecycle()
+                val running = s.id in runningChats
+                val pulse = if (running) {
+                    val inf = rememberInfiniteTransition(label = "active-chat")
+                    inf.animateFloat(
+                        initialValue = 0.92f,
+                        targetValue = 1.08f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(900),
+                            repeatMode = RepeatMode.Reverse,
+                        ),
+                        label = "pulse",
+                    ).value
+                } else 1f
                 Surface(
                     shape = androidx.compose.foundation.shape.CircleShape,
-                    color = if (open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = if (open) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(40.dp),
+                    color = if (running || open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = if (running || open) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(40.dp).graphicsLayer { scaleX = pulse; scaleY = pulse },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(topicIcon, null, Modifier.size(20.dp))

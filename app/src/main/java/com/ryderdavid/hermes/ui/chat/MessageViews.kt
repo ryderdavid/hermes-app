@@ -557,12 +557,36 @@ fun NoticeRow(item: TranscriptItem.Notice, modifier: Modifier = Modifier) {
     }
 }
 
+internal data class SelfImprovementSummary(
+    val skillName: String?,
+    val action: String,
+    val headline: String,
+    val why: String,
+    val beforeSummary: String,
+    val afterSummary: String,
+)
+
+internal fun parseSelfImprovementNotice(raw: String): SelfImprovementSummary {
+    val cleaned = raw.replace("💾", "").replace("Self-improvement review:", "", ignoreCase = true).trim()
+    val skillMatch = Regex("""Skill\s+'([^']+)'\s+(\w+)""", RegexOption.IGNORE_CASE).find(cleaned)
+    val skill = skillMatch?.groupValues?.getOrNull(1)
+    val action = skillMatch?.groupValues?.getOrNull(2)?.lowercase() ?: "updated"
+    val headline = if (skill != null) "$skill · $action" else cleaned.ifEmpty { raw }
+    val why = if (skill != null) {
+        "Hermes reviewed this session and $action the '$skill' skill so future turns apply these rules automatically."
+    } else {
+        "Hermes reviewed this session and updated its local skill/memory so future turns apply what worked here."
+    }
+    val beforeSummary = if (skill != null) "Previous '$skill' skill instructions before this session's feedback." else "Previous behavior before this review."
+    val afterSummary = if (skill != null) "Updated '$skill' skill with the new rules and corrections from this session." else cleaned.ifEmpty { raw }
+    return SelfImprovementSummary(skill, action, headline, why, beforeSummary, afterSummary)
+}
+
 @Composable
 private fun SelfImprovementNoticeCard(item: TranscriptItem.Notice, modifier: Modifier = Modifier) {
     var expanded by remember(item.key) { mutableStateOf(false) }
-    val cleaned = remember(item.text) {
-        item.text.replace("💾", "").replace("Self-improvement review:", "", ignoreCase = true).trim()
-    }
+    var showBeforeAfter by remember(item.key) { mutableStateOf(false) }
+    val parsed = remember(item.text) { parseSelfImprovementNotice(item.text) }
     Surface(
         modifier = modifier.fillMaxWidth().animateContentSize(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -590,12 +614,12 @@ private fun SelfImprovementNoticeCard(item: TranscriptItem.Notice, modifier: Mod
                 Spacer(Modifier.size(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "Self-improvement review",
+                        "Self-improvement review · ${parsed.action}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Text(
-                        cleaned.ifEmpty { item.text },
+                        parsed.skillName ?: parsed.headline,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = if (expanded) 4 else 2,
@@ -626,24 +650,91 @@ private fun SelfImprovementNoticeCard(item: TranscriptItem.Notice, modifier: Mod
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )
-                            Text(
-                                "Hermes reviewed this session and updated its local skill/memory so future turns apply what worked here automatically.",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+                            Text(parsed.why, style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        shape = RoundedCornerShape(14.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                        modifier = Modifier.fillMaxWidth(),
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            cleaned.ifEmpty { item.text },
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            if (parsed.skillName != null) "${parsed.skillName}/SKILL.md" else "SKILL.md",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(12.dp),
                         )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                onClick = { showBeforeAfter = false },
+                                shape = RoundedCornerShape(50),
+                                color = if (!showBeforeAfter) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ) {
+                                Text(
+                                    "Diff",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (!showBeforeAfter) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                            Surface(
+                                onClick = { showBeforeAfter = true },
+                                shape = RoundedCornerShape(50),
+                                color = if (showBeforeAfter) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ) {
+                                Text(
+                                    "Before / After",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (showBeforeAfter) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                    if (!showBeforeAfter) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            shape = RoundedCornerShape(14.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "- ${parsed.beforeSummary}",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                Text(
+                                    "+ ${parsed.afterSummary}",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                shape = RoundedCornerShape(12.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Before", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                    Text(parsed.beforeSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                shape = RoundedCornerShape(12.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("After", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(parsed.afterSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                                }
+                            }
+                        }
                     }
                 }
             }

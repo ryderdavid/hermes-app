@@ -58,4 +58,11 @@ class RecentFeaturesTest {
         assertNotEquals(null, topic)
         assertEquals(Icons.Rounded.ViewKanban, topic?.icon)
     }
+
+    @Test fun selfImprovementNoticeParsesSkillAndAction() {
+        val parsed = parseSelfImprovementNotice("💾 Self-improvement review: Skill 'mock-review-workflow' patched")
+        assertEquals("mock-review-workflow", parsed.skillName)
+        assertEquals("patched", parsed.action)
+        assertTrue(parsed.why.contains("mock-review-workflow"))
+    }
 }
