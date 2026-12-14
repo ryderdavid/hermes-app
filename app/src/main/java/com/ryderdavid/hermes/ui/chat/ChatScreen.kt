@@ -151,7 +151,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
         text = it
         vm.updateDraft(it.text, it.selection.start, it.selection.end)
     }
-    var composerFolded by rememberSaveable { mutableStateOf(false) }
+    var composerFolded by rememberSaveable { mutableStateOf(true) }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var showModels by remember { mutableStateOf(false) }
     // Branching: the reply being branched (its row shows progress), and this chat's place in its family.
@@ -342,8 +342,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                 available: androidx.compose.ui.geometry.Offset,
                 source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
             ): androidx.compose.ui.geometry.Offset {
-                // In reverseLayout = true, dragging finger down (positive y) scrolls UP to older messages.
-                if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput && available.y > 4f && !composerFolded) {
+                if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput && kotlin.math.abs(available.y) > 4f && !composerFolded) {
                     composerFolded = true
                     focusManager.clearFocus()
                 }

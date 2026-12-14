@@ -26,11 +26,11 @@ class BubbleBarDockTest {
         assertFalse(spec.fabBesideBar)
     }
 
-    @Test fun bubbleBarDocksFabBesideBarNeverAbove() {
+    @Test fun bubbleBarStacksFabAboveBarNeverBeside() {
         val spec = bubbleBarLayoutSpec(hasAdjacentFab = true)
         assertFalse(spec.showLabels)
-        assertTrue("FAB must sit beside the bubble bar", spec.fabBesideBar)
-        assertFalse("FAB must never stack above the bubble bar", spec.fabStackedAboveBar)
+        assertFalse("FAB must never sit beside the bubble bar", spec.fabBesideBar)
+        assertTrue("Applicable FAB must stack above the bubble bar", spec.fabStackedAboveBar)
         assertEquals(58, spec.fabSizeDp)
         assertEquals(12, spec.dockGapDp)
     }
@@ -118,22 +118,31 @@ class BubbleBarDockTest {
         assertTrue(shouldShowBottomNav(SettingsRoute, compact = false))
     }
 
-    @Test fun bottomNavHidesForImeOnlyOnChatRoute() {
+    @Test fun bottomNavHidesForImeOnComposerRoutes() {
         val chat = ChatRoute(sessionId = "s1")
         val project = ProjectRoute(id = "p1", name = "hermes-app")
         assertTrue(shouldHideBottomNavForIme(chat, imeVisible = true))
         assertFalse(shouldHideBottomNavForIme(chat, imeVisible = false))
-        assertFalse(shouldHideBottomNavForIme(project, imeVisible = true))
-        assertFalse(shouldHideBottomNavForIme(HomeRoute, imeVisible = true))
+        assertTrue(shouldHideBottomNavForIme(project, imeVisible = true))
+        assertTrue(shouldHideBottomNavForIme(HomeRoute, imeVisible = true))
+        assertFalse(shouldHideBottomNavForIme(ProjectsRoute, imeVisible = true))
     }
 
-    @Test fun adjacentFabForRouteHidesOnChatAndBoardAndShowsNewChatOnProject() {
+    @Test fun shellComposerAndStackedFabMatchEachRoute() {
         val chat = ChatRoute(sessionId = "s1")
         val project = ProjectRoute(id = "p1", name = "hermes-app")
         val board = ProjectBoardRoute(projectId = "p1", projectName = "hermes-app")
-        assertEquals(AdjacentFabKind.None, adjacentFabKindForRoute(chat, ChatsRoute))
-        assertEquals(AdjacentFabKind.None, adjacentFabKindForRoute(board, ProjectsRoute))
-        assertEquals(AdjacentFabKind.NewChat, adjacentFabKindForRoute(project, ProjectsRoute))
-        assertEquals(AdjacentFabKind.NewProject, adjacentFabKindForRoute(ProjectsRoute, ProjectsRoute))
+        assertTrue(shouldShowShellComposer(HomeRoute, HomeRoute))
+        assertTrue(shouldShowShellComposer(ChatsRoute, ChatsRoute))
+        assertTrue(shouldShowShellComposer(project, ProjectsRoute))
+        assertFalse(shouldShowShellComposer(chat, ChatsRoute))
+        assertFalse(shouldShowShellComposer(ProjectsRoute, ProjectsRoute))
+        assertFalse(shouldShowShellComposer(board, ProjectsRoute))
+        assertFalse(shouldShowShellComposer(MoreRoute, MoreRoute))
+
+        assertEquals(AdjacentFabKind.NewProject, shouldShowStackedFab(ProjectsRoute, ProjectsRoute))
+        assertEquals(AdjacentFabKind.None, shouldShowStackedFab(HomeRoute, HomeRoute))
+        assertEquals(AdjacentFabKind.None, shouldShowStackedFab(project, ProjectsRoute))
+        assertEquals(AdjacentFabKind.None, shouldShowStackedFab(chat, ChatsRoute))
     }
 }

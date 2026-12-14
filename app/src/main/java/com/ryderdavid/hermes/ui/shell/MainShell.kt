@@ -94,6 +94,7 @@ import com.ryderdavid.hermes.ui.navigation.ProjectRoute
 import com.ryderdavid.hermes.ui.navigation.ProjectsRoute
 import com.ryderdavid.hermes.ui.navigation.TopLevel
 import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import kotlinx.coroutines.flow.StateFlow
 
 /** Something the system asked the app to open: a shared text, a shortcut, a notification. */
@@ -127,8 +128,8 @@ fun bubbleBarLayoutSpec(hasAdjacentFab: Boolean): BubbleBarLayoutSpec = BubbleBa
     showLabels = false,
     collapsesOnScroll = false,
     barHeightDp = 58,
-    fabBesideBar = hasAdjacentFab,
-    fabStackedAboveBar = false,
+    fabBesideBar = false,
+    fabStackedAboveBar = hasAdjacentFab,
     fabSizeDp = 58,
     dockGapDp = 12,
 )
@@ -177,8 +178,19 @@ fun adjacentFabKind(route: TopLevel): AdjacentFabKind = when (route) {
 fun shouldShowBottomNav(top: NavKey?, compact: Boolean): Boolean =
     !compact || top is TopLevel || top is ProjectRoute || top is ProjectBoardRoute || top is ChatRoute
 
+fun shouldShowShellComposer(top: NavKey?, currentTopLevel: TopLevel): Boolean = when (top) {
+    is ChatRoute, is ProjectBoardRoute -> false
+    is ProjectRoute -> true
+    else -> currentTopLevel == HomeRoute || currentTopLevel == ChatsRoute
+}
+
+fun shouldShowStackedFab(top: NavKey?, currentTopLevel: TopLevel): AdjacentFabKind = when (top) {
+    is ProjectsRoute -> AdjacentFabKind.NewProject
+    else -> if (top is TopLevel && currentTopLevel == ProjectsRoute) AdjacentFabKind.NewProject else AdjacentFabKind.None
+}
+
 fun shouldHideBottomNavForIme(top: NavKey?, imeVisible: Boolean): Boolean =
-    top is ChatRoute && imeVisible
+    imeVisible && (top is ChatRoute || top is ProjectRoute || top is HomeRoute || top is ChatsRoute)
 
 fun adjacentFabKindForRoute(top: NavKey?, currentTopLevel: TopLevel): AdjacentFabKind = when (top) {
     is ChatRoute, is ProjectBoardRoute -> AdjacentFabKind.None
@@ -245,10 +257,12 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
     // surface (no system scrim; see MainActivity). One tree for every case, so the nav
     // display keeps its state when the bar comes and goes.
     val density = LocalDensity.current
-    var barPx by remember { mutableIntStateOf(0) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    var navRowPx by remember { mutableIntStateOf(0) }
+    var dockPx by remember { mutableIntStateOf(0) }
     var topLevelFab by remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     var newProjectAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-    var quickComposeOpen by remember { mutableStateOf(false) }
+    var quickComposerFolded by remember { mutableStateOf(true) }
     var quickDraft by remember { mutableStateOf(TextFieldValue()) }
     var quickAttachments by remember { mutableStateOf<List<Attachment>>(emptyList()) }
     var quickAttaching by remember { mutableStateOf(false) }
@@ -281,11 +295,33 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
     }
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
-    val effectiveBar = isBar && !shouldHideBottomNavForIme(top, imeVisible)
+    val hideNavForIme = shouldHideBottomNavForIme(top, imeVisible)
+    val showShellComposer = isBar && shouldShowShellComposer(top, current)
+    val stackedFab = if (isBar) shouldShowStackedFab(top, current) else AdjacentFabKind.None
+    val showNavRow = isBar && !hideNavForIme
+    val showBottomDock = showNavRow || showShellComposer || stackedFab != AdjacentFabKind.None
     val bottomInset = when {
-        effectiveBar -> with(density) { barPx.toDp() }
+        top is ChatRoute && showNavRow -> with(density) { navRowPx.toDp() }
+        showBottomDock && top !is ChatRoute -> with(density) { dockPx.toDp() }
         showNav && !isBar -> navInset
         else -> 0.dp
+    }
+    val foldShellComposerOnScroll = remember(focusManager) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput &&
+                    kotlin.math.abs(available.y) > 4f &&
+                    !quickComposerFolded
+                ) {
+                    quickComposerFolded = true
+                    focusManager.clearFocus()
+                }
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
     }
     NavigationSuiteScaffold(
         navigationSuiteType = if (isBar) NavigationSuiteType.None else type,
@@ -301,24 +337,33 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
             }
         },
     ) {
-        Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .let { m ->
+                    if (showShellComposer) {
+                        m.nestedScroll(foldShellComposerOnScroll)
+                    } else {
+                        m
+                    }
+                },
+        ) {
             CompositionLocalProvider(
                 LocalBottomBarInset provides bottomInset,
-                com.ryderdavid.hermes.ui.components.LocalHasFloatingBottomBar provides effectiveBar,
+                com.ryderdavid.hermes.ui.components.LocalHasFloatingBottomBar provides showBottomDock,
                 com.ryderdavid.hermes.ui.components.LocalTopLevelFabHost provides { topLevelFab = it },
                 com.ryderdavid.hermes.ui.components.LocalNewProjectAction provides { newProjectAction = it },
             ) { HermesNavDisplay(backStack) }
-            if (effectiveBar) {
-                val fabKind = adjacentFabKindForRoute(top, current)
-                val spec = bubbleBarLayoutSpec(hasAdjacentFab = fabKind != AdjacentFabKind.None)
-                val barAreaDp = with(density) { barPx.toDp() }
+            if (showBottomDock) {
+                val spec = bubbleBarLayoutSpec(hasAdjacentFab = stackedFab != AdjacentFabKind.None)
+                val barAreaDp = with(density) { (if (top is ChatRoute) navRowPx else dockPx).toDp() }
                 val scrimSpec = bottomBubbleScrimSpec(barAreaDp.value, navInset.value)
                 val surface = MaterialTheme.colorScheme.surface
                 val scrimStops = scrimSpec.alphaStops
                     .map { (pos, alpha) -> pos to surface.copy(alpha = alpha) }
                     .toTypedArray()
-                // Measure only the dock row (with its margins and the navigation inset), never this
-                // Box: the Box also holds the scrim, whose height is derived from barPx.
+                // Measure only the dock column (with its margins), never this outer Box:
+                // the Box also holds the scrim, whose height is derived from dockPx.
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()) {
                     Box(
                         Modifier
@@ -331,21 +376,17 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .padding(bottom = navInset),
+                            .padding(bottom = if (imeVisible) 0.dp else navInset)
+                            .onSizeChanged { dockPx = it.height },
                     ) {
-                        AnimatedVisibility(
-                            visible = quickComposeOpen && fabKind == AdjacentFabKind.NewChat,
-                            enter = slideInVertically(spring(dampingRatio = 0.72f, stiffness = 380f)) { it / 2 } +
-                                fadeIn() +
-                                scaleIn(spring(dampingRatio = 0.72f, stiffness = 380f), initialScale = 0.92f),
-                            exit = slideOutVertically(spring(dampingRatio = 1f, stiffness = 500f)) { it / 2 } +
-                                fadeOut() +
-                                scaleOut(targetScale = 0.94f),
-                        ) {
-                            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        if (showShellComposer) {
+                            Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = if (showNavRow) 0.dp else 10.dp)) {
                                 Composer(
                                     text = quickDraft,
-                                    onTextChange = { quickDraft = it },
+                                    onTextChange = {
+                                        quickDraft = it
+                                        if (it.text.isNotEmpty()) quickComposerFolded = false
+                                    },
                                     attachments = quickAttachments,
                                     attaching = quickAttaching,
                                     running = false,
@@ -366,7 +407,8 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                                             val modelToUse = quickModel
                                             quickDraft = TextFieldValue()
                                             quickAttachments = emptyList()
-                                            quickComposeOpen = false
+                                            quickComposerFolded = true
+                                            focusManager.clearFocus()
                                             backStack.add(
                                                 ChatRoute(
                                                     projectId = (top as? ProjectRoute)?.id,
@@ -402,97 +444,18 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                                         }
                                     },
                                     listening = false,
-                                    folded = false,
-                                    onUnfold = {},
+                                    folded = quickComposerFolded && quickDraft.text.isEmpty() && quickAttachments.isEmpty(),
+                                    onUnfold = { quickComposerFolded = false },
                                 )
                             }
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(spec.dockGapDp.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onSizeChanged { barPx = it.height }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                        ) {
-                            androidx.compose.material3.Surface(
-                                shape = CircleShape,
-                                color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
-                                shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
-                                border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
+                        } else if (stackedFab == AdjacentFabKind.NewProject) {
+                            Box(
                                 modifier = Modifier
-                                    .weight(1f, fill = true)
-                                    .height(spec.barHeightDp.dp),
+                                    .fillMaxWidth()
+                                    .padding(end = 16.dp, bottom = 4.dp),
+                                contentAlignment = Alignment.CenterEnd,
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceEvenly,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 6.dp),
-                                ) {
-                                    destinations.forEach { d ->
-                                        val selected = d.route == current
-                                        androidx.compose.material3.Surface(
-                                            onClick = { onSelect(d) },
-                                            shape = CircleShape,
-                                            color = if (selected) {
-                                                MaterialTheme.colorScheme.secondaryContainer
-                                            } else {
-                                                Color.Transparent
-                                            },
-                                            contentColor = if (selected) {
-                                                MaterialTheme.colorScheme.onSecondaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(46.dp)
-                                                .semantics { contentDescription = d.label },
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) { icon(d) }
-                                        }
-                                    }
-                                }
-                            }
-                            when (fabKind) {
-                                AdjacentFabKind.NewChat -> {
-                                    val fabState = composeFabState(quickComposeOpen, quickDraft.text, quickAttachments.isNotEmpty())
-                                    val isOpenState = fabState == ComposeFabState.OpenEmpty || fabState == ComposeFabState.OpenWithDraft
-                                    val corner by animateDpAsState(
-                                        targetValue = if (isOpenState) 20.dp else 29.dp,
-                                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f),
-                                        label = "fab-corner",
-                                    )
-                                    val containerColor by animateColorAsState(
-                                        targetValue = if (isOpenState) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primary,
-                                        label = "fab-bg",
-                                    )
-                                    val contentColor by animateColorAsState(
-                                        targetValue = if (isOpenState) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimary,
-                                        label = "fab-fg",
-                                    )
-                                    FloatingActionButton(
-                                        onClick = { quickComposeOpen = !quickComposeOpen },
-                                        shape = RoundedCornerShape(corner),
-                                        containerColor = containerColor,
-                                        contentColor = contentColor,
-                                        modifier = Modifier.size(spec.fabSizeDp.dp),
-                                    ) {
-                                        AnimatedContent(fabState, label = "fab-icon") { st ->
-                                            when (st) {
-                                                ComposeFabState.ClosedEmpty -> Icon(FluentIcons.ChatAddFilled, contentDescription = "New chat")
-                                                ComposeFabState.OpenEmpty -> Icon(Icons.Rounded.Close, contentDescription = "Close composer")
-                                                ComposeFabState.OpenWithDraft -> Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Hide draft")
-                                                ComposeFabState.ClosedWithDraft -> BadgedBox(badge = { Badge() }) {
-                                                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Resume draft")
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                AdjacentFabKind.NewProject -> FloatingActionButton(
+                                FloatingActionButton(
                                     onClick = { newProjectAction?.invoke() },
                                     shape = CircleShape,
                                     containerColor = MaterialTheme.colorScheme.primary,
@@ -501,7 +464,57 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                                 ) {
                                     Icon(FluentIcons.FolderAddFilled, contentDescription = "New project")
                                 }
-                                AdjacentFabKind.None -> Unit
+                            }
+                        }
+                        if (showNavRow) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onSizeChanged { navRowPx = it.height }
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                            ) {
+                                androidx.compose.material3.Surface(
+                                    shape = CircleShape,
+                                    color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
+                                    shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
+                                    border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(spec.barHeightDp.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceEvenly,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 6.dp),
+                                    ) {
+                                        destinations.forEach { d ->
+                                            val selected = d.route == current
+                                            androidx.compose.material3.Surface(
+                                                onClick = { onSelect(d) },
+                                                shape = CircleShape,
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.secondaryContainer
+                                                } else {
+                                                    Color.Transparent
+                                                },
+                                                contentColor = if (selected) {
+                                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(46.dp)
+                                                    .semantics { contentDescription = d.label },
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) { icon(d) }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
