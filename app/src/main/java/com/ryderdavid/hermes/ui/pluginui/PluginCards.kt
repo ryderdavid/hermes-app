@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -88,9 +89,11 @@ private fun OpenCard(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
 }
 
 /** The chat composer under a full-screen view, when the view sits in a chat. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun ComposerUnder() {
+private fun ComposerUnder(hideWhenImeOpen: Boolean = false) {
     val chatComposer = LocalChatComposer.current ?: return
+    if (hideWhenImeOpen && androidx.compose.foundation.layout.WindowInsets.isImeVisible) return
     Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), contentAlignment = Alignment.Center) {
         chatComposer(Modifier)
     }
@@ -245,7 +248,7 @@ private fun MockReviewCard(api: PluginUiApi, review: MockReview, link: MockRevie
             if (url != null) TooltipIconButton(Icons.AutoMirrored.Rounded.OpenInNew, "Open in browser", { openExternally(context, url) })
         }) {
             MockBoardView(api, review, url, Modifier.fillMaxWidth().weight(1f))
-            ComposerUnder()
+            ComposerUnder(hideWhenImeOpen = true)
         }
     }
 }
@@ -274,7 +277,13 @@ private fun MockBoardView(api: PluginUiApi, review: MockReview, url: String?, mo
         when (live) {
             null -> Box(Modifier.fillMaxSize()) { LoadingIndicator(Modifier.align(Alignment.Center)) }
             true -> {
-                val board = remember(url) { MockBoardWebView(context) }
+                val plugin = LocalChatPluginContext.current
+                val sendToChat by rememberUpdatedState(plugin?.sendToChat)
+                val board = remember(url, review.reviewId) {
+                    MockBoardWebView(context, onFeedbackSubmitted = {
+                        sendToChat?.invoke("Check feedback for mock review ${review.reviewId}")
+                    })
+                }
                 DisposableEffect(board) {
                     board.loadBoard(url!!)
                     onDispose { board.destroy() }

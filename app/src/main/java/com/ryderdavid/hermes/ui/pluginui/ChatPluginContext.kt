@@ -18,6 +18,7 @@ data class ChatPluginContext(
     val putInComposer: (String) -> Unit,
     val latestReplyKey: String? = null,
     val linkedReviewIds: Set<String> = emptySet(),
+    val sendToChat: ((String) -> Unit)? = null,
 )
 
 val LocalChatPluginContext = compositionLocalOf<ChatPluginContext?> { null }

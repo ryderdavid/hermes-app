@@ -210,7 +210,10 @@ class AtlasCanvasWebView(context: Context, private val onEvent: (AtlasEvent) -> 
  *
  * [loadReadOnly] shows the plugin's read-only page (a `data:` URL) instead, with the network off.
  */
-class MockBoardWebView(context: Context) {
+class MockBoardWebView(
+    context: Context,
+    private val onFeedbackSubmitted: (() -> Unit)? = null,
+) {
     val view: WebView = WebView(context).apply {
         layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
     }
@@ -236,6 +239,13 @@ class MockBoardWebView(context: Context) {
                 if (o != null && "${url.scheme}://${url.authority}" == o) return false
                 if (request.hasGesture()) openExternally(context, url.toString())
                 return true
+            }
+
+            override fun shouldInterceptRequest(v: WebView, request: WebResourceRequest): WebResourceResponse? {
+                if (isFeedbackSubmitRequest(request.method, request.url.path)) {
+                    v.postDelayed({ if (!destroyed) onFeedbackSubmitted?.invoke() }, 600L)
+                }
+                return super.shouldInterceptRequest(v, request)
             }
 
             override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -273,6 +283,12 @@ class MockBoardWebView(context: Context) {
     }
 
     companion object {
+        fun isFeedbackSubmitRequest(method: String?, path: String?): Boolean {
+            if (!method.equals("POST", ignoreCase = true)) return false
+            val p = path.orEmpty().lowercase()
+            return p.endsWith("/submit") || p.endsWith("/feedback") || p.contains("/rounds/") && p.endsWith("/submit")
+        }
+
         fun decodeDataUrl(dataUrl: String): String? {
             val comma = dataUrl.indexOf(',')
             if (!dataUrl.startsWith("data:text/html") || comma < 0) return null
