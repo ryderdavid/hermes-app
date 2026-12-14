@@ -259,6 +259,21 @@ fun SessionRow(
             ),
         ) {
             Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                val topicIcon = remember(s.displayTitle) {
+                    com.ryderdavid.hermes.ui.components.matchChatTopic(s.displayTitle)?.icon
+                        ?: com.ryderdavid.hermes.ui.components.ChatMarkFallbackIcon
+                }
+                Surface(
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    color = if (open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = if (open) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(topicIcon, null, Modifier.size(20.dp))
+                    }
+                }
+                Spacer(Modifier.size(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (s.pinned) {

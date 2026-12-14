@@ -288,7 +288,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                                         GroupRow(
                                             headline = s.displayTitle,
                                             supporting = listOfNotNull(relativeTime(s.sortTime), s.model).joinToString(" · "),
-                                            icon = FluentIcons.ChatRegular,
+                                            icon = com.ryderdavid.hermes.ui.components.matchChatTopic(s.displayTitle)?.icon ?: FluentIcons.ChatRegular,
                                             onClick = { onNavigate(ChatRoute(sessionId = s.id)) },
                                         )
                                     }
