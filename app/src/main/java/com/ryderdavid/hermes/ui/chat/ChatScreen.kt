@@ -699,7 +699,6 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     .onSizeChanged { composerAreaPx = it.height },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (threads != null) com.ryderdavid.hermes.ui.threads.ThreadsComposerPill(threads, Modifier.padding(horizontal = 12.dp).padding(top = 4.dp))
                 Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), contentAlignment = Alignment.Center) {
                     chatComposer(Modifier, false)
                 }

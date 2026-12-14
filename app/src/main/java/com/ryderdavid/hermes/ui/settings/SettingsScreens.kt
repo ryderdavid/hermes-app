@@ -272,6 +272,27 @@ fun AppearanceScreen(onBack: () -> Unit) {
             }
             item {
                 Column {
+                    SectionLabel("Home composer")
+                    Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween), modifier = Modifier.fillMaxWidth()) {
+                        val styles = listOf(
+                            com.ryderdavid.hermes.data.prefs.HomeComposerStyle.MorphingFab to "Floating button",
+                            com.ryderdavid.hermes.data.prefs.HomeComposerStyle.Stacked to "Stacked bar",
+                        )
+                        styles.forEachIndexed { i, (style, label) ->
+                            ToggleButton(
+                                checked = a.homeComposerStyle == style,
+                                onCheckedChange = { scope.launch { prefs.setHomeComposerStyle(style) } },
+                                shapes = if (i == 0) ButtonGroupDefaults.connectedLeadingButtonShapes() else ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+                            ) {
+                                Text(label)
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Column {
                     SectionLabel("Text size")
                     var scale by remember(a.textScale) { mutableFloatStateOf(a.textScale) }
                     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.extraLarge) {

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.runtime.CompositionLocalProvider
@@ -144,20 +145,35 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
         Box(Modifier.fillMaxSize()) {
             CompositionLocalProvider(LocalBottomBarInset provides bottomInset) { HermesNavDisplay(backStack) }
             if (isBar) {
-                Box(Modifier.align(Alignment.BottomCenter)) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .onSizeChanged { barPx = it.height },
+                ) {
                     SoftEdge(solid = with(density) { barPx.toDp() }, fromTop = false)
-                    NavigationBar(
-                        containerColor = Color.Transparent,
-                        tonalElevation = 0.dp,
-                        modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { barPx = it.height },
+                    androidx.compose.material3.Surface(
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                        color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
+                        shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
+                        border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .padding(bottom = navInset),
                     ) {
-                        destinations.forEach { d ->
-                            NavigationBarItem(
-                                selected = d.route == current,
-                                onClick = { onSelect(d) },
-                                icon = { icon(d) },
-                                label = { Text(d.label) },
-                            )
+                        NavigationBar(
+                            containerColor = Color.Transparent,
+                            tonalElevation = 0.dp,
+                            windowInsets = WindowInsets(0, 0, 0, 0),
+                        ) {
+                            destinations.forEach { d ->
+                                NavigationBarItem(
+                                    selected = d.route == current,
+                                    onClick = { onSelect(d) },
+                                    icon = { icon(d) },
+                                    label = { Text(d.label) },
+                                )
+                            }
                         }
                     }
                 }

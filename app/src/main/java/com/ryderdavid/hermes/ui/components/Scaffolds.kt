@@ -211,6 +211,7 @@ fun HermesScaffold(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
@@ -221,7 +222,7 @@ fun HermesScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     if (topLevel) {
-        TopLevelScaffold(title, modifier, subtitle, actions, floatingActionButton, snackbarHostState, content)
+        TopLevelScaffold(title, modifier, subtitle, leading, actions, floatingActionButton, snackbarHostState, content)
         return
     }
     val header = remember { HeaderScrollState() }
@@ -353,6 +354,7 @@ private fun TopLevelScaffold(
     title: String,
     modifier: Modifier,
     subtitle: String?,
+    leading: (@Composable () -> Unit)?,
     actions: @Composable RowScope.() -> Unit,
     floatingActionButton: @Composable () -> Unit,
     snackbarHostState: SnackbarHostState,
@@ -369,31 +371,16 @@ private fun TopLevelScaffold(
         val dir = LocalLayoutDirection.current
         val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val contentPadding = PaddingValues(start = padding.calculateStartPadding(dir), end = padding.calculateEndPadding(dir))
+        val headerInset = statusTop + HeaderTopGap + PillHeight + 8.dp
         Box(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalHeaderInset provides statusTop + TopBarHeight) { content(contentPadding) }
-            SoftEdge(solid = statusTop + TopBarHeight, fromTop = true)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = statusTop)
-                    .height(TopBarHeight)
-                    .padding(start = 20.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (subtitle != null) {
-                        Text(
-                            subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, content = actions)
-            }
+            CompositionLocalProvider(LocalHeaderInset provides headerInset) { content(contentPadding) }
+            HeaderScrim(statusTop) { 1f }
+            FloatingHeaderRow(
+                navigationIcon = leading,
+                lead = { HeaderTitle(title, subtitle) },
+                actions = actions,
+                modifier = Modifier.padding(top = statusTop),
+            )
         }
     }
 }

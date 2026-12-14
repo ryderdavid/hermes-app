@@ -2,6 +2,7 @@ package com.ryderdavid.hermes.ui.home
 
 import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -179,16 +180,19 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
         subtitle = workspace.connection.label,
         topLevel = true,
         snackbarHostState = snackbar,
+        leading = { ServerMenuButton(onNavigate) },
         actions = {
             com.ryderdavid.hermes.ui.settings.DevMarker(onClick = { onNavigate(com.ryderdavid.hermes.ui.navigation.AboutRoute) })
             TooltipIconButton(FluentIcons.Search, "Search chats", { onNavigate(SearchRoute) })
-            ServerMenuButton(onNavigate)
         },
     ) { padding ->
+        val settings by com.ryderdavid.hermes.ui.util.LocalAppContainer.current.preferences.settings.collectAsStateWithLifecycle(initialValue = com.ryderdavid.hermes.data.prefs.Settings())
+        val useMorphingFab = settings.appearance.homeComposerStyle == com.ryderdavid.hermes.data.prefs.HomeComposerStyle.MorphingFab
         val bottomBar = LocalBottomBarInset.current
         val ime = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
         var composerHeight by remember { mutableIntStateOf(0) }
         val composerSpace = with(LocalDensity.current) { composerHeight.toDp() }
+        val showComposerBox = !useMorphingFab || !composerFolded || text.text.isNotEmpty() || listening
         Box(Modifier.fillMaxSize().padding(padding)) {
             LoadContent(state, vm::refresh) { sessions ->
                 LazyColumn(
@@ -298,71 +302,94 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     }
                 }
             }
-            // The launcher: the chat composer itself, so a thought goes from Home to a running
-            // chat in one step. It rides above the navigation bar, or the keyboard when that is up.
-            SoftEdge(solid = maxOf(bottomBar, ime) + composerSpace * 0.5f, fromTop = false, modifier = Modifier.align(Alignment.BottomCenter))
+            // The launcher: either a morphing New Chat FAB (default) or a stacked floating
+            // composer bar, selectable in Settings > Appearance.
+            if (showComposerBox) {
+                SoftEdge(solid = maxOf(bottomBar, ime) + composerSpace * 0.5f, fromTop = false, modifier = Modifier.align(Alignment.BottomCenter))
+            }
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(start = 12.dp, end = 12.dp, bottom = maxOf(bottomBar, ime) + 8.dp)
                     .onSizeChanged { composerHeight = it.height },
-                contentAlignment = Alignment.Center,
+                contentAlignment = if (showComposerBox) Alignment.Center else Alignment.BottomEnd,
             ) {
-                Composer(
-                    text = text,
-                    onTextChange = { text = it },
-                    attachments = emptyList(),
-                    attaching = false,
-                    running = false,
-                    canSend = text.text.isNotBlank(),
-                    sendOnEnter = false,
-                    modelLabel = com.ryderdavid.hermes.data.models.ModelPicker.pillLabel(model, com.ryderdavid.hermes.data.models.ModelPicker.defaultName(defaultModel, models.providers)),
-                    modelProvider = com.ryderdavid.hermes.data.models.ModelPicker.pillProvider(model, defaultModel),
-                    onSend = {
-                        val prompt = text.text.trim()
-                        if (prompt.isNotEmpty()) {
-                            haptics.confirm()
-                            text = TextFieldValue()
-                            composerFolded = true
-                            focus.clearFocus()
-                            start(prompt, true)
-                        }
+                androidx.compose.animation.AnimatedContent(
+                    targetState = showComposerBox,
+                    transitionSpec = {
+                        (androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.88f)) togetherWith
+                            (androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.88f))
                     },
-                    onStop = {},
-                    onPickImages = {},
-                    onPickFiles = {},
-                    onRemoveAttachment = {},
-                    onOpenModels = {
-                        showModels = true
-                        if (models.providers.isEmpty() && !models.loading) {
-                            models = com.ryderdavid.hermes.ui.chat.ModelsState(loading = true)
-                            scope.launch {
-                                models = try {
-                                    com.ryderdavid.hermes.ui.chat.ModelsState(providers = workspace.modelProviders())
-                                } catch (e: Throwable) {
-                                    if (e is kotlinx.coroutines.CancellationException) throw e
-                                    com.ryderdavid.hermes.ui.chat.ModelsState(error = e.friendlyMessage())
-                                }
-                            }
+                    label = "home-composer-morph",
+                ) { expanded ->
+                    if (!expanded) {
+                        androidx.compose.material3.FloatingActionButton(
+                            onClick = { composerFolded = false },
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(end = 4.dp, bottom = 2.dp),
+                        ) {
+                            Icon(FluentIcons.ChatAddFilled, contentDescription = "Start a new chat")
                         }
-                    },
-                    listening = listening,
-                    folded = composerFolded,
-                    onUnfold = { composerFolded = false },
-                    voiceInput = {
-                        DictationButton(
+                    } else {
+                        Composer(
                             text = text,
                             onTextChange = { text = it },
-                            onListeningChange = { listening = it; if (it) composerFolded = false },
-                            onError = { scope.launch { snackbar.showSnackbar(it) } },
+                            attachments = emptyList(),
+                            attaching = false,
+                            running = false,
+                            canSend = text.text.isNotBlank(),
+                            sendOnEnter = false,
+                            modelLabel = com.ryderdavid.hermes.data.models.ModelPicker.pillLabel(model, com.ryderdavid.hermes.data.models.ModelPicker.defaultName(defaultModel, models.providers)),
+                            modelProvider = com.ryderdavid.hermes.data.models.ModelPicker.pillProvider(model, defaultModel),
+                            onSend = {
+                                val prompt = text.text.trim()
+                                if (prompt.isNotEmpty()) {
+                                    haptics.confirm()
+                                    text = TextFieldValue()
+                                    composerFolded = true
+                                    focus.clearFocus()
+                                    start(prompt, true)
+                                }
+                            },
+                            onStop = {},
+                            onPickImages = {},
+                            onPickFiles = {},
+                            onRemoveAttachment = {},
+                            onOpenModels = {
+                                showModels = true
+                                if (models.providers.isEmpty() && !models.loading) {
+                                    models = com.ryderdavid.hermes.ui.chat.ModelsState(loading = true)
+                                    scope.launch {
+                                        models = try {
+                                            com.ryderdavid.hermes.ui.chat.ModelsState(providers = workspace.modelProviders())
+                                        } catch (e: Throwable) {
+                                            if (e is kotlinx.coroutines.CancellationException) throw e
+                                            com.ryderdavid.hermes.ui.chat.ModelsState(error = e.friendlyMessage())
+                                        }
+                                    }
+                                }
+                            },
+                            listening = listening,
+                            folded = composerFolded,
+                            onUnfold = { composerFolded = false },
+                            voiceInput = {
+                                DictationButton(
+                                    text = text,
+                                    onTextChange = { text = it },
+                                    onListeningChange = { listening = it; if (it) composerFolded = false },
+                                    onError = { scope.launch { snackbar.showSnackbar(it) } },
+                                )
+                            },
+                            onOpenStarters = if (starters.isNotEmpty()) { { starterForm = null; startersOpen = true } } else null,
+                            launcher = true,
+                            placeholder = "Start a new chat",
+                            modifier = Modifier.widthIn(max = ReadableWidth.dp),
                         )
-                    },
-                    onOpenStarters = if (starters.isNotEmpty()) { { starterForm = null; startersOpen = true } } else null,
-                    launcher = true,
-                    placeholder = "Start a new chat",
-                    modifier = Modifier.widthIn(max = ReadableWidth.dp),
-                )
+                    }
+                }
             }
         }
     }

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -343,19 +344,30 @@ fun SymmetricalChatTopBar(
                 }
             }
             if (threadsCount > 0) {
+                val badgeBg = if (threadsRunning) MaterialTheme.colorScheme.primary else com.ryderdavid.hermes.ui.theme.LocalHermesColors.current.success
+                val badgeFg = if (threadsRunning) MaterialTheme.colorScheme.onPrimary else androidx.compose.ui.graphics.Color.White
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .size(18.dp)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                        .background(badgeBg, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = if (threadsCount > 9) "9+" else "$threadsCount",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        maxLines = 1,
-                    )
+                    if (threadsRunning) {
+                        Text(
+                            text = if (threadsCount > 9) "9+" else "$threadsCount",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = badgeFg,
+                            maxLines = 1,
+                        )
+                    } else {
+                        Icon(
+                            Icons.Rounded.Check,
+                            contentDescription = "Threads finished",
+                            tint = badgeFg,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
                 }
             }
         }
