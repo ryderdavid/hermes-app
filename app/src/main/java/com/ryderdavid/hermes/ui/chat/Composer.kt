@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -112,6 +114,7 @@ fun Composer(
     /** On Home the composer starts a new chat: no attachments yet; the model pill picks the new chat's model. */
     launcher: Boolean = false,
     placeholder: String = "Message Hermes",
+    subscriptionUsage: com.ryderdavid.hermes.data.usage.ProviderUsage? = null,
 ) {
     val isFolded = folded && !listening
     val showStop = running && !canSend
@@ -344,7 +347,7 @@ fun Composer(
                 // is measured last, so the buttons keep their size and the pill gets the rest,
                 // ellipsizing the model name when space runs short.
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    ModelPill(modelLabel, modelProvider, compact = onOpenStarters != null, onOpenModels)
+                    ModelPill(modelLabel, modelProvider, compact = onOpenStarters != null, subscriptionUsage = subscriptionUsage, onOpenModels = onOpenModels)
                 }
                 voiceInput?.invoke()
                 FilledIconButton(
@@ -368,35 +371,81 @@ fun Composer(
  */
 internal fun composerFolds(chatFolded: Boolean, inWorkspace: Boolean): Boolean = chatFolded && !inWorkspace
 
-/** The model pill: "<short model> (default)" with its provider icon; long names ellipsize while "(default)" stays. */
+/** The model pill: "<short model> (default)" with its provider icon, optional bottom usage hairline, and inline cap countdown. */
 @Composable
-private fun ModelPill(modelLabel: String?, modelProvider: String?, compact: Boolean, onOpenModels: () -> Unit) {
+private fun ModelPill(
+    modelLabel: String?,
+    modelProvider: String?,
+    compact: Boolean,
+    subscriptionUsage: com.ryderdavid.hermes.data.usage.ProviderUsage? = null,
+    onOpenModels: () -> Unit,
+) {
+    val capLabel = subscriptionUsage?.let { com.ryderdavid.hermes.data.usage.formatPillCapLabel(it) }
+    val hairlineColor = subscriptionUsage?.let { usage ->
+        when (usage.effectiveStatus) {
+            com.ryderdavid.hermes.data.usage.UsageThreshold.Healthy -> MaterialTheme.colorScheme.primary
+            com.ryderdavid.hermes.data.usage.UsageThreshold.Watch -> com.ryderdavid.hermes.ui.theme.LocalHermesColors.current.warning
+            com.ryderdavid.hermes.data.usage.UsageThreshold.NearCap,
+            com.ryderdavid.hermes.data.usage.UsageThreshold.Exhausted,
+            -> MaterialTheme.colorScheme.error
+        }
+    }
     Surface(
         onClick = onOpenModels,
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = Modifier.heightIn(min = 40.dp),
     ) {
-        Row(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            ProviderIcon(modelProvider, modelLabel, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.size(6.dp))
-            val label = modelLabel ?: "Default model"
-            val mark = " (default)"
-            val name = label.removeSuffix(mark)
-            // Weighted so that, when the pill itself is squeezed, the label gives way and the chevron stays.
-            Row(Modifier.weight(1f, fill = false).widthIn(max = if (compact) 132.dp else 180.dp)) {
-                Text(
-                    name,
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (name != label) {
-                    Text(mark, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Box(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
+            Row(
+                Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = if (subscriptionUsage != null) 10.dp else 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ProviderIcon(modelProvider, modelLabel, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.size(6.dp))
+                val label = modelLabel ?: "Default model"
+                val mark = " (default)"
+                val name = label.removeSuffix(mark)
+                // Weighted so that, when the pill itself is squeezed, the label gives way and the chevron stays.
+                Row(Modifier.weight(1f, fill = false).widthIn(max = if (compact) 132.dp else 180.dp)) {
+                    Text(
+                        name,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (name != label && capLabel == null) {
+                        Text(mark, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                }
+                if (capLabel != null) {
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        capLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 1,
+                    )
+                }
+                Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
+            }
+            if (subscriptionUsage != null && hairlineColor != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .height(3.5.dp)
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(subscriptionUsage.effectiveProgressFraction)
+                            .background(hairlineColor),
+                    )
                 }
             }
-            Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
         }
     }
 }
