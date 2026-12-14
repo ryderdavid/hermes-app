@@ -111,6 +111,7 @@ import com.ryderdavid.hermes.ui.navigation.ProjectRoute
 import com.ryderdavid.hermes.ui.shell.ServerMenuButton
 import com.ryderdavid.hermes.ui.util.LocalWorkspace
 import com.ryderdavid.hermes.core.network.SocketState
+import com.ryderdavid.hermes.ui.boards.BeadKindFilter
 import com.ryderdavid.hermes.ui.boards.BoardReconnect
 import com.ryderdavid.hermes.ui.components.ReconnectingNote
 import com.ryderdavid.hermes.ui.components.ReconnectingState
@@ -438,6 +439,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     val wide = currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     var showAllChats by rememberSaveable { mutableStateOf(false) }
     var boardMode by rememberSaveable { mutableStateOf(BoardViewMode.Beads) }
+    var beadKind by rememberSaveable { mutableStateOf(BeadKindFilter.Tickets) }
     var chosenBeadBucket by rememberSaveable { mutableStateOf<BeadBucket?>(null) }
     var chosenQueueTab by rememberSaveable { mutableStateOf<KanbanQueueTab?>(null) }
     var beadStack by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -473,6 +475,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
         BoardSectionActions(
             refresh = boardVm::refresh,
             selectMode = { boardMode = it },
+            selectBeadKind = { beadKind = it },
             selectBeadBucket = { chosenBeadBucket = it },
             selectQueueTab = { chosenQueueTab = it },
             openCard = { task -> controller.state.value.target?.let { onNavigate(KanbanCardRoute(it.slug, task.id, task.title)) } },
@@ -522,7 +525,8 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
                     boardSection(
                         state = boardState,
                         mode = boardMode,
-                        beadBucket = defaultBeadBucket(boardState, chosenBeadBucket),
+                        beadKind = beadKind,
+                        beadBucket = defaultBeadBucket(boardState, chosenBeadBucket, wide = wide, kind = beadKind),
                         queueTab = defaultQueueTab(boardState, chosenQueueTab),
                         wide = wide,
                         now = now,

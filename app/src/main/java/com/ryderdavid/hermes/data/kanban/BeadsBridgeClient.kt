@@ -115,7 +115,7 @@ sealed interface CardBeadLookup {
 }
 
 /** How a project bead is bucketed in the Project page's Beads tab. */
-enum class BeadBucket { Ready, Blocked, Closed }
+enum class BeadBucket { InProgress, Ready, Blocked, Closed }
 
 /** One bead in a project's backlog (`GET /beads` or derived from `/links` + `/beads/{id}`). */
 @Immutable
@@ -124,6 +124,7 @@ data class ProjectBead(
     val title: String,
     val status: String = "open",
     val priority: Int = 2,
+    val issueType: String? = null,
     val description: String? = null,
     val assignee: String? = null,
     val closeReason: String? = null,
@@ -135,10 +136,14 @@ data class ProjectBead(
 ) {
     val state: BeadState get() = beadStateOf(status)
 
+    val isEpic: Boolean
+        get() = issueType.equals("epic", ignoreCase = true) || children.isNotEmpty()
+
     val bucket: BeadBucket
         get() = when {
             state == BeadState.Closed -> BeadBucket.Closed
             state == BeadState.Blocked -> BeadBucket.Blocked
+            state == BeadState.InProgress -> BeadBucket.InProgress
             else -> BeadBucket.Ready
         }
 
@@ -165,6 +170,7 @@ data class ProjectBead(
                 title = o["title"].text() ?: id,
                 status = o["status"].text() ?: "open",
                 priority = o["priority"].numInt() ?: 2,
+                issueType = o["issue_type"].text() ?: o["type"].text(),
                 description = o["description"].text() ?: o["notes"].text(),
                 assignee = o["assignee"].text(),
                 closeReason = o["close_reason"].text(),

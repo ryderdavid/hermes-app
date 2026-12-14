@@ -54,7 +54,13 @@ data class KanbanBoardState(
     val live: KanbanLiveMode = KanbanLiveMode.Off,
 ) {
     fun cards(column: KanbanColumn): List<KanbanTask> = tasks.filter { it.column == column }
-    fun beads(bucket: BeadBucket): List<ProjectBead> = projectBeads.filter { it.bucket == bucket }
+    fun beads(bucket: BeadBucket, includeInProgressInReady: Boolean = false): List<ProjectBead> =
+        if (includeInProgressInReady && bucket == BeadBucket.Ready) {
+            projectBeads.filter { it.bucket == BeadBucket.InProgress } +
+                projectBeads.filter { it.bucket == BeadBucket.Ready }
+        } else {
+            projectBeads.filter { it.bucket == bucket }
+        }
 
     val openCount: Int get() = tasks.count { it.column != KanbanColumn.Done }
     val openBeadCount: Int get() = projectBeads.count { it.bucket != BeadBucket.Closed }
