@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -24,9 +26,11 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Token
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -77,7 +81,9 @@ import com.ryderdavid.hermes.ui.components.MessageState
 import com.ryderdavid.hermes.ui.components.ReadableWidth
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import com.ryderdavid.hermes.ui.components.belowHeader
+import androidx.navigation3.runtime.NavKey
 import com.ryderdavid.hermes.ui.navigation.KanbanCardRoute
+import com.ryderdavid.hermes.ui.navigation.KanbanWorkerThreadRoute
 import com.ryderdavid.hermes.ui.threads.rememberNow
 import com.ryderdavid.hermes.ui.util.LocalWorkspace
 import com.ryderdavid.hermes.ui.util.relativeTime
@@ -106,7 +112,7 @@ private const val LOG_SHOWN = 12_000
  * reaches the worker (that is how a run is steered); Stop ends the running worker.
  */
 @Composable
-fun KanbanCardScreen(route: KanbanCardRoute, onBack: () -> Unit) {
+fun KanbanCardScreen(route: KanbanCardRoute, onNavigate: (NavKey) -> Unit = {}, onBack: () -> Unit) {
     val workspace = LocalWorkspace.current
     val vm = viewModel(key = "kanban-card-${route.board}-${route.taskId}") { KanbanCardViewModel(workspace, route) }
     val controller = vm.controller
@@ -150,13 +156,34 @@ fun KanbanCardScreen(route: KanbanCardRoute, onBack: () -> Unit) {
                 isError = true,
                 modifier = Modifier.padding(padding).belowHeader(),
             )
-            else -> CardBody(detail, state, controller, Modifier.padding(padding))
+            else -> CardBody(
+                detail = detail,
+                state = state,
+                controller = controller,
+                onOpenLiveThread = {
+                    onNavigate(
+                        KanbanWorkerThreadRoute(
+                            board = route.board,
+                            taskId = route.taskId,
+                            title = detail.task.title,
+                            sessionId = detail.activeSessionId,
+                        ),
+                    )
+                },
+                modifier = Modifier.padding(padding),
+            )
         }
     }
 }
 
 @Composable
-private fun CardBody(detail: KanbanTaskDetail, state: KanbanCardState, controller: KanbanCardController, modifier: Modifier) {
+private fun CardBody(
+    detail: KanbanTaskDetail,
+    state: KanbanCardState,
+    controller: KanbanCardController,
+    onOpenLiveThread: () -> Unit,
+    modifier: Modifier,
+) {
     val scope = rememberCoroutineScope()
     val now = rememberNow(state.running)
     var confirmStop by remember { mutableStateOf(false) }
@@ -167,7 +194,7 @@ private fun CardBody(detail: KanbanTaskDetail, state: KanbanCardState, controlle
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val m = Modifier.widthIn(max = ReadableWidth.dp).fillMaxWidth()
-        item(key = "now") { NowPanel(detail, state, now, onStop = { confirmStop = true }, modifier = m) }
+        item(key = "now") { NowPanel(detail, state, now, onOpenLiveThread = onOpenLiveThread, onStop = { confirmStop = true }, modifier = m) }
         (state.bead as? CardBeadLookup.Linked)?.let { linked -> item(key = "bead") { BeadPanel(linked.bead, m) } }
         detail.task.body?.let { body -> item(key = "body") { Folded("Description", body, m) } }
         item(key = "log") { LogPanel(state.log, state.running, state.live, m) }
@@ -196,35 +223,81 @@ private fun CardBody(detail: KanbanTaskDetail, state: KanbanCardState, controlle
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NowPanel(detail: KanbanTaskDetail, state: KanbanCardState, now: Long, onStop: () -> Unit, modifier: Modifier) {
+private fun NowPanel(
+    detail: KanbanTaskDetail,
+    state: KanbanCardState,
+    now: Long,
+    onOpenLiveThread: () -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier,
+) {
     val task = detail.task
     val running = task.running
+    val elapsed = if (running) {
+        (detail.activeRun?.startedAt ?: task.currentRunStartedAt)?.let { durationLabel((now / 1000) - it) }
+    } else null
     Surface(
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = RoundedCornerShape(18.dp),
         color = if (running) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
         contentColor = if (running) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
         modifier = modifier,
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                StatusChip(task)
+                if (running) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            PulsingLiveDot(color = MaterialTheme.colorScheme.onPrimary)
+                            Text(
+                                text = elapsed?.let { "Live · $it" } ?: "Live",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                } else {
+                    StatusChip(task)
+                }
                 (state.bead as? CardBeadLookup.Linked)?.bead?.let { b -> BeadChip(b.link.beadId, b.state, b.status ?: b.link.linkState) }
             }
-            runLine(task, null, now)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            val activityLine = if (running) detail.latestActivity ?: runLine(task, null, now) else runLine(task, null, now)
+            activityLine?.let { Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Person, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(task.assignee?.let { "Assigned to $it" } ?: "Unassigned", style = MaterialTheme.typography.labelLarge)
             }
             if (running) {
-                FilledTonalButton(
-                    onClick = onStop,
-                    enabled = !state.stopping,
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
-                ) {
-                    if (state.stopping) LoadingIndicator(Modifier.size(18.dp)) else Icon(Icons.Rounded.StopCircle, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Stop")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onOpenLiveThread,
+                        shape = CircleShape,
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Open Live Thread")
+                    }
+                    FilledTonalButton(
+                        onClick = onStop,
+                        enabled = !state.stopping,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        ),
+                    ) {
+                        if (state.stopping) LoadingIndicator(Modifier.size(18.dp)) else Icon(Icons.Rounded.StopCircle, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Stop")
+                    }
                 }
             }
         }

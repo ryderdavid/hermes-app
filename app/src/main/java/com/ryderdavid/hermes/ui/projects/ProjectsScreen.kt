@@ -470,6 +470,12 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
             selectBeadBucket = { chosenBeadBucket = it },
             selectQueueTab = { chosenQueueTab = it },
             openCard = { task -> controller.state.value.target?.let { onNavigate(KanbanCardRoute(it.slug, task.id, task.title)) } },
+            watchLive = { task ->
+                controller.state.value.target?.let { board ->
+                    val sessionId = controller.state.value.worker(task.id)?.sessionId
+                    onNavigate(com.ryderdavid.hermes.ui.navigation.KanbanWorkerThreadRoute(board.slug, task.id, task.title, sessionId))
+                }
+            },
             openBead = { bead -> beadStack = listOf(bead.id) },
             workBeadInChat = workBeadInChat,
             runBeadInKanban = runBeadInKanban,

@@ -1,9 +1,17 @@
 package com.ryderdavid.hermes.ui.boards
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,16 +25,22 @@ import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Token
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
@@ -168,11 +182,44 @@ private fun Meta(icon: ImageVector, text: String) {
     }
 }
 
+/** Pulsing circular indicator for live running workers. */
+@Composable
+fun PulsingLiveDot(
+    color: Color = MaterialTheme.colorScheme.primary,
+    modifier: Modifier = Modifier,
+) {
+    val transition = rememberInfiniteTransition(label = "live-dot")
+    val alpha by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.25f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "live-dot-alpha",
+    )
+    Box(
+        modifier
+            .size(8.dp)
+            .alpha(alpha)
+            .clip(CircleShape)
+            .background(color),
+    )
+}
+
 /** One Kanban card on the board: status, worker and run, and its bead when the bridge knows one. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun KanbanCardTile(task: KanbanTask, worker: KanbanWorker?, bead: BeadLink?, now: Long, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun KanbanCardTile(
+    task: KanbanTask,
+    worker: KanbanWorker?,
+    bead: BeadLink?,
+    now: Long,
+    onClick: () -> Unit,
+    onWatchLive: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
     val needsYou = task.status == "blocked"
+    val elapsed = if (task.running) {
+        (worker?.startedAt ?: task.currentRunStartedAt)?.let { durationLabel((now / 1000) - it) }
+    } else null
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
@@ -184,7 +231,27 @@ fun KanbanCardTile(task: KanbanTask, worker: KanbanWorker?, bead: BeadLink?, now
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (task.children > 0) Icons.Rounded.AccountTree else Icons.Rounded.TaskAlt, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(cardIdLine(task), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(cardIdLine(task), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (task.running) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            PulsingLiveDot(color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(
+                                text = elapsed?.let { "Live · $it" } ?: "Live",
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
             }
             Text(task.title, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -194,12 +261,37 @@ fun KanbanCardTile(task: KanbanTask, worker: KanbanWorker?, bead: BeadLink?, now
             runLine(task, worker, now)?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            val hasMeta = task.assignee != null || task.parents > 0 || task.commentCount > 0
+            val hasMeta = task.assignee != null || task.parents > 0 || task.commentCount > 0 || (task.running && onWatchLive != null)
             if (hasMeta) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    task.assignee?.let { Meta(Icons.Rounded.Person, it) }
-                    if (task.parents > 0) Meta(Icons.Rounded.HourglassTop, "Depends on ${task.parents}")
-                    if (task.commentCount > 0) Meta(Icons.Rounded.ChatBubbleOutline, "${task.commentCount}")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        task.assignee?.let { Meta(Icons.Rounded.Person, it) }
+                        if (task.parents > 0) Meta(Icons.Rounded.HourglassTop, "Depends on ${task.parents}")
+                        if (task.commentCount > 0) Meta(Icons.Rounded.ChatBubbleOutline, "${task.commentCount}")
+                    }
+                    if (task.running && onWatchLive != null) {
+                        FilledTonalButton(
+                            onClick = onWatchLive,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            ),
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Watch Live", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        }
+                    }
                 }
             }
         }

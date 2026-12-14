@@ -1,7 +1,7 @@
 {
   "summary": {
-    "call_sites": 57,
-    "methods": 49,
+    "call_sites": 58,
+    "methods": 50,
     "failing_call_sites": 0,
     "failing_methods": [],
     "analysis_gaps": 0,
@@ -923,7 +923,63 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
-      "line": 228,
+      "line": 225,
+      "method": "session.steer",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {
+        "session_id": "always",
+        "execution_generation": "always",
+        "text": "always"
+      },
+      "sent_keys": {
+        "session_id": "always",
+        "execution_generation": "always",
+        "text": "always",
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call( \"session.steer\", buildJsonObject { put(\"session_id\", sid) put(\"execution_generatio",
+      "check": {
+        "method": "session.steer",
+        "served_by": "authority",
+        "contract": "canonical",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "canonical contract: unknown/missing keys answer 4001 invalid_params before the handler",
+          "handler refuses keys outside {execution_generation, profile, session_id, text, voice_aside} (gateway/session_busy_controls.py)"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "execution_generation",
+          "profile",
+          "session_id",
+          "text",
+          "voice_aside"
+        ],
+        "required_keys": [
+          "execution_generation",
+          "session_id",
+          "text"
+        ]
+      },
+      "verdict": "ok",
+      "detail": [
+        "canonical contract: unknown/missing keys answer 4001 invalid_params before the handler",
+        "handler refuses keys outside {execution_generation, profile, session_id, text, voice_aside} (gateway/session_busy_controls.py)"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
+      "line": 247,
       "method": "session.resume",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -982,7 +1038,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
-      "line": 255,
+      "line": 274,
       "method": "session.mutate",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -1047,7 +1103,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
-      "line": 277,
+      "line": 296,
       "method": "approval.respond",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -1108,7 +1164,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
-      "line": 304,
+      "line": 323,
       "method": "scope.decision.respond",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -1129,7 +1185,7 @@
       },
       "undetermined": [],
       "notes": [
-        "`payload` is the local value at line 294"
+        "`payload` is the local value at line 313"
       ],
       "snippet": "call(\"scope.decision.respond\", JsonObject(payload + (\"session_id\" to kotlinx.serialization.json.JsonPrimitive(sid))))",
       "check": {
@@ -1155,7 +1211,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
-      "line": 321,
+      "line": 340,
       "method": "clarify.respond",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2842,7 +2898,7 @@
     },
     {
       "file": "data/chat/ChatEvent.kt",
-      "line": 75,
+      "line": 77,
       "callee": "rpc",
       "receiver": "",
       "arg": "method",
@@ -2850,7 +2906,7 @@
     },
     {
       "file": "data/chat/SocketChatTransport.kt",
-      "line": 363,
+      "line": 382,
       "callee": "rpc",
       "receiver": "",
       "arg": "method",
@@ -2858,7 +2914,7 @@
     },
     {
       "file": "data/chat/SocketChatTransport.kt",
-      "line": 366,
+      "line": 385,
       "callee": "call",
       "receiver": "socket",
       "arg": "method",
@@ -3521,7 +3577,7 @@
   ],
   "rest_meta": {
     "openapi_status": 200,
-    "openapi_paths": 427
+    "openapi_paths": 428
   },
   "socket_probes": {
     "assist.notes.get": {

@@ -215,6 +215,25 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
         }
     }
 
+    /**
+     * Injects mid-turn steer guidance into the running turn without interrupting it (`session.steer`).
+     * Returns true when queued/accepted, false when rejected.
+     */
+    override suspend fun steer(text: String): Boolean = withSession { sid ->
+        ensureFences(sid)
+        val r = fenced(sid) {
+            socket.call(
+                "session.steer",
+                buildJsonObject {
+                    put("session_id", sid)
+                    put("execution_generation", fences.generation ?: 0L)
+                    put("text", text)
+                },
+            ).obj
+        }
+        r?.str("status") != "rejected"
+    }
+
     /** Reads the session's fences from a resume when a control needs them and none arrived yet. */
     private suspend fun ensureFences(sid: String) {
         if (fences.generation == null || fences.revision == null) refreshFences(sid)

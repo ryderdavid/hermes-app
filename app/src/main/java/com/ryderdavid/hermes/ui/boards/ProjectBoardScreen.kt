@@ -160,6 +160,18 @@ fun ProjectBoardScreen(projectId: String, projectName: String, onNavigate: (NavK
     val now = rememberNow(state.runningCount > 0)
     val subtitle = listOfNotNull(projectName, boardSubtitle(state, now)).joinToString(" · ")
     val openCard: (KanbanTask) -> Unit = { task -> state.target?.let { onNavigate(KanbanCardRoute(it.slug, task.id, task.title)) } }
+    val watchLive: (KanbanTask) -> Unit = { task ->
+        state.target?.let { board ->
+            onNavigate(
+                com.ryderdavid.hermes.ui.navigation.KanbanWorkerThreadRoute(
+                    board = board.slug,
+                    taskId = task.id,
+                    title = task.title,
+                    sessionId = state.worker(task.id)?.sessionId,
+                ),
+            )
+        }
+    }
     var creating by remember { mutableStateOf(false) }
 
     HermesScaffold(
@@ -193,7 +205,7 @@ fun ProjectBoardScreen(projectId: String, projectName: String, onNavigate: (NavK
                     onAction = vm::refresh,
                     isError = true,
                 )
-                KanbanLoad.Ready -> ReadyBoard(state, now, vm::refresh, openCard)
+                KanbanLoad.Ready -> ReadyBoard(state, now, vm::refresh, openCard, watchLive)
             }
         }
     }
@@ -239,7 +251,7 @@ private fun NewCardDialog(onDismiss: () -> Unit, create: suspend (String, String
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReadyBoard(state: KanbanBoardState, now: Long, onRefresh: () -> Unit, openCard: (KanbanTask) -> Unit) {
+private fun ReadyBoard(state: KanbanBoardState, now: Long, onRefresh: () -> Unit, openCard: (KanbanTask) -> Unit, watchLive: (KanbanTask) -> Unit) {
     val wide = currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val pull = rememberPullToRefreshState()
     PullToRefreshBox(
@@ -251,7 +263,7 @@ private fun ReadyBoard(state: KanbanBoardState, now: Long, onRefresh: () -> Unit
     ) {
         Column(Modifier.fillMaxSize()) {
             StaleBanner(state, now, Modifier.padding(horizontal = 16.dp))
-            if (wide) BoardLanes(state, now, openCard) else BoardTabs(state, now, openCard)
+            if (wide) BoardLanes(state, now, openCard, watchLive) else BoardTabs(state, now, openCard, watchLive)
         }
     }
 }
@@ -271,7 +283,7 @@ private fun StaleBanner(state: KanbanBoardState, now: Long, modifier: Modifier) 
 
 /** Wide windows: one lane per column, scrolling sideways; each lane scrolls on its own. */
 @Composable
-private fun BoardLanes(state: KanbanBoardState, now: Long, openCard: (KanbanTask) -> Unit) {
+private fun BoardLanes(state: KanbanBoardState, now: Long, openCard: (KanbanTask) -> Unit, watchLive: (KanbanTask) -> Unit) {
     LazyRow(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
@@ -285,7 +297,7 @@ private fun BoardLanes(state: KanbanBoardState, now: Long, openCard: (KanbanTask
                         Text(columnLabel(column), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         CountBadge(cards.size)
                     }
-                    ColumnList(state, cards, now, openCard, PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp))
+                    ColumnList(state, cards, now, openCard, watchLive, PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp))
                 }
             }
         }
@@ -294,7 +306,7 @@ private fun BoardLanes(state: KanbanBoardState, now: Long, openCard: (KanbanTask
 
 /** Phones: a tab per column with its count; swipe or tap to switch. */
 @Composable
-private fun BoardTabs(state: KanbanBoardState, now: Long, openCard: (KanbanTask) -> Unit) {
+private fun BoardTabs(state: KanbanBoardState, now: Long, openCard: (KanbanTask) -> Unit, watchLive: (KanbanTask) -> Unit) {
     val initial = BoardColumnOrder.indexOfFirst { state.cards(it).isNotEmpty() }.coerceAtLeast(0)
     val pager = rememberPagerState(initialPage = initial) { BoardColumnOrder.size }
     val scope = rememberCoroutineScope()
@@ -315,13 +327,13 @@ private fun BoardTabs(state: KanbanBoardState, now: Long, openCard: (KanbanTask)
             }
         }
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { BoardColumnOrder[it].name }) { page ->
-            ColumnList(state, state.cards(BoardColumnOrder[page]), now, openCard, PaddingValues(16.dp))
+            ColumnList(state, state.cards(BoardColumnOrder[page]), now, openCard, watchLive, PaddingValues(16.dp))
         }
     }
 }
 
 @Composable
-private fun ColumnList(state: KanbanBoardState, cards: List<KanbanTask>, now: Long, openCard: (KanbanTask) -> Unit, padding: PaddingValues) {
+private fun ColumnList(state: KanbanBoardState, cards: List<KanbanTask>, now: Long, openCard: (KanbanTask) -> Unit, watchLive: (KanbanTask) -> Unit, padding: PaddingValues) {
     if (cards.isEmpty()) {
         Box(Modifier.fillMaxWidth().padding(padding).padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
             Text("Nothing here", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -330,7 +342,15 @@ private fun ColumnList(state: KanbanBoardState, cards: List<KanbanTask>, now: Lo
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         items(cards, key = { it.id }) { task ->
-            KanbanCardTile(task, state.worker(task.id), state.bead(task.id), now, onClick = { openCard(task) }, modifier = Modifier.widthIn(max = 640.dp).animateItem())
+            KanbanCardTile(
+                task,
+                state.worker(task.id),
+                state.bead(task.id),
+                now,
+                onClick = { openCard(task) },
+                onWatchLive = if (task.running) ({ watchLive(task) }) else null,
+                modifier = Modifier.widthIn(max = 640.dp).animateItem(),
+            )
         }
     }
 }
