@@ -346,6 +346,8 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     val surface = MaterialTheme.colorScheme.surface
     val socketState by vm.socketState.collectAsStateWithLifecycle()
     val folderPath by vm.folderPath.collectAsStateWithLifecycle()
+    val offerCards by workspace.devLoop.cards.collectAsStateWithLifecycle()
+    val offerDevice = com.ryderdavid.hermes.ui.devloop.rememberOfferDevice()
     var chatMenuOpen by remember { mutableStateOf(false) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     var composerAreaPx by remember { mutableIntStateOf(0) }
@@ -404,6 +406,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
             putInComposer = putInBox,
             latestReplyKey = finishedReplies.lastOrNull()?.key,
             linkedReviewIds = linkedReviews,
+            sendToChat = { msg -> vm.send(msg) },
         )
     }
     Scaffold(
@@ -511,7 +514,21 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                                     onDismiss = { vm.controller.dismissCapture(item) },
                                     modifier = m,
                                 )
-                                is TranscriptItem.Tools -> if (settings.showToolActivity) ToolGroup(item, m)
+                                is TranscriptItem.Tools -> {
+                                    Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (settings.showToolActivity) ToolGroup(item)
+                                        val offerTools = item.tools.filter { it.name == "dev_offer_app_build" && it.state == com.ryderdavid.hermes.core.model.ToolState.Done }
+                                        if (offerTools.isNotEmpty() && offerCards.isNotEmpty()) {
+                                            val matched = offerTools.mapNotNull { tool ->
+                                                val idMatch = Regex("""off_[A-Za-z0-9_]+""").find(tool.summary.orEmpty())?.value
+                                                if (idMatch != null) offerCards.firstOrNull { it.offer.id == idMatch } else offerCards.firstOrNull()
+                                            }.distinctBy { it.offer.id }
+                                            matched.forEach { card ->
+                                                com.ryderdavid.hermes.ui.devloop.OfferApprovalCard(card, workspace.devLoop, offerDevice)
+                                            }
+                                        }
+                                    }
+                                }
                                 is TranscriptItem.Notice -> NoticeRow(item, m)
                                 is TranscriptItem.Request -> RequestCard(item, state.canAnswerRequests, { a, label -> vm.answer(item, a, label) }, m)
                                 is TranscriptItem.Decoration -> if (threads != null) com.ryderdavid.hermes.ui.threads.ThreadDecorationRow(item, threads.state, threads.actions, m)
