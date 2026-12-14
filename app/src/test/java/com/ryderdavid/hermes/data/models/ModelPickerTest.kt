@@ -46,12 +46,20 @@ class ModelPickerTest {
     @Test fun pillShowsTheDefaultModelByName() {
         val default = CurrentModel("anthropic", "claude-opus-5-5", null)
         assertEquals("Claude Opus 5.5 (default)", ModelPicker.pillLabel(null, ModelPicker.defaultName(default, providers)))
-        // Before the model list loads, the id stands in for the name.
-        assertEquals("claude-opus-5-5 (default)", ModelPicker.pillLabel(null, ModelPicker.defaultName(default, emptyList())))
+        // Before the model list loads, the id is shortened cleanly.
+        assertEquals("Opus 5.5 (default)", ModelPicker.pillLabel(null, ModelPicker.defaultName(default, emptyList())))
         // The chat's own pick wins.
         assertEquals("GPT-5.5", ModelPicker.pillLabel(gpt, "Claude Opus 5.5"))
         assertNull(ModelPicker.pillLabel(null, ModelPicker.defaultName(null, providers)))
         assertTrue(ModelPicker.isDefault(opus, default))
         assertFalse(ModelPicker.isDefault(ModelOption("claude-opus-5-5", "x", "openrouter"), default))
+    }
+
+    @Test fun shortNameFormatsProviderModelsConcisely() {
+        assertEquals("Neon", ModelPicker.shortName("gemini-4-neon"))
+        assertEquals("Hydrogen", ModelPicker.shortName("gemini-4-hydrogen"))
+        assertEquals("2.5 Pro", ModelPicker.shortName("gemini-2.5-pro"))
+        assertEquals("Sonnet 4.6", ModelPicker.shortName("claude-sonnet-4-6"))
+        assertEquals("4o Mini", ModelPicker.shortName("gpt-4o-mini"))
     }
 }

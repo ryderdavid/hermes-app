@@ -318,6 +318,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     canSend = text.text.isNotBlank(),
                     sendOnEnter = false,
                     modelLabel = com.ryderdavid.hermes.data.models.ModelPicker.pillLabel(model, com.ryderdavid.hermes.data.models.ModelPicker.defaultName(defaultModel, models.providers)),
+                    modelProvider = com.ryderdavid.hermes.data.models.ModelPicker.pillProvider(model, defaultModel),
                     onSend = {
                         val prompt = text.text.trim()
                         if (prompt.isNotEmpty()) {

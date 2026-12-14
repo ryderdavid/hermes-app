@@ -94,6 +94,7 @@ fun Composer(
     onRemoveAttachment: (Attachment) -> Unit,
     onOpenModels: () -> Unit,
     modifier: Modifier = Modifier,
+    modelProvider: String? = null,
     listening: Boolean = false,
     folded: Boolean = false,
     onUnfold: () -> Unit = {},
@@ -250,7 +251,7 @@ fun Composer(
                 // is measured last, so the buttons keep their size and the pill gets the rest,
                 // ellipsizing the model name when space runs short.
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    ModelPill(modelLabel, compact = onOpenStarters != null, onOpenModels)
+                    ModelPill(modelLabel, modelProvider, compact = onOpenStarters != null, onOpenModels)
                 }
                 voiceInput?.invoke()
                 FilledIconButton(
@@ -274,9 +275,9 @@ fun Composer(
  */
 internal fun composerFolds(chatFolded: Boolean, inWorkspace: Boolean): Boolean = chatFolded && !inWorkspace
 
-/** The model pill: "<model> (default)", where a long name ellipsizes and the "(default)" mark stays. */
+/** The model pill: "<short model> (default)" with its provider icon; long names ellipsize while "(default)" stays. */
 @Composable
-private fun ModelPill(modelLabel: String?, compact: Boolean, onOpenModels: () -> Unit) {
+private fun ModelPill(modelLabel: String?, modelProvider: String?, compact: Boolean, onOpenModels: () -> Unit) {
     Surface(
         onClick = onOpenModels,
         shape = MaterialTheme.shapes.extraLarge,
@@ -284,7 +285,7 @@ private fun ModelPill(modelLabel: String?, compact: Boolean, onOpenModels: () ->
         modifier = Modifier.heightIn(min = 40.dp),
     ) {
         Row(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+            ProviderIcon(modelProvider, modelLabel, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.size(6.dp))
             val label = modelLabel ?: "Default model"
             val mark = " (default)"

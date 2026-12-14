@@ -362,6 +362,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
             canSend = text.text.isNotBlank() || composer.attachments.isNotEmpty(),
             sendOnEnter = settings.sendOnEnter,
             modelLabel = com.ryderdavid.hermes.data.models.ModelPicker.pillLabel(state.model, defaultName).let { if (autoRouteOn) "Auto · ${it ?: "Default"}" else it },
+            modelProvider = com.ryderdavid.hermes.data.models.ModelPicker.pillProvider(state.model, defaultModel),
             onSend = {
                 haptics.confirm()
                 vm.send(text.text)
@@ -376,7 +377,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
             listening = listening,
             folded = composerFolds(composerFolded, inWorkspace),
             onUnfold = { composerFolded = false },
-            onOpenStarters = if (extensions.starters.isNotEmpty()) { { starterForm = null; startersOpen = true } } else null,
+            onOpenStarters = null,
             voiceInput = {
                 DictationButton(
                     text = text,
