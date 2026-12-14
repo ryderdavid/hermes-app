@@ -112,8 +112,8 @@ import com.ryderdavid.hermes.ui.util.LocalWorkspace
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** End-of-chat bottom padding so the final message and its action row clear the floating composer. */
-fun chatListBottomPaddingDp(composerAreaDp: Float): Float = composerAreaDp + 40f
+/** Standard bottom padding above the floating composer. */
+fun chatListBottomPaddingDp(composerAreaDp: Float): Float = composerAreaDp + 8f
 
 @Composable
 fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Unit) {
@@ -178,7 +178,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     // follow-up asked in a new branch) is sent once, as the chat opens.
     LaunchedEffect(route.kickoff) {
         route.kickoff?.let { com.ryderdavid.hermes.data.extensions.Kickoffs.take(it) }?.let { k ->
-            if (k.send) vm.controller.sendWhenOpen(k.prompt, k.model) else k.model?.let(vm.controller::setModelWhenOpen)
+            if (k.send) vm.controller.sendWhenOpen(k.prompt, k.model, attachments = k.attachments) else k.model?.let(vm.controller::setModelWhenOpen)
         }
     }
     val assistChoices by container.assistChoices.collectAsStateWithLifecycle()

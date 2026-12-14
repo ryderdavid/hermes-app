@@ -66,17 +66,42 @@ class BubbleBarDockTest {
         assertEquals(AdjacentFabKind.None, adjacentFabKind(MoreRoute))
     }
 
-    @Test fun chatListBottomPaddingClearsComposerAndActionRow() {
-        // At end of chat, add 40dp clearance above the measured composer area so message action icons are never blocked
-        assertEquals(120f, chatListBottomPaddingDp(composerAreaDp = 80f), 0.01f)
-        assertEquals(40f, chatListBottomPaddingDp(composerAreaDp = 0f), 0.01f)
+    @Test fun chatListBottomPaddingUsesStandardComposerClearance() {
+        assertEquals(88f, chatListBottomPaddingDp(composerAreaDp = 80f), 0.01f)
+        assertEquals(8f, chatListBottomPaddingDp(composerAreaDp = 0f), 0.01f)
     }
 
-    @Test fun composeFabStateTracksOpenAndDraftTransitions() {
+    @Test fun composeFabStateTracksOpenDraftAndAttachmentTransitions() {
         assertEquals(ComposeFabState.ClosedEmpty, composeFabState(open = false, draft = ""))
         assertEquals(ComposeFabState.ClosedEmpty, composeFabState(open = false, draft = "   "))
         assertEquals(ComposeFabState.OpenEmpty, composeFabState(open = true, draft = ""))
         assertEquals(ComposeFabState.OpenWithDraft, composeFabState(open = true, draft = "Hello Hermes"))
         assertEquals(ComposeFabState.ClosedWithDraft, composeFabState(open = false, draft = "Hello Hermes"))
+        assertEquals(ComposeFabState.OpenWithDraft, composeFabState(open = true, draft = "", hasAttachments = true))
+        assertEquals(ComposeFabState.ClosedWithDraft, composeFabState(open = false, draft = "", hasAttachments = true))
+    }
+
+    @Test fun kickoffsPreserveModelAndAttachmentsAndConsumeOnce() {
+        val model = com.ryderdavid.hermes.core.model.ModelOption(
+            provider = "google",
+            id = "gemini-2.5-pro",
+            label = "Gemini 2.5 Pro",
+        )
+        val attachment = com.ryderdavid.hermes.data.chat.Attachment(
+            name = "photo.jpg",
+            mimeType = "image/jpeg",
+            dataUrl = "data:image/jpeg;base64,AAAA",
+            previewUri = "content://media/1",
+        )
+        val token = com.ryderdavid.hermes.data.extensions.Kickoffs.put(
+            prompt = "Describe this image",
+            model = model,
+            attachments = listOf(attachment),
+        )
+        val taken = com.ryderdavid.hermes.data.extensions.Kickoffs.take(token)
+        assertEquals("Describe this image", taken?.prompt)
+        assertEquals(model, taken?.model)
+        assertEquals(listOf(attachment), taken?.attachments)
+        assertEquals(null, com.ryderdavid.hermes.data.extensions.Kickoffs.take(token))
     }
 }

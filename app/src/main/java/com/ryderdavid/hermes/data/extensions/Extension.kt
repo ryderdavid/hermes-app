@@ -168,11 +168,21 @@ fun replyValues(reply: String): Map<String, String> {
  * in memory only, so a chat restored after the app was closed never sends one again.
  */
 object Kickoffs {
-    /** A prompt to send as a chat opens, and the model to set first (null keeps the gateway's default). */
-    data class Kickoff(val prompt: String, val model: com.ryderdavid.hermes.core.model.ModelOption? = null, val send: Boolean = true)
+    /** A prompt to send as a chat opens, with optional model and attachments (null model keeps the gateway's default). */
+    data class Kickoff(
+        val prompt: String,
+        val model: com.ryderdavid.hermes.core.model.ModelOption? = null,
+        val send: Boolean = true,
+        val attachments: List<com.ryderdavid.hermes.data.chat.Attachment> = emptyList(),
+    )
 
     private val pending = HashMap<String, Kickoff>()
-    @Synchronized fun put(prompt: String, model: com.ryderdavid.hermes.core.model.ModelOption? = null, send: Boolean = true): String =
-        java.util.UUID.randomUUID().toString().also { pending[it] = Kickoff(prompt, model, send) }
+    @Synchronized fun put(
+        prompt: String,
+        model: com.ryderdavid.hermes.core.model.ModelOption? = null,
+        send: Boolean = true,
+        attachments: List<com.ryderdavid.hermes.data.chat.Attachment> = emptyList(),
+    ): String =
+        java.util.UUID.randomUUID().toString().also { pending[it] = Kickoff(prompt, model, send, attachments) }
     @Synchronized fun take(token: String): Kickoff? = pending.remove(token)
 }

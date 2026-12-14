@@ -102,37 +102,7 @@ class ChatViewModel(
         if (uris.isEmpty()) return
         _composer.update { it.copy(attaching = true, attachError = null) }
         viewModelScope.launch {
-            val added = mutableListOf<Attachment>()
-            var error: String? = null
-            withContext(Dispatchers.IO) {
-                uris.forEach { uri ->
-                    try {
-                        val resolver = context.contentResolver
-                        val mime = resolver.getType(uri) ?: "application/octet-stream"
-                        var name = "attachment"
-                        var size = -1L
-                        resolver.query(uri, null, null, null, null)?.use { c ->
-                            if (c.moveToFirst()) {
-                                c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { name = c.getString(it) ?: name }
-                                c.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 }?.let { size = c.getLong(it) }
-                            }
-                        }
-                        if (size > MAX_BYTES) {
-                            error = "$name is larger than 20 MB."
-                            return@forEach
-                        }
-                        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return@forEach
-                        if (bytes.size > MAX_BYTES) {
-                            error = "$name is larger than 20 MB."
-                            return@forEach
-                        }
-                        val data = "data:$mime;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
-                        added += Attachment(name, mime, data, if (mime.startsWith("image/")) uri.toString() else null)
-                    } catch (e: Throwable) {
-                        error = e.friendlyMessage()
-                    }
-                }
-            }
+            val (added, error) = loadAttachmentsFromUris(context, uris)
             _composer.update { it.copy(attachments = it.attachments + added, attaching = false, attachError = error) }
         }
     }
@@ -143,8 +113,44 @@ class ChatViewModel(
     override fun onCleared() {
         workspace.release(controller.key)
     }
+}
 
-    private companion object {
-        const val MAX_BYTES = 20L * 1024 * 1024
+private const val MAX_ATTACHMENT_BYTES = 20L * 1024 * 1024
+
+internal suspend fun loadAttachmentsFromUris(
+    context: Context,
+    uris: List<Uri>,
+): Pair<List<Attachment>, String?> {
+    val added = mutableListOf<Attachment>()
+    var error: String? = null
+    withContext(Dispatchers.IO) {
+        uris.forEach { uri ->
+            try {
+                val resolver = context.contentResolver
+                val mime = resolver.getType(uri) ?: "application/octet-stream"
+                var name = "attachment"
+                var size = -1L
+                resolver.query(uri, null, null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { name = c.getString(it) ?: name }
+                        c.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 }?.let { size = c.getLong(it) }
+                    }
+                }
+                if (size > MAX_ATTACHMENT_BYTES) {
+                    error = "$name is larger than 20 MB."
+                    return@forEach
+                }
+                val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return@forEach
+                if (bytes.size > MAX_ATTACHMENT_BYTES) {
+                    error = "$name is larger than 20 MB."
+                    return@forEach
+                }
+                val data = "data:$mime;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+                added += Attachment(name, mime, data, if (mime.startsWith("image/")) uri.toString() else null)
+            } catch (e: Throwable) {
+                error = e.friendlyMessage()
+            }
+        }
     }
+    return added to error
 }

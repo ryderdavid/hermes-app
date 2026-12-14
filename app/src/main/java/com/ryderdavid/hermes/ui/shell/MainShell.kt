@@ -1,5 +1,8 @@
 package com.ryderdavid.hermes.ui.shell
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -43,8 +46,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.ryderdavid.hermes.data.chat.Attachment
+import com.ryderdavid.hermes.core.model.ModelOption
+import com.ryderdavid.hermes.core.network.friendlyMessage
 import com.ryderdavid.hermes.data.extensions.Kickoffs
+import com.ryderdavid.hermes.data.models.ModelPicker
 import com.ryderdavid.hermes.ui.chat.Composer
+import com.ryderdavid.hermes.ui.chat.ModelSheet
+import com.ryderdavid.hermes.ui.chat.ModelsState
+import com.ryderdavid.hermes.ui.chat.loadAttachmentsFromUris
+import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -142,8 +155,8 @@ enum class AdjacentFabKind { None, NewChat, NewProject }
 /** 4-state morphing FAB for the slide-up compose bubble on Home & Chats. */
 enum class ComposeFabState { ClosedEmpty, OpenEmpty, OpenWithDraft, ClosedWithDraft }
 
-fun composeFabState(open: Boolean, draft: String): ComposeFabState {
-    val hasDraft = draft.isNotBlank()
+fun composeFabState(open: Boolean, draft: String, hasAttachments: Boolean = false): ComposeFabState {
+    val hasDraft = draft.isNotBlank() || hasAttachments
     return when {
         !open && !hasDraft -> ComposeFabState.ClosedEmpty
         open && !hasDraft -> ComposeFabState.OpenEmpty
@@ -222,6 +235,35 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
     var newProjectAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var quickComposeOpen by remember { mutableStateOf(false) }
     var quickDraft by remember { mutableStateOf(TextFieldValue()) }
+    var quickAttachments by remember { mutableStateOf<List<Attachment>>(emptyList()) }
+    var quickAttaching by remember { mutableStateOf(false) }
+    var quickModel by remember { mutableStateOf<ModelOption?>(null) }
+    var quickModels by remember { mutableStateOf(ModelsState()) }
+    var showQuickModels by remember { mutableStateOf(false) }
+    val defaultModel by workspace.defaultModel.collectAsStateWithLifecycle()
+    val subscriptionUsage by workspace.subscriptionUsage.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pickQuickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(8)) { uris ->
+        if (uris.isNotEmpty()) {
+            quickAttaching = true
+            scope.launch {
+                val (added, _) = loadAttachmentsFromUris(context, uris)
+                quickAttachments = quickAttachments + added
+                quickAttaching = false
+            }
+        }
+    }
+    val pickQuickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            quickAttaching = true
+            scope.launch {
+                val (added, _) = loadAttachmentsFromUris(context, uris)
+                quickAttachments = quickAttachments + added
+                quickAttaching = false
+            }
+        }
+    }
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomInset = when {
         isBar -> with(density) { barPx.toDp() }
@@ -287,26 +329,60 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                                 Composer(
                                     text = quickDraft,
                                     onTextChange = { quickDraft = it },
-                                    attachments = emptyList(),
-                                    attaching = false,
+                                    attachments = quickAttachments,
+                                    attaching = quickAttaching,
                                     running = false,
-                                    canSend = quickDraft.text.isNotBlank(),
+                                    canSend = quickDraft.text.isNotBlank() || quickAttachments.isNotEmpty(),
                                     sendOnEnter = false,
-                                    modelLabel = null,
-                                    modelProvider = null,
+                                    modelLabel = ModelPicker.pillLabel(
+                                        quickModel,
+                                        ModelPicker.defaultName(defaultModel, quickModels.providers),
+                                    ),
+                                    modelProvider = ModelPicker.pillProvider(quickModel, defaultModel),
+                                    subscriptionUsage = subscriptionUsage?.forProvider(
+                                        ModelPicker.pillProvider(quickModel, defaultModel),
+                                    ),
                                     onSend = {
                                         val prompt = quickDraft.text.trim()
-                                        if (prompt.isNotEmpty()) {
+                                        if (prompt.isNotEmpty() || quickAttachments.isNotEmpty()) {
+                                            val attachmentsToSend = quickAttachments
+                                            val modelToUse = quickModel
                                             quickDraft = TextFieldValue()
+                                            quickAttachments = emptyList()
                                             quickComposeOpen = false
-                                            backStack.add(ChatRoute(kickoff = Kickoffs.put(prompt, null)))
+                                            backStack.add(
+                                                ChatRoute(
+                                                    kickoff = Kickoffs.put(
+                                                        prompt = prompt,
+                                                        model = modelToUse,
+                                                        attachments = attachmentsToSend,
+                                                    ),
+                                                ),
+                                            )
                                         }
                                     },
                                     onStop = {},
-                                    onPickImages = {},
-                                    onPickFiles = {},
-                                    onRemoveAttachment = {},
-                                    onOpenModels = {},
+                                    onPickImages = {
+                                        pickQuickImages.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                        )
+                                    },
+                                    onPickFiles = { pickQuickFiles.launch(arrayOf("*/*")) },
+                                    onRemoveAttachment = { a -> quickAttachments = quickAttachments - a },
+                                    onOpenModels = {
+                                        showQuickModels = true
+                                        if (quickModels.providers.isEmpty() && !quickModels.loading) {
+                                            quickModels = ModelsState(loading = true)
+                                            scope.launch {
+                                                quickModels = try {
+                                                    ModelsState(providers = workspace.modelProviders())
+                                                } catch (e: Throwable) {
+                                                    if (e is kotlinx.coroutines.CancellationException) throw e
+                                                    ModelsState(error = e.friendlyMessage())
+                                                }
+                                            }
+                                        }
+                                    },
                                     listening = false,
                                     folded = false,
                                     onUnfold = {},
@@ -364,7 +440,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                             }
                             when (fabKind) {
                                 AdjacentFabKind.NewChat -> {
-                                    val fabState = composeFabState(quickComposeOpen, quickDraft.text)
+                                    val fabState = composeFabState(quickComposeOpen, quickDraft.text, quickAttachments.isNotEmpty())
                                     val isOpenState = fabState == ComposeFabState.OpenEmpty || fabState == ComposeFabState.OpenWithDraft
                                     val corner by animateDpAsState(
                                         targetValue = if (isOpenState) 20.dp else 29.dp,
@@ -414,5 +490,14 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                 }
             }
         }
+    }
+    if (showQuickModels) {
+        ModelSheet(
+            state = quickModels,
+            selected = quickModel,
+            onSelect = { quickModel = it; showQuickModels = false },
+            onDismiss = { showQuickModels = false },
+            title = "Model for the new chat",
+        )
     }
 }

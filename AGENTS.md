@@ -23,6 +23,10 @@ bd close <id>         # Complete work
 bd dolt push          # Push beads data to remote
 ```
 
+## UI Interaction Testing Rule
+
+Every new or modified interactive Android Compose UI element (buttons, pills, menus, sheets, pickers, FABs, composers) MUST have a Compose UI interaction test (`createComposeRule()` with Robolectric under `app/src/test/`) that renders the composable, performs the real click/tap, and asserts the expected callback, sheet, or launcher fires. Pure-function unit tests alone are not sufficient for UI changes, and no-op `{}` click handlers on visible controls are forbidden.
+
 ## Non-Interactive Shell Commands
 
 **ALWAYS use non-interactive flags** with file operations to avoid hanging on confirmation prompts.
