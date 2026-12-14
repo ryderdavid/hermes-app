@@ -59,11 +59,11 @@ class BubbleBarDockTest {
         assertEquals(1f, scrim.alphaStops.last().second, 0.001f)
     }
 
-    @Test fun adjacentNewChatFabShowsOnHomeAndChatsOnly() {
-        assertTrue(shouldShowAdjacentNewChatFab(HomeRoute))
-        assertTrue(shouldShowAdjacentNewChatFab(ChatsRoute))
-        assertFalse(shouldShowAdjacentNewChatFab(ProjectsRoute))
-        assertFalse(shouldShowAdjacentNewChatFab(MoreRoute))
+    @Test fun adjacentFabMatchesEachTopLevelTab() {
+        assertEquals(AdjacentFabKind.NewChat, adjacentFabKind(HomeRoute))
+        assertEquals(AdjacentFabKind.NewChat, adjacentFabKind(ChatsRoute))
+        assertEquals(AdjacentFabKind.NewProject, adjacentFabKind(ProjectsRoute))
+        assertEquals(AdjacentFabKind.None, adjacentFabKind(MoreRoute))
     }
 
     @Test fun chatListBottomPaddingClearsComposerAndActionRow() {

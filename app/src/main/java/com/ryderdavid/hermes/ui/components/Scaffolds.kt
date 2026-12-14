@@ -95,6 +95,9 @@ val LocalBottomBarInset = compositionLocalOf { 0.dp }
 /** True when MainShell is rendering the floating bottom bubble bar (phone layout). */
 val LocalHasFloatingBottomBar = compositionLocalOf { false }
 
+/** Registers a callback for the adjacent New Project FAB on the Projects tab. */
+val LocalNewProjectAction = compositionLocalOf<(() -> Unit) -> Unit> { {} }
+
 /** Registers a top-level screen's FAB to dock beside the floating bubble bar. */
 val LocalTopLevelFabHost = compositionLocalOf<((@Composable () -> Unit)?) -> Unit> { {} }
 

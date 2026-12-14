@@ -136,13 +136,18 @@ fun ProjectsScreen(onNavigate: (NavKey) -> Unit) {
     val allFavorites by favoriteStore.favorites.collectAsStateWithLifecycle()
     val favoriteIds = allFavorites[workspace.connection.id].orEmpty()
 
+    val hasFloatingBar = com.ryderdavid.hermes.ui.components.LocalHasFloatingBottomBar.current
+    val registerNewProject = com.ryderdavid.hermes.ui.components.LocalNewProjectAction.current
+    androidx.compose.runtime.LaunchedEffect(registerNewProject) {
+        registerNewProject { creating = true }
+    }
     HermesScaffold(
         title = "Projects",
         topLevel = true,
         leading = { com.ryderdavid.hermes.ui.components.TabHeaderIcon(FluentIcons.FolderFilled) },
         actions = { ServerMenuButton(onNavigate) },
         floatingActionButton = {
-            if (supported) {
+            if (supported && !hasFloatingBar) {
                 HermesExtendedFab("New project", FluentIcons.FolderAddFilled, { creating = true })
             }
         },

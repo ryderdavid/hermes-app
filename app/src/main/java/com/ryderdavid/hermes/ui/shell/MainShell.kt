@@ -117,8 +117,16 @@ fun bottomBubbleScrimSpec(barAreaDp: Float, navInsetDp: Float): BottomBubbleScri
     )
 }
 
+enum class AdjacentFabKind { None, NewChat, NewProject }
+
+fun adjacentFabKind(route: TopLevel): AdjacentFabKind = when (route) {
+    HomeRoute, ChatsRoute -> AdjacentFabKind.NewChat
+    ProjectsRoute -> AdjacentFabKind.NewProject
+    else -> AdjacentFabKind.None
+}
+
 fun shouldShowAdjacentNewChatFab(route: TopLevel): Boolean =
-    route == HomeRoute || route == ChatsRoute
+    adjacentFabKind(route) == AdjacentFabKind.NewChat
 
 /** The back stack always starts at Home; another tab sits on top of it, so Back returns Home. */
 fun NavBackStack<NavKey>.selectTopLevel(route: TopLevel) {
@@ -178,6 +186,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
     val density = LocalDensity.current
     var barPx by remember { mutableIntStateOf(0) }
     var topLevelFab by remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
+    var newProjectAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomInset = when {
         isBar -> with(density) { barPx.toDp() }
@@ -203,10 +212,11 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                 LocalBottomBarInset provides bottomInset,
                 com.ryderdavid.hermes.ui.components.LocalHasFloatingBottomBar provides isBar,
                 com.ryderdavid.hermes.ui.components.LocalTopLevelFabHost provides { topLevelFab = it },
+                com.ryderdavid.hermes.ui.components.LocalNewProjectAction provides { newProjectAction = it },
             ) { HermesNavDisplay(backStack) }
             if (isBar) {
-                val showNewChatFab = shouldShowAdjacentNewChatFab(current)
-                val spec = bubbleBarLayoutSpec(hasAdjacentFab = showNewChatFab)
+                val fabKind = adjacentFabKind(current)
+                val spec = bubbleBarLayoutSpec(hasAdjacentFab = fabKind != AdjacentFabKind.None)
                 val barAreaDp = with(density) { barPx.toDp() }
                 val scrimSpec = bottomBubbleScrimSpec(barAreaDp.value, navInset.value)
                 val surface = MaterialTheme.colorScheme.surface
@@ -274,8 +284,8 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                                 }
                             }
                         }
-                        if (showNewChatFab) {
-                            FloatingActionButton(
+                        when (fabKind) {
+                            AdjacentFabKind.NewChat -> FloatingActionButton(
                                 onClick = { backStack.add(ChatRoute()) },
                                 shape = CircleShape,
                                 containerColor = MaterialTheme.colorScheme.primary,
@@ -284,6 +294,16 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                             ) {
                                 Icon(FluentIcons.ChatAddFilled, contentDescription = "New chat")
                             }
+                            AdjacentFabKind.NewProject -> FloatingActionButton(
+                                onClick = { newProjectAction?.invoke() },
+                                shape = CircleShape,
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(spec.fabSizeDp.dp),
+                            ) {
+                                Icon(FluentIcons.FolderAddFilled, contentDescription = "New project")
+                            }
+                            AdjacentFabKind.None -> Unit
                         }
                     }
                 }
