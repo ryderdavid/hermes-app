@@ -80,51 +80,63 @@ fun toolIcon(tool: ToolActivity): ImageVector {
 }
 
 /**
- * A run of tool calls: collapsed to one summary row once the step is done,
- * expanded while it runs. Rows are segmented (M3E list grouping) and open a
- * detail sheet.
+ * A run of tool calls: completed calls stay collapsed in one summary row,
+ * while any active (running) calls appear below it in the chronology and join
+ * the fold once they complete. Tapping the summary row expands all calls.
  */
 @Composable
 fun ToolGroup(item: TranscriptItem.Tools, modifier: Modifier = Modifier) {
     if (item.tools.isEmpty()) return
-    val running = item.tools.any { it.state == ToolState.Running }
-    val failed = item.tools.count { it.state == ToolState.Failed }
     var expanded by rememberSaveable(item.key) { mutableStateOf(false) }
-    val showRows = running || expanded || item.tools.size == 1
+    val showAll = expanded || item.tools.size == 1
     var detail by remember { mutableStateOf<ToolActivity?>(null) }
 
     Column(modifier.fillMaxWidth().animateContentSize()) {
-        if (!showRows) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = MaterialTheme.shapes.extraLarge,
-                modifier = Modifier.clip(MaterialTheme.shapes.extraLarge).clickable { expanded = true },
-            ) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Build, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
-                    Spacer(Modifier.size(10.dp))
-                    Text(
-                        "Used ${item.tools.size} tools" + if (failed > 0) " · $failed failed" else "",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.size(4.dp))
-                    Icon(Icons.Rounded.ExpandMore, "Show tools", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        } else {
+        if (showAll) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 item.tools.forEachIndexed { index, tool ->
                     ToolRow(tool, segmentShape(index, item.tools.size, outer = 20, inner = 4)) { detail = tool }
                 }
             }
-            if (expanded && !running && item.tools.size > 1) {
+            if (expanded && item.tools.size > 1) {
                 Text(
                     "Hide",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.clip(MaterialTheme.shapes.small).clickable { expanded = false }.padding(8.dp),
                 )
+            }
+        } else {
+            val completed = item.tools.filter { it.state != ToolState.Running }
+            val active = item.tools.filter { it.state == ToolState.Running }
+            if (completed.isNotEmpty()) {
+                val completedFailed = completed.count { it.state == ToolState.Failed }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = MaterialTheme.shapes.extraLarge,
+                    modifier = Modifier.clip(MaterialTheme.shapes.extraLarge).clickable { expanded = true },
+                ) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Build, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
+                        Spacer(Modifier.size(10.dp))
+                        Text(
+                            "Used ${completed.size} tool${if (completed.size == 1) "" else "s"}" +
+                                if (completedFailed > 0) " · $completedFailed failed" else "",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.size(4.dp))
+                        Icon(Icons.Rounded.ExpandMore, "Show tools", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            if (active.isNotEmpty()) {
+                if (completed.isNotEmpty()) Spacer(Modifier.size(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    active.forEachIndexed { index, tool ->
+                        ToolRow(tool, segmentShape(index, active.size, outer = 20, inner = 4)) { detail = tool }
+                    }
+                }
             }
         }
     }
