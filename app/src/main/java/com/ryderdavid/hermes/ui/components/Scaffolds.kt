@@ -92,6 +92,29 @@ val LocalHeaderInset = compositionLocalOf { 0.dp }
  */
 val LocalBottomBarInset = compositionLocalOf { 0.dp }
 
+/** True when MainShell is rendering the floating bottom bubble bar (phone layout). */
+val LocalHasFloatingBottomBar = compositionLocalOf { false }
+
+/** Registers a top-level screen's FAB to dock beside the floating bubble bar. */
+val LocalTopLevelFabHost = compositionLocalOf<((@Composable () -> Unit)?) -> Unit> { {} }
+
+/**
+ * Concave edge-dissolve alpha stops for [HeaderScrim], matching [SoftEdge]'s tight
+ * falloff so scrolling content stays crisp right up to the header pill edge.
+ */
+fun headerScrimAlphaStops(solidDp: Float, fadeDp: Float, isDark: Boolean): List<Pair<Float, Float>> {
+    val total = solidDp + fadeDp
+    val stop = if (total > 0f) (solidDp / total).coerceIn(0f, 1f) else 0f
+    val mid = (stop + 1f) * 0.5f
+    val midAlpha = if (isDark) 0.22f else 0.38f
+    return listOf(
+        0f to 1f,
+        stop to 1f,
+        mid to midAlpha,
+        1f to 0f,
+    )
+}
+
 /** Where a soft edge starts: 45% surface in light theme, 30% in dark (a dark fade over lighter cards reads as a shadow). */
 @Composable
 fun softEdgeAlpha(): Float = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) 0.30f else 0.45f
@@ -361,9 +384,17 @@ private fun TopLevelScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val bottom = LocalBottomBarInset.current
+    val hasFloatingBar = LocalHasFloatingBottomBar.current
+    val fabHost = LocalTopLevelFabHost.current
+    androidx.compose.runtime.DisposableEffect(hasFloatingBar, floatingActionButton) {
+        if (hasFloatingBar) fabHost(floatingActionButton)
+        onDispose { if (hasFloatingBar) fabHost(null) }
+    }
     Scaffold(
         modifier = modifier,
-        floatingActionButton = { Box(Modifier.padding(bottom = bottom)) { floatingActionButton() } },
+        floatingActionButton = {
+            if (!hasFloatingBar) Box(Modifier.padding(bottom = bottom)) { floatingActionButton() }
+        },
         snackbarHost = { HermesSnackbarHost(snackbarHostState, Modifier.padding(bottom = bottom)) },
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
@@ -456,15 +487,18 @@ fun FloatingHeaderRow(
 @Composable
 fun HeaderScrim(statusTop: Dp, opacity: androidx.compose.ui.unit.Density.() -> Float) {
     val surface = MaterialTheme.colorScheme.surface
-    val height = statusTop + HeaderTopGap + PillHeight + 36.dp
-    val solid = statusTop / height
-    val soft = (statusTop + HeaderTopGap + PillHeight * 0.6f) / height
+    val isDark = surface.luminance() < 0.5f
+    val solid = statusTop + HeaderTopGap + PillHeight
+    val height = solid + SoftEdgeLength
+    val stops = headerScrimAlphaStops(solid.value, SoftEdgeLength.value, isDark)
+        .map { (pos, alpha) -> pos to surface.copy(alpha = alpha) }
+        .toTypedArray()
     Box(
         Modifier
             .fillMaxWidth()
             .height(height)
             .graphicsLayer { alpha = opacity() }
-            .background(Brush.verticalGradient(0f to surface, solid to surface, soft to surface.copy(alpha = 0.88f), 1f to surface.copy(alpha = 0f))),
+            .background(Brush.verticalGradient(*stops)),
     )
 }
 

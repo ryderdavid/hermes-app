@@ -164,7 +164,11 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
             ServerMenuButton(onNavigate)
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { onNavigate(ChatRoute()) }) { Icon(FluentIcons.ChatAddFilled, "New chat") }
+            FloatingActionButton(
+                onClick = { onNavigate(ChatRoute()) },
+                shape = androidx.compose.foundation.shape.CircleShape,
+                modifier = Modifier.size(58.dp),
+            ) { Icon(FluentIcons.ChatAddFilled, "New chat") }
         },
     ) { padding ->
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { sessions ->

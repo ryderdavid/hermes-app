@@ -1,16 +1,18 @@
 package com.ryderdavid.hermes.ui.shell
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -18,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ryderdavid.hermes.ui.components.LocalBottomBarInset
 import com.ryderdavid.hermes.ui.components.SoftEdge
@@ -63,6 +67,27 @@ private val destinations = listOf(
     Destination(ChatsRoute, "Chats", FluentIcons.ChatRegular, FluentIcons.ChatFilled),
     Destination(ProjectsRoute, "Projects", FluentIcons.FolderRegular, FluentIcons.FolderFilled),
     Destination(MoreRoute, "More", FluentIcons.MoreRegular, FluentIcons.MoreFilled),
+)
+
+/** Layout contract for the floating bottom bubble bar and optional adjacent FAB. */
+data class BubbleBarLayoutSpec(
+    val showLabels: Boolean,
+    val collapsesOnScroll: Boolean,
+    val barHeightDp: Int,
+    val fabBesideBar: Boolean,
+    val fabStackedAboveBar: Boolean,
+    val fabSizeDp: Int,
+    val dockGapDp: Int,
+)
+
+fun bubbleBarLayoutSpec(hasAdjacentFab: Boolean): BubbleBarLayoutSpec = BubbleBarLayoutSpec(
+    showLabels = false,
+    collapsesOnScroll = false,
+    barHeightDp = 58,
+    fabBesideBar = hasAdjacentFab,
+    fabStackedAboveBar = false,
+    fabSizeDp = 58,
+    dockGapDp = 12,
 )
 
 /** The back stack always starts at Home; another tab sits on top of it, so Back returns Home. */
@@ -122,6 +147,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
     // display keeps its state when the bar comes and goes.
     val density = LocalDensity.current
     var barPx by remember { mutableIntStateOf(0) }
+    var topLevelFab by remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomInset = when {
         isBar -> with(density) { barPx.toDp() }
@@ -143,38 +169,69 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
         },
     ) {
         Box(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalBottomBarInset provides bottomInset) { HermesNavDisplay(backStack) }
+            CompositionLocalProvider(
+                LocalBottomBarInset provides bottomInset,
+                com.ryderdavid.hermes.ui.components.LocalHasFloatingBottomBar provides isBar,
+                com.ryderdavid.hermes.ui.components.LocalTopLevelFabHost provides { topLevelFab = it },
+            ) { HermesNavDisplay(backStack) }
             if (isBar) {
-                // Measure only the pill (with its margins and the navigation inset), never this
+                val spec = bubbleBarLayoutSpec(hasAdjacentFab = topLevelFab != null)
+                // Measure only the dock row (with its margins and the navigation inset), never this
                 // Box: the Box also holds the SoftEdge, whose height is derived from barPx, so
                 // measuring the Box made the edge grow each frame until it covered the screen.
                 Box(Modifier.align(Alignment.BottomCenter)) {
                     SoftEdge(solid = with(density) { barPx.toDp() }, fromTop = false)
-                    androidx.compose.material3.Surface(
-                        shape = androidx.compose.foundation.shape.CircleShape,
-                        color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
-                        shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
-                        border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spec.dockGapDp.dp),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .onSizeChanged { barPx = it.height }
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
                             .padding(bottom = navInset),
                     ) {
-                        NavigationBar(
-                            containerColor = Color.Transparent,
-                            tonalElevation = 0.dp,
-                            windowInsets = WindowInsets(0, 0, 0, 0),
+                        androidx.compose.material3.Surface(
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
+                            shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
+                            border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
+                            modifier = Modifier
+                                .weight(1f, fill = true)
+                                .height(spec.barHeightDp.dp),
                         ) {
-                            destinations.forEach { d ->
-                                NavigationBarItem(
-                                    selected = d.route == current,
-                                    onClick = { onSelect(d) },
-                                    icon = { icon(d) },
-                                    label = { Text(d.label) },
-                                )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 6.dp),
+                            ) {
+                                destinations.forEach { d ->
+                                    val selected = d.route == current
+                                    androidx.compose.material3.Surface(
+                                        onClick = { onSelect(d) },
+                                        shape = androidx.compose.foundation.shape.CircleShape,
+                                        color = if (selected) {
+                                            androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                        contentColor = if (selected) {
+                                            androidx.compose.material3.MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(46.dp)
+                                            .semantics { contentDescription = d.label },
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) { icon(d) }
+                                    }
+                                }
                             }
                         }
+                        topLevelFab?.let { fab -> fab() }
                     }
                 }
             }
