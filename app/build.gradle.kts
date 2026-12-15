@@ -44,8 +44,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // The release steps bump these two lines; a dev build's name is derived from versionName.
-        versionCode = 88
-        versionName = "3.0.0-compose.88"
+        versionCode = 89
+        versionName = "3.0.0-compose.89"
         // Which channel this build is on, and for a dev-channel build its number and issue.
         buildConfigField("String", "CHANNEL", "\"main\"")
         buildConfigField("int", "DEV_BUILD", "0")
