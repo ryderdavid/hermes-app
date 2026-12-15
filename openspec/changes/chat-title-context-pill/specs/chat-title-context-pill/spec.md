@@ -1,0 +1,42 @@
+## ADDED Requirements
+
+### Requirement: Chat menu opens below the title pill
+The chat menu SHALL open below the title pill and SHALL NOT cover it, including when the keyboard was open at the tap.
+
+#### Scenario: Keyboard open
+- **WHEN** the owner taps the title pill while the keyboard is open
+- **THEN** the keyboard closes and the menu opens below the pill, with the whole pill visible
+
+#### Scenario: Short window
+- **WHEN** the menu is taller than the room below the pill
+- **THEN** the menu is limited to that room and scrolls
+
+### Requirement: Title pill shows where the chat works
+The title pill's second line SHALL show the project folder, the git branch or worktree name, and the beads the chat has claimed, and SHALL NOT show the model, the context share, or a working timer.
+
+#### Scenario: Chat in a worktree with a claimed bead
+- **WHEN** the chat's folder is a linked git worktree on branch `fix/x` and the chat ran `bd update hermes-app-1 --claim`
+- **THEN** the second line shows the folder, the worktree's branch, and one bead `hermes-app-1` while that bead is not closed
+
+#### Scenario: No git, no bridge
+- **WHEN** the folder is not a git repository and the beads bridge is absent
+- **THEN** the second line shows only the folder
+
+#### Scenario: Connection problem
+- **WHEN** the socket is reconnecting
+- **THEN** the second line shows "Reconnecting" first, then the folder
+
+### Requirement: Model pill context ring and cap dot
+The composer's model pill SHALL show context left as a ring around the provider icon and subscription usage as a dot that appears only from 75% used.
+
+#### Scenario: Healthy
+- **WHEN** 66% of context is left and 42% of the subscription is used
+- **THEN** the ring is two thirds full in the primary colour and no dot shows
+
+#### Scenario: Near the cap
+- **WHEN** 82% of the subscription is used
+- **THEN** a warning-coloured dot shows after the model name; from 90% it is error-coloured
+
+#### Scenario: Low context
+- **WHEN** 18% of context is left
+- **THEN** the ring takes the warning colour; at 10% or less, the error colour
