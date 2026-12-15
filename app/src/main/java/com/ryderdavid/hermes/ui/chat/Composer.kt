@@ -188,9 +188,19 @@ fun Composer(
     ) {
         if (isFolded) {
             Row(
+                // The whole pill takes the tap (the Surface clips the ripple to CircleShape);
+                // attach, mic and send keep their own taps.
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
+                    .clickable(
+                        interactionSource = null,
+                        indication = com.ryderdavid.hermes.ui.components.sparkleRipple(),
+                        onClickLabel = "Expand composer",
+                    ) {
+                        focusOnUnfold = true
+                        onUnfold()
+                    }
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -200,10 +210,6 @@ fun Composer(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .clickable(onClickLabel = "Expand composer") {
-                            focusOnUnfold = true
-                            onUnfold()
-                        }
                         .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
