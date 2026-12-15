@@ -195,7 +195,7 @@ class Workspace(
         scope.launch {
             runCatching { androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentStateFlow }.getOrNull()
                 ?.map { it.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) }?.distinctUntilChanged()
-                ?.collect { front -> if (front) devLoop.refreshOffers() }
+                ?.collect { front -> if (front) { devLoop.refreshOffers(); devLoop.refreshPending() } }
         }
         // Turn recovery: reopen chats whose turn was in flight when the app last died.
         com.ryderdavid.hermes.data.chat.recoverJournaledTurns(this)

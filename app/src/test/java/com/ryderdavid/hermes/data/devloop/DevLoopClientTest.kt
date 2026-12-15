@@ -58,6 +58,25 @@ class DevLoopClientTest {
         assertEquals("/api/plugins/dev-loop/offers/off_20261213143547_b575f7/refuse", server.takeRequest().path)
     }
 
+    @Test fun pendingAndStartBuild(): Unit = runBlocking {
+        server.enqueue(ok(pendingJson()))
+        val p = client.pending()
+        assertEquals(MAIN, p.main)
+        assertEquals(2, p.changes.size)
+        assertEquals("/api/plugins/dev-loop/pending", server.takeRequest().path)
+
+        server.enqueue(ok("""{"ok": true, "build": ${buildJson("building")}}""").setResponseCode(202))
+        assertEquals(BuildRunState.Building, client.startBuild("owner on Pixel 9")?.state)
+        val req = server.takeRequest()
+        assertEquals("POST", req.method)
+        assertEquals("/api/plugins/dev-loop/pending/build", req.path)
+        assertEquals("""{"by":"owner on Pixel 9"}""", req.body.readUtf8())
+
+        server.enqueue(ok("""{"ok": false, "error": "a build is already running", "build": ${buildJson("building")}}""").setResponseCode(409))
+        assertNull(client.startBuild("owner"))
+        assertEquals("/api/plugins/dev-loop/pending/build", server.takeRequest().path)
+    }
+
     @Test fun offersAndApkWithItsChecksumHeader() = runBlocking {
         server.enqueue(ok("""{"ok":true,"offers":[${offerJson()}]}"""))
         assertEquals(1, client.offers().size)

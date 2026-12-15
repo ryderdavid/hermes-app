@@ -72,11 +72,11 @@ class DevLoopTest {
         val custom = object : DevLoopSource by FakeDevLoop() {
             override suspend fun requestMessage(text: String) = "Server wording: $text"
         }
-        assertEquals("Server wording: fix it", DevLoop(custom, scope, RELEASE, "x") { null }.chatMessage("fix it"))
+        assertEquals("Server wording: fix it", DevLoop(custom, scope, RELEASE, "x", currentBoard = { null }).chatMessage("fix it"))
         val failing = object : DevLoopSource by FakeDevLoop() {
             override suspend fun requestMessage(text: String): String = throw java.io.IOException("down")
         }
-        assertEquals(requestMessage("fix it"), DevLoop(failing, scope, RELEASE, "x") { null }.chatMessage("fix it"))
+        assertEquals(requestMessage("fix it"), DevLoop(failing, scope, RELEASE, "x", currentBoard = { null }).chatMessage("fix it"))
     }
 
     @Test fun hiddenWhenThePluginIsAbsent() = runBlocking {
