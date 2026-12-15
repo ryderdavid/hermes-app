@@ -146,9 +146,20 @@ data class BottomBubbleScrimSpec(
     val alphaStops: List<Pair<Float, Float>>,
 )
 
-fun bottomBubbleScrimSpec(barAreaDp: Float, navInsetDp: Float): BottomBubbleScrimSpec {
-    val fadeHeight = barAreaDp * 0.6f + 16f
-    val solidFrom = if (fadeHeight > 0f) (1f - navInsetDp / fadeHeight).coerceIn(0.4f, 1f) else 1f
+fun bottomBubbleScrimSpec(
+    barAreaDp: Float,
+    navInsetDp: Float,
+    solidFloorDp: Float = navInsetDp,
+): BottomBubbleScrimSpec {
+    val hasAnchoredNav = solidFloorDp > navInsetDp
+    val fadeHeight = if (hasAnchoredNav) {
+        val composerPart = (barAreaDp - solidFloorDp).coerceAtLeast(0f)
+        solidFloorDp + composerPart * 0.85f
+    } else {
+        barAreaDp * 0.6f + 16f
+    }
+    val solidTarget = if (hasAnchoredNav) solidFloorDp + 8f else navInsetDp
+    val solidFrom = if (fadeHeight > 0f) (1f - solidTarget / fadeHeight).coerceIn(0.3f, 1f) else 1f
     return BottomBubbleScrimSpec(
         fadeHeightDp = fadeHeight,
         alphaStops = listOf(
@@ -363,7 +374,8 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
             if (showBottomDock) {
                 val spec = bubbleBarLayoutSpec(hasAdjacentFab = stackedFab != AdjacentFabKind.None)
                 val barAreaDp = with(density) { (if (top is ChatRoute) navRowPx else dockPx).toDp() }
-                val scrimSpec = bottomBubbleScrimSpec(barAreaDp.value, navInset.value)
+                val solidFloorDp = if (showNavRow) with(density) { navRowPx.toDp().value } else navInset.value
+                val scrimSpec = bottomBubbleScrimSpec(barAreaDp.value, navInset.value, solidFloorDp)
                 val surface = MaterialTheme.colorScheme.surface
                 val scrimStops = scrimSpec.alphaStops
                     .map { (pos, alpha) -> pos to surface.copy(alpha = alpha) }
@@ -477,7 +489,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .onSizeChanged { navRowPx = it.height },
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                containerColor = MaterialTheme.colorScheme.surface,
                                 tonalElevation = 0.dp,
                             ) {
                                 destinations.forEach { d ->

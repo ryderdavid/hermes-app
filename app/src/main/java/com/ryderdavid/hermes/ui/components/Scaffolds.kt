@@ -415,7 +415,7 @@ private fun TopLevelScaffold(
         val headerInset = statusTop + HeaderTopGap + PillHeight + 8.dp
         Box(Modifier.fillMaxSize()) {
             CompositionLocalProvider(LocalHeaderInset provides headerInset) { content(contentPadding) }
-            HeaderScrim(headerInset - 8.dp) { 1f }
+            HeaderScrim(statusTop) { 1f }
             FloatingHeaderRow(
                 navigationIcon = leading,
                 lead = { HeaderTitle(title, subtitle) },
