@@ -15,9 +15,14 @@ Review focus (each pinned by a test in its task):
 
 ## 1. Migration: everything on the phone is on main
 
-- [ ] 1.1 For each approved offer not on `main` (59, 62, 63, 65, 67, 68, 83, 84), list non-version-bump commits missing from `main` with `git cherry main <commit>`; record the list in a bead comment
-- [ ] 1.2 Merge each branch carrying real changes into `main` with `--no-ff` merge commits (resolve conflicts in a worktree), run the app checks, commit
-- [ ] 1.3 Verify: for every approved offer, `git cherry main <commit>` prints only version-bump commits
+- [x] 1.1 For each approved offer not on `main` (59, 62, 63, 65, 67, 68, 83, 84), list non-version-bump commits missing from `main` with `git cherry main <commit>`; record the list in a bead comment
+- [x] 1.2 Merge each branch carrying real changes into `main` with `--no-ff` merge commits (resolve conflicts in a worktree), run the app checks, commit
+- [x] 1.3 Verify: for every approved offer, `git cherry main <commit>` prints only version-bump commits
+
+## 1b. Plugin follow-up: pending lists only what the phone lacks
+
+- [ ] 1b.1 Test + fix `Pending.view()`: skip a first-parent merge whose second parent is an ancestor of the base offer's commit (already on the phone)
+- [ ] 1b.2 Test + fix `Pending.view()`: skip commits that change nothing under `app/`, `push-fcm/`, `gradle/`, `*.gradle.kts`, `gradle.properties` (spec/beads-only commits are not app changes and must not raise a card)
 
 ## 2. Plugin: merge tool (`devloop/merges.py`)
 
