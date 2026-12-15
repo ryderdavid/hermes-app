@@ -158,8 +158,8 @@ fun bottomBubbleScrimSpec(
     } else {
         barAreaDp * 0.6f + 16f
     }
-    val solidTarget = if (hasAnchoredNav) solidFloorDp + 8f else navInsetDp
-    val solidFrom = if (fadeHeight > 0f) (1f - solidTarget / fadeHeight).coerceIn(0.3f, 1f) else 1f
+    val solidTarget = if (hasAnchoredNav) solidFloorDp + 24f else navInsetDp
+    val solidFrom = if (fadeHeight > 0f) (1f - solidTarget / fadeHeight).coerceIn(0.05f, 1f) else 1f
     return BottomBubbleScrimSpec(
         fadeHeightDp = fadeHeight,
         alphaStops = listOf(

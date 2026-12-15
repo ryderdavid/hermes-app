@@ -66,10 +66,10 @@ class BubbleBarDockTest {
 
     @Test fun bottomBubbleScrimFoldsCleanlyAboveAnchoredNavBar() {
         val scrim = bottomBubbleScrimSpec(barAreaDp = 172f, navInsetDp = 24f, solidFloorDp = 104f)
-        assertTrue("Scrim must cover the nav bar and composer gap", scrim.fadeHeightDp > 112f)
+        assertTrue("Scrim must cover the nav bar and composer gap", scrim.fadeHeightDp > 128f)
         assertTrue("Scrim must remain shorter than full dock so cards fold under composer", scrim.fadeHeightDp < 172f)
         val solidStartDpFromBottom = scrim.fadeHeightDp * (1f - scrim.alphaStops[2].first)
-        assertTrue("Scrim must be solid across nav bar + 8dp composer gap", solidStartDpFromBottom >= 111.9f)
+        assertTrue("Scrim must be solid across nav bar + composer bottom edge", solidStartDpFromBottom >= 127.9f)
     }
 
     @Test fun adjacentFabMatchesEachTopLevelTab() {
