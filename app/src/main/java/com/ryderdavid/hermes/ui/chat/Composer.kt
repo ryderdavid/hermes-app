@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -115,6 +116,8 @@ fun Composer(
     launcher: Boolean = false,
     placeholder: String = "Message Hermes",
     subscriptionUsage: com.ryderdavid.hermes.data.usage.ProviderUsage? = null,
+    visualMode: Boolean? = null,
+    onToggleVisualMode: (() -> Unit)? = null,
 ) {
     val isFolded = folded && !listening
     val showStop = running && !canSend
@@ -330,7 +333,17 @@ fun Composer(
                 // is measured last, so the buttons keep their size and the pill gets the rest,
                 // ellipsizing the model name when space runs short.
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    ModelPill(modelLabel, modelProvider, compact = onOpenStarters != null, subscriptionUsage = subscriptionUsage, onOpenModels = onOpenModels)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(Modifier.weight(1f, fill = false)) {
+                            ModelPill(modelLabel, modelProvider, compact = onOpenStarters != null || visualMode != null, subscriptionUsage = subscriptionUsage, onOpenModels = onOpenModels)
+                        }
+                        if (visualMode != null && onToggleVisualMode != null) {
+                            VisualModePill(enabled = visualMode, onClick = onToggleVisualMode)
+                        }
+                    }
                 }
                 voiceInput?.invoke()
                 FilledIconButton(
@@ -353,6 +366,40 @@ fun Composer(
  * is always ready to type in.
  */
 internal fun composerFolds(chatFolded: Boolean, inWorkspace: Boolean): Boolean = chatFolded && !inWorkspace
+
+/** Compact pill toggling visual-first answers (defaults ON on Home). */
+@Composable
+private fun VisualModePill(
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val bg = if (enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest
+    val fg = if (enabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = bg,
+        contentColor = fg,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.GridView,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = if (enabled) "Visual" else "Visual off",
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
 
 /** The model pill: "<short model> (default)" with its provider icon, optional bottom usage hairline, and inline cap countdown. */
 @Composable

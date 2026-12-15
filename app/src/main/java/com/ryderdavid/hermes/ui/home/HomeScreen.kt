@@ -61,7 +61,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Dashboard
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -149,9 +153,34 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
         com.ryderdavid.hermes.data.chat.Drafts.key(workspace.connection.id, "home"),
     )
     var composerFolded by rememberSaveable { mutableStateOf(true) }
+    var visualMode by rememberSaveable { mutableStateOf(true) }
     var listening by remember { mutableStateOf(false) }
     var startersOpen by remember { mutableStateOf(false) }
     var starterForm by remember { mutableStateOf<StarterEntry?>(null) }
+    val pluginApi = com.ryderdavid.hermes.ui.pluginui.rememberPluginUiApi()
+    var recentVisuals by remember(workspace.connection.id) {
+        mutableStateOf<List<com.ryderdavid.hermes.ui.artifacts.ArtifactEntry>>(emptyList())
+    }
+    var selectedCanvas by remember { mutableStateOf<com.ryderdavid.hermes.data.pluginui.AtlasCanvasSummary?>(null) }
+    var selectedRichCard by remember { mutableStateOf<com.ryderdavid.hermes.data.pluginui.RichCard?>(null) }
+    var loadingRichId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pluginApi) {
+        val combined = coroutineScope {
+            val c = async { pluginApi.atlasCanvases() }
+            val v = async { pluginApi.richViews() }
+            val canvases = c.await()
+            val views = v.await()
+            buildList<com.ryderdavid.hermes.ui.artifacts.ArtifactEntry> {
+                if (canvases is com.ryderdavid.hermes.data.pluginui.PluginFetch.Ok) {
+                    canvases.value.forEach { add(com.ryderdavid.hermes.ui.artifacts.ArtifactEntry.Canvas(it)) }
+                }
+                if (views is com.ryderdavid.hermes.data.pluginui.PluginFetch.Ok) {
+                    views.value.forEach { add(com.ryderdavid.hermes.ui.artifacts.ArtifactEntry.Rich(it)) }
+                }
+            }.sortedByDescending { it.updatedAt ?: "" }.take(4)
+        }
+        recentVisuals = combined
+    }
     // The model for the next chat started here; null is the gateway's default. It applies to one chat.
     var model by remember(workspace.connection.id) { mutableStateOf<ModelOption?>(null) }
     var models by remember(workspace.connection.id) { mutableStateOf(com.ryderdavid.hermes.ui.chat.ModelsState()) }
@@ -165,10 +194,11 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
     val focus = LocalFocusManager.current
     // A new chat that sends [prompt] as it opens, or holds it in its chat box to edit.
     val start: (String, Boolean) -> Unit = { prompt, send ->
+        val outgoing = if (send) VisualModePrompt.apply(prompt, visualMode) else prompt
         // The model picked here goes with the new chat either way: sent at once, or held to edit.
         onNavigate(
-            if (send) ChatRoute(kickoff = Kickoffs.put(prompt, model))
-            else ChatRoute(prefill = prompt, kickoff = model?.let { Kickoffs.put("", it, send = false) }),
+            if (send) ChatRoute(kickoff = Kickoffs.put(outgoing, model))
+            else ChatRoute(prefill = outgoing, kickoff = model?.let { Kickoffs.put("", it, send = false) }),
         )
         model = null
     }
@@ -278,29 +308,48 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                             }
                         }
                     }
+                    item(key = "knowledge-starters") {
+                        KnowledgeStartersSection(
+                            modifier = column,
+                            onPick = { starter ->
+                                text = TextFieldValue(starter.prefill, androidx.compose.ui.text.TextRange(starter.prefill.length))
+                                composerFolded = false
+                            },
+                        )
+                    }
+                    if (recentVisuals.isNotEmpty()) {
+                        item(key = "recent-visuals") {
+                            RecentVisualsSection(
+                                entries = recentVisuals,
+                                loadingRichId = loadingRichId,
+                                modifier = column,
+                                onSeeAll = { onNavigate(com.ryderdavid.hermes.ui.navigation.ArtifactsRoute) },
+                                onClick = { entry ->
+                                    when (entry) {
+                                        is com.ryderdavid.hermes.ui.artifacts.ArtifactEntry.Canvas -> selectedCanvas = entry.summary
+                                        is com.ryderdavid.hermes.ui.artifacts.ArtifactEntry.Rich -> {
+                                            loadingRichId = entry.summary.id
+                                            scope.launch {
+                                                val fetched = pluginApi.richCard(entry.summary.id)
+                                                loadingRichId = null
+                                                if (fetched is com.ryderdavid.hermes.data.pluginui.PluginFetch.Ok) {
+                                                    selectedRichCard = fetched.value
+                                                } else if (fetched is com.ryderdavid.hermes.data.pluginui.PluginFetch.Failed) {
+                                                    snackbar.showSnackbar(fetched.message)
+                                                }
+                                            }
+                                        }
+                                        is com.ryderdavid.hermes.ui.artifacts.ArtifactEntry.Review -> Unit
+                                    }
+                                },
+                            )
+                        }
+                    }
                     if (starters.isNotEmpty()) {
                         item(key = "starters") {
                             Column(column) {
                                 SectionTitle("Start something")
                                 StarterRow(starters, useStarter, onAll = { starterForm = null; startersOpen = true })
-                            }
-                        }
-                    }
-                    if (sessions.isEmpty() && attention.isEmpty()) {
-                        item(key = "empty") { WelcomeCard(column) { composerFolded = false } }
-                    } else {
-                        item(key = "recent") {
-                            ListGroup(column, title = "Pick up where you left off") {
-                                sessions.take(8).forEach { s ->
-                                    item(selected = openChat == s.id) {
-                                        GroupRow(
-                                            headline = s.displayTitle,
-                                            supporting = listOfNotNull(relativeTime(s.sortTime), s.model).joinToString(" · "),
-                                            icon = com.ryderdavid.hermes.ui.components.matchChatTopic(s.displayTitle)?.icon ?: FluentIcons.ChatRegular,
-                                            onClick = { onNavigate(ChatRoute(sessionId = s.id)) },
-                                        )
-                                    }
-                                }
                             }
                         }
                     }
@@ -392,7 +441,9 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                             },
                             onOpenStarters = if (starters.isNotEmpty()) { { starterForm = null; startersOpen = true } } else null,
                             launcher = true,
-                            placeholder = "Start a new chat",
+                            placeholder = "Ask anything or look something up…",
+                            visualMode = visualMode,
+                            onToggleVisualMode = { visualMode = !visualMode },
                             modifier = Modifier.widthIn(max = ReadableWidth.dp),
                         )
                     }
@@ -417,6 +468,177 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
             onDismiss = { startersOpen = false },
             initial = starterForm,
         )
+    }
+    selectedCanvas?.let { canvas ->
+        @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+        androidx.compose.material3.ModalBottomSheet(onDismissRequest = { selectedCanvas = null }) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text(canvas.title, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.size(12.dp))
+                com.ryderdavid.hermes.ui.pluginui.AtlasInlineCard(
+                    canvasId = canvas.id,
+                    revision = canvas.revision,
+                    raw = canvas.title,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.size(24.dp))
+            }
+        }
+    }
+    selectedRichCard?.let { card ->
+        @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+        androidx.compose.material3.ModalBottomSheet(onDismissRequest = { selectedRichCard = null }) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                com.ryderdavid.hermes.ui.pluginui.RichCardView(card = card, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.size(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun KnowledgeStartersSection(
+    modifier: Modifier = Modifier,
+    onPick: (KnowledgeStarter) -> Unit,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionTitle("Knowledge work")
+        DefaultKnowledgeStarters.chunked(2).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                row.forEach { starter ->
+                    val (badgeBg, badgeFg) = when (starter.tone) {
+                        KnowledgeStarterTone.Primary -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+                        KnowledgeStarterTone.Secondary -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+                        KnowledgeStarterTone.Tertiary -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+                    }
+                    Surface(
+                        onClick = { onPick(starter) },
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Surface(
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                                color = badgeBg,
+                                contentColor = badgeFg,
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(starter.icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    starter.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    starter.hint,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentVisualsSection(
+    entries: List<com.ryderdavid.hermes.ui.artifacts.ArtifactEntry>,
+    loadingRichId: String?,
+    modifier: Modifier = Modifier,
+    onSeeAll: () -> Unit,
+    onClick: (com.ryderdavid.hermes.ui.artifacts.ArtifactEntry) -> Unit,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("Recent visuals", style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.primary)
+            androidx.compose.material3.TextButton(onClick = onSeeAll) {
+                Text("See all")
+            }
+        }
+        entries.forEach { entry ->
+            val busy = entry is com.ryderdavid.hermes.ui.artifacts.ArtifactEntry.Rich && loadingRichId == entry.summary.id
+            val isCanvas = entry is com.ryderdavid.hermes.ui.artifacts.ArtifactEntry.Canvas
+            val badgeBg = if (isCanvas) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer
+            val badgeFg = if (isCanvas) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
+            Surface(
+                onClick = { onClick(entry) },
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Surface(
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                        color = badgeBg,
+                        contentColor = badgeFg,
+                        modifier = Modifier.size(38.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (busy) {
+                                LoadingIndicator(Modifier.size(18.dp))
+                            } else {
+                                Icon(
+                                    imageVector = if (isCanvas) Icons.Rounded.Dashboard else Icons.Rounded.AutoGraph,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            entry.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            entry.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Surface(
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Text(
+                            text = if (isCanvas) "Canvas" else "Card",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
