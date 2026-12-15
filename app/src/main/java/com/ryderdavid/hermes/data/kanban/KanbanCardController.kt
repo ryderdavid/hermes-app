@@ -28,6 +28,8 @@ data class KanbanCardState(
     val live: KanbanLiveMode = KanbanLiveMode.Off,
     val sending: Boolean = false,
     val stopping: Boolean = false,
+    /** A Resume, Retry, Mark done or Close in flight. */
+    val acting: Boolean = false,
     /** A comment or Stop that failed, for a snackbar. */
     val actionError: String? = null,
 ) {
@@ -190,9 +192,65 @@ class KanbanCardController(
 
     fun clearActionError() = _state.update { it.copy(actionError = null) }
 
+    /**
+     * Unblocks the card. A [note] is posted as a comment first, and the card is unblocked only
+     * once it posted, so the next run reads it ("Send & resume").
+     */
+    suspend fun resume(note: String? = null): Boolean = act {
+        val body = note?.trim().orEmpty()
+        if (body.isNotEmpty()) {
+            try {
+                source.comment(board, taskId, body)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                throw ActionFailed("Couldn't post the note, so the card was not resumed: ${e.friendlyMessage()}")
+            }
+        }
+        update(KanbanTaskUpdate(status = "ready"), "Couldn't resume the card")
+    }
+
+    /** Unblocks the card for another run; [model]/[provider] override the model of that run. */
+    suspend fun retry(model: String? = null, provider: String? = null): Boolean = act {
+        update(KanbanTaskUpdate(status = "ready", modelOverride = model, providerOverride = model?.let { provider }), "Couldn't retry the card")
+    }
+
+    suspend fun markDone(): Boolean = act {
+        update(KanbanTaskUpdate(status = "done", summary = DONE_SUMMARY), "Couldn't mark the card done")
+    }
+
+    /** Archives the card: it leaves the board. */
+    suspend fun closeCard(): Boolean = act { update(KanbanTaskUpdate(status = "archived"), "Couldn't close the card") }
+
+    private class ActionFailed(message: String) : Exception(message)
+
+    private suspend fun update(update: KanbanTaskUpdate, failure: String) {
+        try {
+            source.updateTask(board, taskId, update)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            throw ActionFailed("$failure: ${e.friendlyMessage()}")
+        }
+    }
+
+    private suspend fun act(block: suspend () -> Unit): Boolean {
+        if (_state.value.acting) return false
+        _state.update { it.copy(acting = true, actionError = null) }
+        return try {
+            block()
+            refresh()
+            true
+        } catch (e: ActionFailed) {
+            _state.update { it.copy(actionError = e.message) }
+            false
+        } finally {
+            _state.update { it.copy(acting = false) }
+        }
+    }
+
     fun close() = setVisible(false)
 
     companion object {
         const val STOP_REASON = "Stopped from the Hermes app"
+        const val DONE_SUMMARY = "Marked done from the Hermes app"
     }
 }
