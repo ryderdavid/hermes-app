@@ -1,7 +1,7 @@
 # chat-title-context-pill Specification
 
 ## Purpose
-TBD - created by archiving change chat-title-context-pill. Update Purpose after archive.
+The chat's title pill says where the chat works (project folder and git branch or worktree), opens its menu below the pill even when the keyboard is up, and the menu lists the beads the chat claimed; the composer's model pill shows context left as a ring and subscription use as a cap dot.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
 # live-session-status Specification
 
 ## Purpose
-TBD - created by archiving change live-session-status. Update Purpose after archive.
+The app shows a chat as working (animated mark, solid Live pill) or waiting on the owner wherever its turn runs, from its own chats merged with the gateway's live session status, and never marks an idle chat as Live.
 
 ## Requirements
 
