@@ -148,6 +148,12 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     LaunchedEffect(route.prefill) {
         route.prefill?.let(vm::initDraftIfEmpty)
     }
+    // "Work in chat" opened this chat for a bead: once it has a session, later taps reopen it.
+    LaunchedEffect(route.beadId, state.sessionId) {
+        val bead = route.beadId ?: return@LaunchedEffect
+        val sid = state.sessionId ?: return@LaunchedEffect
+        com.ryderdavid.hermes.data.chat.BeadChatLinks.installed.put(workspace.connection.id, bead, sid)
+    }
     // The field keeps its own value (with the keyboard's composing range); the
     // draft only stores text and cursor. See syncDraftField (hc-qsv).
     var text by remember(vm) { mutableStateOf(draft.toFieldValue()) }

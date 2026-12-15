@@ -136,9 +136,9 @@ Call-site paths are relative to `app/src/main/java/com/ryderdavid/hermes/`.
 
 | file:line | callee | known wrapper |
 |---|---|---|
-| `AppContainer.kt:49` | `assist.call(method, …)` | yes |
+| `AppContainer.kt:52` | `assist.call(method, …)` | yes |
 | `core/network/DashboardApi.kt:139` | `call(method, …)` | yes |
-| `core/network/DashboardApi.kt:234` | `call(method, …)` | yes |
+| `core/network/DashboardApi.kt:242` | `call(method, …)` | yes |
 | `core/network/GatewayApi.kt:36` | `request(path, …)` | yes |
 | `core/network/GatewaySocket.kt:284` | `call(method, …)` | yes |
 | `data/assist/AssistClient.kt:37` | `rpc(method, …)` | yes |
@@ -222,7 +222,7 @@ Call-site paths are relative to `app/src/main/java/com/ryderdavid/hermes/`.
 | dashboard :9120 | POST | `/api/providers/oauth/$providerId/start` | yes (POST) |  | `data/providers/ProviderAccounts.kt:72` |
 | dashboard :9120 | POST | `/api/providers/oauth/$providerId/submit` | yes (POST) |  | `data/providers/ProviderAccounts.kt:89` |
 | dashboard :9120 | DELETE | `/api/providers/oauth/sessions/$sessionId` | yes (DELETE) |  | `data/providers/ProviderAccounts.kt:96` |
-| dashboard :9120 | GET | `/api/sessions` | yes (GET) | 200 | `core/network/DashboardApi.kt:224` |
+| dashboard :9120 | GET | `/api/sessions` | yes (GET) | 200 | `core/network/DashboardApi.kt:232` |
 | dashboard :9120 | GET | `/api/sessions/search` | yes (GET) | 200 | `core/network/DashboardApi.kt:217` |
 | dashboard :9120 | GET | `/api/skills` | yes (GET) | 200 | `core/network/DashboardApi.kt:186` |
 | dashboard :9120 | POST | `/auth/password-login` | yes (POST) |  | `core/network/DashboardApi.kt:79` |

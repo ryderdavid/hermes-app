@@ -217,7 +217,15 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
         call("GET", "sessions/search", mapOf("q" to query, "limit" to 50), scoped = false)
             .listOrWrapped("results", "data").mapNotNull { o ->
                 val id = o.str("session_id", "id") ?: return@mapNotNull null
-                SearchHit(id, o.str("title"), o.str("snippet", "preview"), o.double("session_started", "started_at"))
+                SearchHit(
+                    id,
+                    o.str("title"),
+                    o.str("snippet", "preview"),
+                    o.double("session_started", "started_at"),
+                    lastActive = o.double("last_active"),
+                    source = o.str("source"),
+                    archived = o.bool("archived") ?: false,
+                )
             }
 
     suspend fun archivedSessions(offset: Int = 0): List<Session> =

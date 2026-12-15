@@ -2876,7 +2876,7 @@
   "forwarders": [
     {
       "file": "AppContainer.kt",
-      "line": 49,
+      "line": 52,
       "callee": "call",
       "receiver": "assist",
       "arg": "method",
@@ -2892,7 +2892,7 @@
     },
     {
       "file": "core/network/DashboardApi.kt",
-      "line": 234,
+      "line": 242,
       "callee": "call",
       "receiver": "",
       "arg": "method",
@@ -3178,7 +3178,7 @@
       "method": "GET",
       "path": "/api/sessions",
       "file": "core/network/DashboardApi.kt",
-      "line": 224,
+      "line": 232,
       "probe_path": "/api/sessions",
       "openapi": "/api/sessions",
       "exists": "yes (GET)",

@@ -124,6 +124,7 @@ fun BeadDetailSheet(
     onDismiss: () -> Unit,
     onWorkInChat: (ProjectBead) -> Unit,
     onRunInKanban: (ProjectBead) -> Unit,
+    openingChatBeadId: String? = null,
 ) {
     val currentId = beadStack.lastOrNull() ?: return
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -362,11 +363,18 @@ fun BeadDetailSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val openingChat = openingChatBeadId != null && openingChatBeadId == bead.id
                 FilledTonalButton(
-                    onClick = { onWorkInChat(bead) },
+                    onClick = { if (openingChatBeadId == null) onWorkInChat(bead) },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.Chat, null, modifier = Modifier.size(18.dp))
+                    if (openingChat) {
+                        Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                            LoadingIndicator(Modifier.size(18.dp))
+                        }
+                    } else {
+                        Icon(Icons.AutoMirrored.Rounded.Chat, null, modifier = Modifier.size(18.dp))
+                    }
                     Spacer(Modifier.width(8.dp))
                     Text("Work in chat", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

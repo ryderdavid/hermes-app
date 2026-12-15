@@ -46,7 +46,15 @@ data class Skill(val name: String, val enabled: Boolean, val description: String
 data class MemoryEntry(val target: String?, val content: String)
 
 @Immutable
-data class SearchHit(val sessionId: String, val title: String?, val snippet: String?, val startedAt: Double?)
+data class SearchHit(
+    val sessionId: String,
+    val title: String?,
+    val snippet: String?,
+    val startedAt: Double?,
+    val lastActive: Double? = null,
+    val source: String? = null,
+    val archived: Boolean = false,
+)
 
 @Immutable
 data class KeySlot(

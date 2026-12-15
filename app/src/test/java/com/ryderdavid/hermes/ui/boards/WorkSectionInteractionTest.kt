@@ -61,14 +61,20 @@ class WorkSectionInteractionTest {
         readAt = 0L,
     )
 
-    private fun show(stage: WorkStage?, wide: Boolean = false, submitting: String? = null) {
+    private fun show(stage: WorkStage?, wide: Boolean = false, submitting: String? = null, openingChat: String? = null) {
         composeRule.setContent {
             MaterialTheme {
                 LazyColumn {
-                    boardSection(state = state, stage = stage, wide = wide, now = 240_000L, actions = actions, submittingBeadId = submitting)
+                    boardSection(state = state, stage = stage, wide = wide, now = 240_000L, actions = actions, submittingBeadId = submitting, openingChatBeadId = openingChat)
                 }
             }
         }
+    }
+
+    @Test fun workInChatKeepsItsLabelAndIgnoresTapsWhileItLooks() {
+        show(WorkStage.UpNext, openingChat = "app-next")
+        composeRule.onNodeWithText("Work in chat").assertExists().performClick()
+        assertEquals(emptyList<String>(), log)
     }
 
     @Test fun thereIsOneWorkListAndNoSwitcher() {

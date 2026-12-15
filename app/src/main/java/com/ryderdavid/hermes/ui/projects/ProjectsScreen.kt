@@ -438,11 +438,30 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     var chosenStage by rememberSaveable { mutableStateOf<WorkStage?>(null) }
     var beadStack by remember { mutableStateOf<List<String>>(emptyList()) }
     var submittingBeadId by remember { mutableStateOf<String?>(null) }
+    var openingChatBeadId by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
     val openBoard = { onNavigate(ProjectBoardRoute(id, name)) }
+    val beadChats = remember(workspace) { com.ryderdavid.hermes.data.chat.BeadChatResolver.forWorkspace(workspace) }
+    // Reopen the chat already working on the bead; else a new chat with the prompt (work-in-chat-reopens-bead-chat).
     val workBeadInChat: (ProjectBead) -> Unit = { bead ->
-        beadStack = emptyList()
-        onNavigate(ChatRoute(projectId = id, prefill = "Work on bead ${bead.id}: ${bead.title}"))
+        if (openingChatBeadId == null) {
+            openingChatBeadId = bead.id
+            coroutines.launch {
+                val existing = try {
+                    beadChats.resolve(bead.id)
+                } finally {
+                    openingChatBeadId = null
+                }
+                beadStack = emptyList()
+                onNavigate(
+                    if (existing != null) {
+                        ChatRoute(sessionId = existing)
+                    } else {
+                        ChatRoute(projectId = id, prefill = "Work on bead ${bead.id}: ${bead.title}", beadId = bead.id)
+                    },
+                )
+            }
+        }
     }
     val runBeadInKanban: (ProjectBead) -> Unit = { bead ->
         if (submittingBeadId == null) {
@@ -533,6 +552,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
                         now = now,
                         actions = actions,
                         submittingBeadId = submittingBeadId,
+                        openingChatBeadId = openingChatBeadId,
                         reconnect = boardReconnect,
                     )
                 }
@@ -546,6 +566,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
             allBeads = boardState.projectBeads,
             loadDetail = boardVm::loadBeadDetail,
             submittingBeadId = submittingBeadId,
+            openingChatBeadId = openingChatBeadId,
             onNavigateBead = { nextId -> if (beadStack.lastOrNull() != nextId) beadStack = beadStack + nextId },
             onBackBead = { if (beadStack.size > 1) beadStack = beadStack.dropLast(1) },
             onDismiss = { beadStack = emptyList() },
