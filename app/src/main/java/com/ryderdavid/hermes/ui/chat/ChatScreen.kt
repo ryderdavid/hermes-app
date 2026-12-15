@@ -722,12 +722,12 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .navigationBarsPadding()
+                        .let { m -> if (bottomBarInset > 0.dp) m else m.navigationBarsPadding() }
                         .padding(
                             start = 12.dp,
                             end = 12.dp,
                             top = 6.dp,
-                            bottom = if (bottomBarInset > 0.dp) bottomBarInset else 10.dp,
+                            bottom = if (bottomBarInset > 0.dp) bottomBarInset + 8.dp else 10.dp,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {

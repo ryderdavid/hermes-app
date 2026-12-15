@@ -386,7 +386,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                             .onSizeChanged { dockPx = it.height },
                     ) {
                         if (showShellComposer) {
-                            Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = if (showNavRow) 0.dp else 10.dp)) {
+                            Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = if (showNavRow) 8.dp else 10.dp)) {
                                 Composer(
                                     text = quickDraft,
                                     onTextChange = {
