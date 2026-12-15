@@ -509,13 +509,19 @@ fun FloatingHeaderRow(
     }
 }
 
+/** Length of [HeaderScrim]'s fade below the status bar. */
+private val HeaderFadeLength = HeaderTopGap + PillHeight * 0.85f
+
+/** How far down the screen [HeaderScrim]'s top-edge fade reaches; nothing meant to be read should rest above it. */
+fun headerFadeBottom(statusTop: Dp): Dp = statusTop + HeaderFadeLength
+
 /** A top fade from the surface colour so content reads as passing under the header. */
 @Composable
 fun HeaderScrim(statusTop: Dp, opacity: androidx.compose.ui.unit.Density.() -> Float) {
     val surface = MaterialTheme.colorScheme.surface
     val isDark = surface.luminance() < 0.5f
-    val fade = HeaderTopGap + PillHeight * 0.85f
-    val height = statusTop + fade
+    val fade = HeaderFadeLength
+    val height = headerFadeBottom(statusTop)
     val stops = headerScrimAlphaStops(statusTop.value, fade.value, isDark)
         .map { (pos, alpha) -> pos to surface.copy(alpha = alpha) }
         .toTypedArray()
