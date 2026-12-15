@@ -27,7 +27,7 @@ import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.TaskAlt
-import androidx.compose.material.icons.rounded.Token
+import com.ryderdavid.hermes.ui.components.HermesIcons
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -166,7 +166,7 @@ fun BeadChip(beadId: String, state: BeadState, raw: String?, modifier: Modifier 
     }
     Surface(shape = CircleShape, color = container, contentColor = content, modifier = modifier.semantics { contentDescription = "Bead $beadId, ${beadStateLabel(state, raw)}" }) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Token, null, modifier = Modifier.size(14.dp))
+            Icon(HermesIcons.Bead, null, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(4.dp))
             Text("$beadId · ${beadStateLabel(state, raw)}", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
