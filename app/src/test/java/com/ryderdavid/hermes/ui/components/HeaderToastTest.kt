@@ -144,6 +144,20 @@ class HeaderToastTest {
     }
 
     @Test
+    fun repeatedCopyNoticesShowOnce() {
+        settingsScreen()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnUiThread { scope.postHeaderNotice(host, CopiedNotice) }
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.runOnUiThread { scope.postHeaderNotice(host, CopiedNotice) }
+        composeRule.mainClock.advanceTimeBy(100)
+        composeRule.onNodeWithContentDescription("Dismiss").performClick()
+        composeRule.mainClock.advanceTimeBy(100)
+        // Nothing was queued behind the first notice.
+        assertNull(host.currentSnackbarData)
+    }
+
+    @Test
     fun swipeUpDismisses() {
         settingsScreen()
         show("Notification settings saved")

@@ -89,6 +89,8 @@ import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.ast.ASTNode
 import com.ryderdavid.hermes.core.model.TranscriptItem
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
+import com.ryderdavid.hermes.ui.components.CopiedNotice
+import com.ryderdavid.hermes.ui.components.postHeaderNotice
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import android.content.ClipData
@@ -402,6 +404,7 @@ private fun HermesCodeBlockCard(
 ) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    val toastHost = com.ryderdavid.hermes.ui.components.LocalHeaderToastHost.current
     var copied by remember { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -424,6 +427,7 @@ private fun HermesCodeBlockCard(
                     onClick = {
                         scope.launch {
                             clipboard.setClipEntry(ClipData.newPlainText("code", rawCode).toClipEntry())
+                            scope.postHeaderNotice(toastHost, CopiedNotice)
                             copied = true
                             kotlinx.coroutines.delay(1400)
                             copied = false
@@ -499,12 +503,14 @@ private fun ReplyActions(
     val scope = rememberCoroutineScope()
     val haptics = com.ryderdavid.hermes.ui.util.LocalHaptics.current
     var copied by remember { mutableStateOf(false) }
+    val toastHost = com.ryderdavid.hermes.ui.components.LocalHeaderToastHost.current
     CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
         Row(Modifier.padding(top = 2.dp).offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
             TooltipIconButton(if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy, if (copied) "Copied" else "Copy", {
                 haptics.tick()
                 scope.launch {
                     clipboard.setClipEntry(ClipData.newPlainText("Reply", text).toClipEntry())
+                    scope.postHeaderNotice(toastHost, CopiedNotice)
                     copied = true
                     kotlinx.coroutines.delay(1400)
                     copied = false

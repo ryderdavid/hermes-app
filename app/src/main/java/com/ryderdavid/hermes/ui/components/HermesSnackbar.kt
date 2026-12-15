@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ryderdavid.hermes.ui.theme.toastPalette
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -106,6 +107,19 @@ val LocalHeaderToastHost = compositionLocalOf<SnackbarHostState?> { null }
 
 /** Test tag on the notification surface in the header. */
 const val HeaderToastTag = "header-toast"
+
+/** What every copy-to-clipboard action says in the header. */
+const val CopiedNotice = "Copied to clipboard"
+
+/**
+ * Posts a fire-and-forget notice to the header ([host] from [LocalHeaderToastHost]) without
+ * waiting for it to end. A notice already showing with the same text is not queued again, so
+ * tapping Copy three times shows one "Copied to clipboard", not three in a row.
+ */
+fun CoroutineScope.postHeaderNotice(host: SnackbarHostState?, message: String) {
+    if (host == null || host.currentSnackbarData?.visuals?.message == message) return
+    launch { host.showSnackbar(message) }
+}
 
 /**
  * The header's notification state: which [SnackbarData] shows, how far it has swapped in
