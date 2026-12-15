@@ -53,6 +53,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -237,6 +238,8 @@ fun SymmetricalChatTopBar(
     threadsRunning: Boolean,
     onOpenThreads: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Top of the composer pill in window px; the chat menu ends above it. 0 = no composer. */
+    menuFloorPx: Int = 0,
 ) {
     // The menu is placed against the window as it is when it opens. With the keyboard up that
     // window is too short for it below the pill, so Material's positioner falls back to the top
@@ -338,7 +341,13 @@ fun SymmetricalChatTopBar(
                         )
                     }
                 }
-                ChatSplitMenuPopup(menu = menu, open = menuOpen, onOpenChange = onMenuOpenChange, anchorBottomPx = anchorBottomPx)
+                ChatSplitMenuPopup(
+                    menu = menu,
+                    open = menuOpen,
+                    onOpenChange = onMenuOpenChange,
+                    anchorBottomPx = anchorBottomPx,
+                    floorPx = menuFloorPx,
+                )
             }
         }
 
@@ -398,24 +407,40 @@ private fun ChatSplitMenuPopup(
     open: Boolean,
     onOpenChange: (Boolean) -> Unit,
     anchorBottomPx: Int = 0,
+    floorPx: Int = 0,
 ) {
-    // Cap the menu to the room below the anchor, so the positioner can always place it below
-    // (it only falls back to covering the anchor when the menu does not fit there).
+    // Cap the menu to the room below the anchor and above the composer, so the positioner can
+    // always place it below (it falls back to covering the anchor when the menu does not fit).
+    // Popup measures that room as the visible frame's height with the anchor in window px, so
+    // use frame.height(), not frame.bottom (which adds the status bar on edge-to-edge windows).
     val view = androidx.compose.ui.platform.LocalView.current
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val maxHeight = remember(open, anchorBottomPx) {
+    val maxHeight = remember(open, anchorBottomPx, floorPx) {
         val frame = android.graphics.Rect().also { view.getWindowVisibleDisplayFrame(it) }
-        with(density) { menuMaxHeightPx(frame.bottom, anchorBottomPx, MenuEdgeMargin.roundToPx()).toDp() }
+        with(density) {
+            menuMaxHeightPx(
+                windowHeightPx = frame.height(),
+                anchorBottomPx = anchorBottomPx,
+                edgeMarginPx = MenuEdgeMargin.roundToPx(),
+                floorPx = floorPx,
+                floorGapPx = MenuComposerGap.roundToPx(),
+            ).toDp()
+        }
     }
     DropdownMenuPopup(expanded = open, onDismissRequest = { onOpenChange(false) }) {
-        Column(Modifier.heightIn(max = maxHeight).verticalScroll(rememberScrollState())) {
+        Column(Modifier.heightIn(max = maxHeight).testTag(ChatMenuScrollTag).verticalScroll(rememberScrollState())) {
             ChatMenuContent(menu, onOpenChange)
         }
     }
 }
 
+/** Test tag on the chat menu's scrolling column. */
+internal const val ChatMenuScrollTag = "chat-menu-scroll"
+
 /** Material's dropdown keeps this much clear of the window edges. */
 private val MenuEdgeMargin = 48.dp
+/** Clearance between the chat menu and the composer pill below it. */
+private val MenuComposerGap = 8.dp
 private const val KeyboardHideFallbackMs = 600L
 
 @Composable
