@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.voice
 
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.belowHeader
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -23,7 +24,6 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VoiceOverOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -112,13 +112,12 @@ fun VoicePickerScreen(onBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     item(key = "search") {
-                        OutlinedTextField(
+                        HermesTextField(
                             value = query,
                             onValueChange = { query = it },
                             leadingIcon = { Icon(Icons.Rounded.Search, null) },
                             placeholder = { Text("Search voices or languages") },
                             singleLine = true,
-                            shape = MaterialTheme.shapes.extraLarge,
                             modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
                         )
                     }

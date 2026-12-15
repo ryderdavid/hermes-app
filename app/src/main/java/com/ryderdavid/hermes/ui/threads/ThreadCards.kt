@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.threads
 
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
@@ -26,7 +27,6 @@ import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
@@ -201,12 +201,12 @@ fun ThreadMessageCard(message: ThreadMessageAnnotation, state: ThreadsState, act
                                     }
                                 }
                             }
-                            OutlinedTextField(
+                            HermesTextField(
                                 value = reply,
                                 onValueChange = { reply = it },
                                 placeholder = { Text("Answer the thread…") },
                                 enabled = !sending,
-                                shape = MaterialTheme.shapes.large,
+                                shape = MaterialTheme.shapes.extraLarge,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                                 keyboardActions = KeyboardActions(onSend = { send(reply) }),
                                 trailingIcon = { TooltipIconButton(Icons.AutoMirrored.Rounded.Send, "Send answer", { send(reply) }, enabled = reply.isNotBlank() && !sending) },

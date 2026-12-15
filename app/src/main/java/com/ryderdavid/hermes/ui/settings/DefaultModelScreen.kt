@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.settings
 
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -131,13 +131,12 @@ fun DefaultModelScreen(onBack: () -> Unit) {
                                 }
                             }
                         }
-                        OutlinedTextField(
+                        HermesTextField(
                             value = query,
                             onValueChange = { query = it },
                             leadingIcon = { Icon(Icons.Rounded.Search, null) },
                             placeholder = { Text("Search models") },
                             singleLine = true,
-                            shape = MaterialTheme.shapes.extraLarge,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }

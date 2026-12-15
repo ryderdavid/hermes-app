@@ -191,11 +191,15 @@ fun AssistantMessage(
                 com.ryderdavid.hermes.ui.pluginui.TranscriptSegments(segments, extensions.linkRules)
             } else {
                 val shown = if (item.streaming) com.ryderdavid.hermes.data.pluginui.TranscriptMarkers.withoutMarkers(item.text) else remember(prose, extensions.linkRules) {
-                    linkify(com.ryderdavid.hermes.data.surfaces.HtmlArtifacts.prose(prose), extensions.linkRules)
+                    linkify(
+                        com.ryderdavid.hermes.data.surfaces.MediaImages.prose(com.ryderdavid.hermes.data.surfaces.HtmlArtifacts.prose(prose)),
+                        extensions.linkRules,
+                    )
                 }
                 if (shown.isNotBlank()) SelectionContainer { MarkdownText(shown) }
             }
             split.notice?.let { FileMutationNoticeCard(it, recoveredEdits, item.key) }
+            if (!item.streaming) com.ryderdavid.hermes.ui.artifacts.MediaImageAttachments(item.text)
             if (!item.streaming) com.ryderdavid.hermes.ui.artifacts.HtmlArtifactCards(item.text)
             if (!item.streaming) com.ryderdavid.hermes.ui.pluginui.MockReviewCards(
                 item.text, isLatestReply = com.ryderdavid.hermes.ui.pluginui.LocalChatPluginContext.current?.latestReplyKey == item.key,

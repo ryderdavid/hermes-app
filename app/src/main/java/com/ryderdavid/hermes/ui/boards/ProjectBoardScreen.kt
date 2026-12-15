@@ -29,7 +29,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -66,6 +65,7 @@ import com.ryderdavid.hermes.data.kanban.KanbanTask
 import com.ryderdavid.hermes.data.kanban.ProjectKanbanBoard
 import com.ryderdavid.hermes.data.workspace.Workspace
 import com.ryderdavid.hermes.ui.components.HermesScaffold
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.LoadingState
 import com.ryderdavid.hermes.ui.components.MessageState
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
@@ -226,8 +226,8 @@ private fun NewCardDialog(onDismiss: () -> Unit, create: suspend (String, String
         title = { Text("New card") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(body, { body = it }, label = { Text("What to do (optional)") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                HermesTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                HermesTextField(body, { body = it }, label = { Text("What to do (optional)") }, minLines = 3, modifier = Modifier.fillMaxWidth())
                 Text("The board's dispatcher gives it to a worker when one is free.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }

@@ -74,9 +74,23 @@ internal fun titlePillTap(menuOpen: Boolean, imeVisible: Boolean): TitlePillTap 
     else -> TitlePillTap.Open
 }
 
-/** The tallest the chat menu may be and still fit below its anchor, never under 160px. */
-internal fun menuMaxHeightPx(windowBottomPx: Int, anchorBottomPx: Int, edgeMarginPx: Int): Int =
-    (windowBottomPx - anchorBottomPx - edgeMarginPx).coerceAtLeast(160)
+/**
+ * The tallest the chat menu may be and still fit below its anchor and above the composer, never
+ * under 160px. All values are in the popup's space: [windowHeightPx] is the visible frame's
+ * height (what Compose's Popup hands the positioner), the anchor and floor are window px.
+ * [floorPx] is the composer pill's top (0 = no composer), kept [floorGapPx] clear.
+ */
+internal fun menuMaxHeightPx(
+    windowHeightPx: Int,
+    anchorBottomPx: Int,
+    edgeMarginPx: Int,
+    floorPx: Int = 0,
+    floorGapPx: Int = 0,
+): Int {
+    val windowLimit = windowHeightPx - edgeMarginPx
+    val bottom = if (floorPx > 0) minOf(windowLimit, floorPx - floorGapPx) else windowLimit
+    return (bottom - anchorBottomPx).coerceAtLeast(160)
+}
 
 /** Combined badge count shown on the always-visible top-bar Threads button. */
 internal fun threadsBadgeCount(branchCount: Int, activeWorkerCount: Int, kanbanCount: Int): Int =

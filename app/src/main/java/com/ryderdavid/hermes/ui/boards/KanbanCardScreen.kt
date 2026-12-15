@@ -36,7 +36,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,6 +74,7 @@ import com.ryderdavid.hermes.data.workspace.Workspace
 import com.ryderdavid.hermes.ui.chat.MarkdownText
 import com.ryderdavid.hermes.ui.components.GroupRow
 import com.ryderdavid.hermes.ui.components.HermesScaffold
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.ListGroup
 import com.ryderdavid.hermes.ui.components.LoadingState
 import com.ryderdavid.hermes.ui.components.MessageState
@@ -402,7 +402,7 @@ private fun Composer(sending: Boolean, running: Boolean, modifier: Modifier, sen
     var text by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
+        HermesTextField(
             text,
             { text = it },
             label = { Text(if (running) "Steer the worker" else "Comment") },
@@ -410,6 +410,8 @@ private fun Composer(sending: Boolean, running: Boolean, modifier: Modifier, sen
             modifier = Modifier.weight(1f),
             maxLines = 6,
             enabled = !sending,
+            // Stadium pill beside the round send button (hermes-app-nx5).
+            shape = MaterialTheme.shapes.extraLarge,
         )
         Spacer(Modifier.width(8.dp))
         if (sending) {
