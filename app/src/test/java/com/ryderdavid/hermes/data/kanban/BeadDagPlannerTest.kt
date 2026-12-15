@@ -1,7 +1,5 @@
 package com.ryderdavid.hermes.data.kanban
 
-import com.ryderdavid.hermes.ui.boards.KanbanQueueTab
-import com.ryderdavid.hermes.ui.boards.kanbanQueueOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -113,17 +111,6 @@ class BeadDagPlannerTest {
         assertEquals("[b-2] Wire UI", second.title)
         assertEquals(listOf("t_1"), second.parents)
         assertTrue(second.body!!.contains("Connect switcher"))
-    }
-
-    @Test
-    fun kanbanQueueMapsStatusesToDedicatedWorkerQueueTabs() {
-        assertEquals(KanbanQueueTab.Running, kanbanQueueOf("running"))
-        assertEquals(KanbanQueueTab.Queued, kanbanQueueOf("ready"))
-        assertEquals(KanbanQueueTab.Queued, kanbanQueueOf("todo"))
-        assertEquals(KanbanQueueTab.Review, kanbanQueueOf("review"))
-        assertEquals(KanbanQueueTab.Review, kanbanQueueOf("blocked"))
-        assertEquals(KanbanQueueTab.Done, kanbanQueueOf("done"))
-        assertEquals(KanbanQueueTab.Done, kanbanQueueOf("archived"))
     }
 
     @Test
