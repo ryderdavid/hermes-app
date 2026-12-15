@@ -24,6 +24,8 @@ data class BeadKanbanSubmission(
     val boardSlug: String,
     /** Created Kanban task ids keyed by bead id, in submission order. */
     val taskIdsByBead: Map<String, String>,
+    /** Beads that already had an open card, which was reused instead of creating a second one. */
+    val reused: Map<String, String> = emptyMap(),
     val skippedClosed: List<String>,
     val hasCycle: Boolean,
 ) {
@@ -135,17 +137,24 @@ object BeadDagPlanner {
 
     /**
      * Submits every bead in [plan] to [boardSlug] in topological order, wiring each task's
-     * `parents` to the Kanban task ids created for its prerequisites.
+     * `parents` to the Kanban task ids created for its prerequisites. A bead that already has an
+     * open card ([existing], bead id -> card id) keeps it: no second card, and its dependents wait
+     * on that card. Cards run in the project's [folder] with the [WorkerCards] worker skill.
      */
     suspend fun submit(
         source: KanbanSource,
         boardSlug: String,
         plan: BeadDagPlan,
-        assignee: String = "default",
+        assignee: String = WorkerCards.ASSIGNEE,
+        folder: String? = null,
+        existing: Map<String, String> = emptyMap(),
     ): BeadKanbanSubmission {
         val created = LinkedHashMap<String, String>()
+        val reused = LinkedHashMap<String, String>()
+        fun cardOf(id: String) = created[id] ?: reused[id]
         for (bead in plan.ordered) {
-            val parentTaskIds = plan.parentEdges[bead.id].orEmpty().mapNotNull { created[it] }
+            existing[bead.id]?.let { reused[bead.id] = it; continue }
+            val parentTaskIds = plan.parentEdges[bead.id].orEmpty().mapNotNull { cardOf(it) }
             val body = buildString {
                 append("Bead: ${bead.id}")
                 bead.openspecChange?.let { append("\nOpenSpec: $it") }
@@ -161,12 +170,16 @@ object BeadDagPlanner {
                 assignee = assignee,
                 priority = kanbanPriorityFor(bead.priority),
                 parents = parentTaskIds,
+                skills = listOf(WorkerCards.SKILL),
+                workspaceKind = WorkerCards.workspaceKind(folder),
+                workspacePath = WorkerCards.workspacePath(folder),
             )
             created[bead.id] = taskId
         }
         return BeadKanbanSubmission(
             boardSlug = boardSlug,
             taskIdsByBead = created,
+            reused = reused,
             skippedClosed = plan.skippedClosed,
             hasCycle = plan.hasCycle,
         )

@@ -42,10 +42,10 @@ sealed interface AutopilotPhase {
 
 object Autopilot {
     /** The process skills every autopilot card pins (the worker still brainstorms, specs, files a bead, builds and tests). */
-    /** The Hermes profile that runs autopilot cards (the one dev-loop's cards use). */
-    const val WORKER = "default"
+    /** The Hermes profile that runs autopilot cards. */
+    const val WORKER = com.ryderdavid.hermes.data.kanban.WorkerCards.ASSIGNEE
 
-    val SKILLS = listOf("superpowers:brainstorming", "openspec:openspec-propose", "dev-loop:app-worker")
+    val SKILLS = listOf("superpowers:brainstorming", "openspec:openspec-propose", com.ryderdavid.hermes.data.kanban.WorkerCards.SKILL)
 
     /** The live card's steps, in order (the approved mock). */
     val STEPS = listOf("Brainstorm and make the calls", "OpenSpec change", "Bead", "Build and tests", "Test build")

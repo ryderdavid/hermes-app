@@ -1,0 +1,5 @@
+- [x] WorkerCards rules (assignee, project folder, worker skill, bead join)
+- [x] KanbanClient sends workspace_path
+- [x] Autopilot, Hand to a worker and New card use the rules
+- [x] Reuse a bead's open card
+- [x] Unit tests

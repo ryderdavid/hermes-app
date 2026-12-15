@@ -83,13 +83,17 @@ import kotlinx.coroutines.launch
 class ProjectBoardViewModel(workspace: Workspace, projectId: String) : ViewModel() {
     private val services = KanbanServices.of(workspace)
 
+    /** The project's folder, found with its board; worker cards run there. */
+    @Volatile private var folder: String? = null
+
     val controller = KanbanBoardController(
         source = services.source,
         beads = services.beads,
         events = services.events,
         resolve = {
-            val folder = runCatching { workspace.projects()?.firstOrNull { it.id == projectId }?.primaryPath }.getOrNull()
-            ProjectKanbanBoard.target(projectId, folder, services.source.boards())
+            val found = runCatching { workspace.projects()?.firstOrNull { it.id == projectId }?.primaryPath }.getOrNull()
+            folder = found
+            ProjectKanbanBoard.target(projectId, found, services.source.boards())
         },
         scope = viewModelScope,
     )
@@ -106,7 +110,13 @@ class ProjectBoardViewModel(workspace: Workspace, projectId: String) : ViewModel
     suspend fun createCard(title: String, body: String): String? {
         val board = controller.state.value.target?.slug ?: return "This project has no board yet."
         return try {
-            services.source.createTask(board, title.trim(), body.trim().ifBlank { null })
+            services.source.createTask(
+                board, title.trim(), body.trim().ifBlank { null },
+                assignee = com.ryderdavid.hermes.data.kanban.WorkerCards.ASSIGNEE,
+                skills = listOf(com.ryderdavid.hermes.data.kanban.WorkerCards.SKILL),
+                workspaceKind = com.ryderdavid.hermes.data.kanban.WorkerCards.workspaceKind(folder),
+                workspacePath = com.ryderdavid.hermes.data.kanban.WorkerCards.workspacePath(folder),
+            )
             controller.refresh()
             null
         } catch (e: Exception) {
@@ -129,6 +139,8 @@ class ProjectBoardViewModel(workspace: Workspace, projectId: String) : ViewModel
                 source = services.source,
                 boardSlug = board,
                 plan = plan,
+                folder = folder,
+                existing = com.ryderdavid.hermes.data.kanban.WorkerCards.openCardsByBead(controller.state.value.tasks),
             )
             controller.refresh()
             Result.success(submission)
