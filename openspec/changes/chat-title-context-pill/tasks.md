@@ -7,4 +7,4 @@
 - [x] 1.6 Composer model pill Option 4: context ring + cap dot, no hairline
 - [x] 1.7 Unit + Robolectric interaction tests
 - [x] 1.8 Checks, contract check, device E2E on RFCX40K712T with screenshots
-- [ ] 1.9 Release 3.0.0-compose.80
+- [x] 1.9 Release 3.0.0-compose.80

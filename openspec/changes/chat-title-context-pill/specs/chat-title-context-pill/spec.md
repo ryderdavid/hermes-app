@@ -16,11 +16,15 @@ The title pill's second line SHALL show the project folder, the git branch or wo
 
 #### Scenario: Chat in a worktree with a claimed bead
 - **WHEN** the chat's folder is a linked git worktree on branch `fix/x` and the chat ran `bd update hermes-app-1 --claim`
-- **THEN** the second line shows the folder, the worktree's branch, and one bead `hermes-app-1` while that bead is not closed
+- **THEN** the second line shows the folder, the worktree's branch, and the bead `1` (short id) while that bead is not closed
 
-#### Scenario: No git, no bridge
-- **WHEN** the folder is not a git repository and the beads bridge is absent
+#### Scenario: No git, no claims
+- **WHEN** the folder is not a git repository and the chat claimed no beads
 - **THEN** the second line shows only the folder
+
+#### Scenario: Claim text in a written file
+- **WHEN** the chat wrote a file whose content contains `bd update x-1 --claim`
+- **THEN** `x-1` is not shown as a claimed bead
 
 #### Scenario: Connection problem
 - **WHEN** the socket is reconnecting
