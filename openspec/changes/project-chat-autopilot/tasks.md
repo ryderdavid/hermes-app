@@ -1,8 +1,9 @@
 ## 0. Gate
-- [ ] 0.1 Owner picks switch placement on the mock board
+- [x] 0.1 Owner picks switch placement on the mock board (composer pill)
 
 ## 1. Implementation
 - [ ] 1.1 KanbanSource.createTask takes goal_mode, skills, workspace_kind (+ unit test on the request body)
+- [ ] 1.1b Hide the microphone button in every composer (keep voice code; don't pass/render voiceInput)
 - [ ] 1.2 Autopilot switch in the composer for new project chats with a board
 - [ ] 1.3 Send with Autopilot on creates the card, links it to the chat, titles the chat
 - [ ] 1.4 Live autopilot card in the chat (steps, id, worker thread, Stop); later messages post as comments

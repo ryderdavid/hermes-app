@@ -15,5 +15,6 @@
 - The chat stores `kanbanTasks` (existing `ChatViewModel.setKanbanTasks`), so the work-context pill and beads resolve as they do today.
 - Return signals: a card in `review`/offer or `blocked` + `needs_input` marks the chat Needs you through `workspace.attention`.
 
-## Open
-- Switch placement: composer pill (recommended) or hold-Send menu. Waiting on the mock board.
+## Settled on the mock board (round 1)
+- Switch placement: composer pill (option A). All other recommendations approved as mocked.
+- Hide the composer microphone button for now, everywhere (chat and Home composers), to give the pills room. The owner has a different plan for voice; keep the voice code, just don't render the button.

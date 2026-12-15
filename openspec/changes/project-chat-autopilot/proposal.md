@@ -10,4 +10,4 @@ Small fixes the owner files from a project chat stall on "Should I work on this?
 
 ## Impact
 - App only, plus a dev-loop skill update. No changes to core Hermes: stock `POST /tasks` already takes `goal_mode`, `skills` and `workspace_kind`.
-- Mock: https://mac-studio.tail1ed0e3.ts.net:8790/r/autopilot-project-chat-strai-545300288d800118 (placement of the switch awaits owner pick).
+- Mock: https://mac-studio.tail1ed0e3.ts.net:8790/r/autopilot-project-chat-strai-545300288d800118 (owner approved: composer pill; also hide the mic button for now).
