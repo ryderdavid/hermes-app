@@ -1,6 +1,7 @@
 package com.ryderdavid.hermes.ui.boards
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.rounded.ViewKanban
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.testTag
@@ -88,6 +91,7 @@ import com.ryderdavid.hermes.data.kanban.ProjectBead
 import com.ryderdavid.hermes.ui.components.ReconnectingNote
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import com.ryderdavid.hermes.ui.components.reconnectingLabel
+import com.ryderdavid.hermes.ui.theme.HermesExtendedColors
 import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 
 /** Cards one column shows on the project page; the full board shows the rest. */
@@ -448,18 +452,33 @@ fun WorkItemTile(
     )
 }
 
+/** A Work tile's container and content colours: a low container so tone-90 strips and pills stand out; blocked tiles are error tiles. */
+internal fun workTileColors(scheme: ColorScheme, blocked: Boolean): Pair<Color, Color> =
+    if (blocked) scheme.errorContainer to scheme.onErrorContainer else scheme.surfaceContainerLow to scheme.onSurface
+
+/**
+ * A status strip's fill and ink, or null for a plain line. Live states (a worker running, someone on it in a chat)
+ * are solid roles, like the chat list's solid primary "Live", so the strip outweighs the card (>= 3:1 against it).
+ */
+internal fun workerStripColors(phase: WorkPhase, scheme: ColorScheme, hermes: HermesExtendedColors): Pair<Color, Color>? = when (phase) {
+    WorkPhase.Running -> scheme.primary to scheme.onPrimary
+    WorkPhase.Review -> hermes.warningContainer to hermes.onWarningContainer
+    WorkPhase.InChat -> scheme.tertiary to scheme.onTertiary
+    WorkPhase.Queued -> scheme.surfaceContainerHighest to scheme.onSurfaceVariant
+    else -> null
+}
+
+/**
+ * An outlined tile button's label: the tile's ink on error tiles (primary would not hold 4.5:1 there), otherwise
+ * primary. Expressive's OutlinedButton defaults to onSurfaceVariant, which reads as disabled on a tile.
+ */
+internal fun outlinedTileLabelColor(scheme: ColorScheme, onErrorTile: Boolean, tileContent: Color): Color =
+    if (onErrorTile) tileContent else scheme.primary
+
 /** What the row's card is doing, on the colour of its state. A blocked row is already an error tile, so its line is plain. */
 @Composable
 private fun WorkerStrip(phase: WorkPhase, line: String) {
-    val scheme = MaterialTheme.colorScheme
-    val hermes = LocalHermesColors.current
-    val colors = when (phase) {
-        WorkPhase.Running -> scheme.primaryContainer to scheme.onPrimaryContainer
-        WorkPhase.Review -> hermes.warningContainer to hermes.onWarningContainer
-        WorkPhase.InChat -> scheme.tertiaryContainer to scheme.onTertiaryContainer
-        WorkPhase.Queued -> scheme.surfaceContainerLow to scheme.onSurfaceVariant
-        else -> null
-    }
+    val colors = workerStripColors(phase, MaterialTheme.colorScheme, LocalHermesColors.current)
     if (colors == null) {
         Text(line, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         return
@@ -487,6 +506,7 @@ private fun TileAction(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     loading: Boolean = false,
+    onErrorTile: Boolean = false,
 ) {
     val padding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
     val content: @Composable RowScope.() -> Unit = {
@@ -495,8 +515,15 @@ private fun TileAction(
         Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     when (style) {
-        // On a blocked (error container) tile the default primary label would not hold 4.5:1; follow the tile's content colour.
-        TileActionStyle.Outlined -> OutlinedButton(onClick, modifier, enabled, contentPadding = padding, colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalContentColor.current), content = content)
+        // Error tiles: the label follows the tile's ink (primary would not hold 4.5:1 there). Elsewhere a primary label on an
+        // outlineVariant border, so the button does not read as disabled.
+        TileActionStyle.Outlined -> OutlinedButton(
+            onClick, modifier, enabled,
+            contentPadding = padding,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = outlinedTileLabelColor(MaterialTheme.colorScheme, onErrorTile, LocalContentColor.current)),
+            border = if (onErrorTile) ButtonDefaults.outlinedButtonBorder(enabled) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            content = content,
+        )
         TileActionStyle.Tonal -> FilledTonalButton(onClick, modifier, enabled, contentPadding = padding, content = content)
         TileActionStyle.Filled -> Button(onClick, modifier, enabled, contentPadding = padding, content = content)
     }
@@ -507,9 +534,10 @@ private fun TileAction(
 private fun WorkRowActions(item: WorkItem, submitting: Boolean, actions: BoardSectionActions, button: Modifier) {
     val bead = item.bead ?: return
     val task = item.task
-    val chat = @Composable { TileAction("Work in chat", Icons.AutoMirrored.Rounded.Chat, TileActionStyle.Outlined, { actions.workBeadInChat(bead) }, button) }
+    val onErrorTile = item.phase == WorkPhase.Blocked
+    val chat = @Composable { TileAction("Work in chat", Icons.AutoMirrored.Rounded.Chat, TileActionStyle.Outlined, { actions.workBeadInChat(bead) }, button, onErrorTile = onErrorTile) }
     val card = @Composable { style: TileActionStyle, label: String, icon: ImageVector ->
-        if (task != null) TileAction(label, icon, style, { actions.openCard(task) }, button)
+        if (task != null) TileAction(label, icon, style, { actions.openCard(task) }, button, onErrorTile = onErrorTile)
     }
     when (item.phase) {
         WorkPhase.Running -> {
@@ -694,11 +722,12 @@ fun ProjectBeadTile(
     } else {
         emptyList()
     }
+    val tileColors = workTileColors(MaterialTheme.colorScheme, isBlocked)
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
-        color = if (isBlocked) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = if (isBlocked) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+        color = tileColors.first,
+        contentColor = tileColors.second,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
@@ -789,7 +818,7 @@ fun ProjectBeadTile(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                     .clickable { onOpenChild(child) }
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
                             ) {

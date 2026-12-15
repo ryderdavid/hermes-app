@@ -159,8 +159,10 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     var composerFolded by rememberSaveable { mutableStateOf(true) }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var showModels by remember { mutableStateOf(false) }
-    // Branching: the reply being branched (its row shows progress), and this chat's place in its family.
-    var branchingKey by remember { mutableStateOf<String?>(null) }
+    // Branching: a branch asked for here (queued while the chat is busy, queued-branch), and this chat's place in its family.
+    var pendingBranch by remember(vm) { mutableStateOf<com.ryderdavid.hermes.data.chat.PendingBranch>(com.ryderdavid.hermes.data.chat.PendingBranch.None) }
+    val branchingKey = com.ryderdavid.hermes.data.chat.pinnedReply(state.items, pendingBranch.pending?.item)?.key
+    val liveActivity by LocalWorkspace.current.activity.collectAsStateWithLifecycle()
     val haptics = com.ryderdavid.hermes.ui.util.LocalHaptics.current
     val branchLinks by container.branchLinks.links.collectAsStateWithLifecycle(initialValue = emptyList())
     val family = remember(branchLinks, state.sessionId, workspace.connection.id) {
@@ -252,39 +254,63 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
             }
         }
     }
-    val branchFrom: (TranscriptItem.Message?, String?) -> Unit = { item, followUp ->
-        if (branchingKey == null) {
-            branchingKey = item?.key ?: "whole"
-            scope.launch {
-                try {
-                    val made = vm.controller.branch(item)
-                    container.branchLinks.add(
-                        com.ryderdavid.hermes.data.chat.BranchLink(
-                            connectionId = workspace.connection.id,
-                            childId = made.sessionId,
-                            parentId = state.sessionId.orEmpty(),
-                            parentTitle = state.title?.takeIf { it.isNotBlank() }
-                                ?: state.items.firstNotNullOfOrNull { (it as? TranscriptItem.Message)?.takeIf { m -> m.role == Role.User }?.text }?.take(48),
-                            childTitle = made.title,
-                            excerpt = item?.text?.take(120),
-                            createdAt = System.currentTimeMillis(),
-                        ),
-                    )
-                    onNavigate(
-                        com.ryderdavid.hermes.ui.navigation.ChatRoute(
-                            sessionId = made.sessionId,
-                            kickoff = followUp?.let { com.ryderdavid.hermes.data.extensions.Kickoffs.put(it) },
-                        ),
-                    )
-                } catch (e: Exception) {
-                    if (e is kotlinx.coroutines.CancellationException) throw e
+    // Stock refuses to branch a busy session, so a branch asked for then waits for idle (queued-branch).
+    val chatBusy = state.running || liveActivity.isWorking(state.sessionId)
+    val sendBranch: (com.ryderdavid.hermes.data.chat.BranchPin, Boolean) -> Unit = { pin, queued ->
+        val item = pin.item
+        scope.launch {
+            try {
+                val made = vm.controller.branch(item, pinned = queued)
+                android.util.Log.i("HermesBranch", "branched (queued=$queued) -> ${made.sessionId}")
+                pendingBranch = pendingBranch.succeeded().state
+                container.branchLinks.add(
+                    com.ryderdavid.hermes.data.chat.BranchLink(
+                        connectionId = workspace.connection.id,
+                        childId = made.sessionId,
+                        parentId = state.sessionId.orEmpty(),
+                        parentTitle = state.title?.takeIf { it.isNotBlank() }
+                            ?: state.items.firstNotNullOfOrNull { (it as? TranscriptItem.Message)?.takeIf { m -> m.role == Role.User }?.text }?.take(48),
+                        childTitle = made.title,
+                        excerpt = item.text.take(120),
+                        createdAt = System.currentTimeMillis(),
+                    ),
+                )
+                onNavigate(
+                    com.ryderdavid.hermes.ui.navigation.ChatRoute(
+                        sessionId = made.sessionId,
+                        kickoff = pin.followUp?.let { com.ryderdavid.hermes.data.extensions.Kickoffs.put(it) },
+                    ),
+                )
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) {
+                    pendingBranch = com.ryderdavid.hermes.data.chat.PendingBranch.None
+                    throw e
+                }
+                val step = pendingBranch.refused(e.message ?: "Could not branch this chat.")
+                android.util.Log.w("HermesBranch", "branch refused (queued=$queued, next=${step.state::class.simpleName}): ${e.message}")
+                pendingBranch = step.state
+                step.error?.let {
                     haptics.reject()
-                    snackbar.showSnackbar(e.message ?: "Could not branch this chat.")
-                } finally {
-                    branchingKey = null
+                    snackbar.showSnackbar(it)
                 }
             }
         }
+    }
+    val branchFrom: (TranscriptItem.Message, String?) -> Unit = { item, followUp ->
+        val step = pendingBranch.request(com.ryderdavid.hermes.data.chat.BranchPin(item, followUp), busy = chatBusy)
+        pendingBranch = step.state
+        step.fire?.let { sendBranch(it, false) }
+    }
+    // Fire a waiting branch once the chat is idle; a refused one settles first, since the
+    // refusal can arrive while the chat already looks idle.
+    LaunchedEffect(chatBusy, pendingBranch) {
+        val waiting = pendingBranch as? com.ryderdavid.hermes.data.chat.PendingBranch.Waiting ?: return@LaunchedEffect
+        if (chatBusy) return@LaunchedEffect
+        if (waiting.retrying) kotlinx.coroutines.delay(1500)
+        val step = waiting.idle()
+        android.util.Log.i("HermesBranch", "chat idle: sending queued branch (attempt ${waiting.attempts + 1})")
+        pendingBranch = step.state
+        step.fire?.let { sendBranch(it, true) }
     }
     val runReplyAction: (TranscriptItem.Message, com.ryderdavid.hermes.data.extensions.ReplyActionEntry) -> Unit = { item, entry ->
         val prompt = com.ryderdavid.hermes.data.extensions.renderTemplate(
@@ -361,7 +387,6 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     val socketState by vm.socketState.collectAsStateWithLifecycle()
     val folderPath by vm.folderPath.collectAsStateWithLifecycle()
     val work by vm.work.collectAsStateWithLifecycle()
-    val liveActivity by LocalWorkspace.current.activity.collectAsStateWithLifecycle()
     val offerCards by workspace.devLoop.cards.collectAsStateWithLifecycle()
     val offerDevice = com.ryderdavid.hermes.ui.devloop.rememberOfferDevice()
     val autopilotCard by vm.autopilot.collectAsStateWithLifecycle()
@@ -422,6 +447,9 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     // Extension cards (rich-ui, Atlas, mock-review): this chat's id, its composer, and which boards are linked already.
     val finishedReplies = state.items.filter { it is TranscriptItem.Message && it.role != Role.User && !it.streaming }
         .map { it as TranscriptItem.Message }
+    // The reply "branch from the last turn" pins: while running, the one before this turn's question.
+    val turnReply = lastTurnReply(state.items, state.running)
+    val turnReplyKey = turnReply?.key
     // Failed file edits (the verifier footer) that a later tool call wrote: the card marks them fixed.
     val editRecoveries = remember(state.items) { com.ryderdavid.hermes.data.chat.FileMutationNotices.recoveries(state.items) }
     val linkedReviews = remember(finishedReplies.size, finishedReplies.lastOrNull()?.text) {
@@ -539,7 +567,8 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                                         AssistantMessage(
                                             item, settings.showReasoning, Modifier, client.showMessageMetadata,
                                             branching = branchingKey == item.key,
-                                            onBranch = if (vm.controller.canBranch && !state.running) { { branchFrom(item, null) } } else null,
+                                            // A busy chat can branch from its last turn's reply: the branch waits for idle.
+                                            onBranch = if (vm.controller.canBranch && (!state.running || item.key == turnReplyKey)) { { branchFrom(item, null) } } else null,
                                             onReplyAction = if (!state.running) { { runReplyAction(item, it) } } else null,
                                             recoveredEdits = editRecoveries[item.key].orEmpty(),
                                         )
@@ -558,6 +587,12 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                                                             }
                                                     }
                                                 } else null,
+                                            )
+                                        }
+                                        if (branchingKey == item.key) {
+                                            PendingBranchRow(
+                                                pendingBranch,
+                                                onCancel = { haptics.tick(); pendingBranch = pendingBranch.cancel().state },
                                             )
                                         }
                                         // Branches that left the chat at this reply: a small rail under it.
@@ -838,13 +873,13 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
         )
     }
     if (threadsSheetOpen && threads != null) {
-        val lastReply = finishedReplies.lastOrNull()
+        val lastReply = turnReply
         com.ryderdavid.hermes.ui.threads.ThreadsSheet(
             ui = threads,
             onDismiss = { threadsSheetOpen = false },
             branchCount = familyCount,
             onOpenBranchMap = { branchMapOpen = true },
-            onBranchFromLastReply = if (canBranchFromLastReply(vm.controller.canBranch, state.running, lastReply != null)) {
+            onBranchFromLastReply = if (canBranchFromLastReply(vm.controller.canBranch, pendingBranch.pending != null, lastReply != null)) {
                 { lastReply?.let { branchFrom(it, null) } }
             } else null,
         )
