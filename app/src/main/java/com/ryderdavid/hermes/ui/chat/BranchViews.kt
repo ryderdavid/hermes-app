@@ -103,3 +103,37 @@ private fun BranchChip(label: String, description: String, onClick: () -> Unit, 
         }
     }
 }
+
+/** The words under a reply whose branch was asked for: waiting for the turn, retrying, or being made. */
+internal fun pendingBranchLabel(pending: com.ryderdavid.hermes.data.chat.PendingBranch): String? = when (pending) {
+    com.ryderdavid.hermes.data.chat.PendingBranch.None -> null
+    is com.ryderdavid.hermes.data.chat.PendingBranch.Waiting ->
+        if (pending.retrying) "Branch refused while busy; trying again" else "Branches when this turn finishes"
+    is com.ryderdavid.hermes.data.chat.PendingBranch.Firing -> if (pending.queued) "Branching now" else null
+}
+
+/**
+ * A branch queued while the chat was busy (queued-branch): a quiet pill under the pinned reply
+ * with Cancel while it waits. Nothing for an immediate branch (the reply's own spinner says it).
+ */
+@Composable
+fun PendingBranchRow(pending: com.ryderdavid.hermes.data.chat.PendingBranch, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+    val label = pendingBranchLabel(pending) ?: return
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = modifier.heightIn(min = 40.dp),
+    ) {
+        Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Rounded.CallSplit, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
+            if (pending is com.ryderdavid.hermes.data.chat.PendingBranch.Waiting) {
+                androidx.compose.material3.TextButton(onClick = onCancel) { Text("Cancel") }
+            } else {
+                Spacer(Modifier.width(10.dp))
+            }
+        }
+    }
+}

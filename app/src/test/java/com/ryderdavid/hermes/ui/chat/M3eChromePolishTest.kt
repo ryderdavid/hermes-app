@@ -30,10 +30,22 @@ class M3eChromePolishTest {
         assertEquals(2, threadsBadgeCount(branchCount = -1, activeWorkerCount = 2, kanbanCount = -3))
     }
 
-    @Test fun branchFromLastReplyRequiresCapabilityIdleAndFinishedReply() {
-        assertTrue(canBranchFromLastReply(canBranch = true, running = false, hasFinishedReply = true))
-        assertFalse(canBranchFromLastReply(canBranch = false, running = false, hasFinishedReply = true))
-        assertFalse(canBranchFromLastReply(canBranch = true, running = true, hasFinishedReply = true))
-        assertFalse(canBranchFromLastReply(canBranch = true, running = false, hasFinishedReply = false))
+    @Test fun branchFromLastReplyRequiresCapabilityNoPendingBranchAndFinishedReply() {
+        assertTrue(canBranchFromLastReply(canBranch = true, branchPending = false, hasFinishedReply = true))
+        assertFalse(canBranchFromLastReply(canBranch = false, branchPending = false, hasFinishedReply = true))
+        assertFalse(canBranchFromLastReply(canBranch = true, branchPending = true, hasFinishedReply = true))
+        assertFalse(canBranchFromLastReply(canBranch = true, branchPending = false, hasFinishedReply = false))
+    }
+
+    @Test fun lastTurnReplySkipsTheRunningTurn() {
+        val q1 = com.ryderdavid.hermes.core.model.TranscriptItem.Message("1", com.ryderdavid.hermes.core.model.Role.User, "q1")
+        val a1 = com.ryderdavid.hermes.core.model.TranscriptItem.Message("2", com.ryderdavid.hermes.core.model.Role.Assistant, "a1")
+        val q2 = com.ryderdavid.hermes.core.model.TranscriptItem.Message("live-q", com.ryderdavid.hermes.core.model.Role.User, "q2")
+        val interim = com.ryderdavid.hermes.core.model.TranscriptItem.Message("live-i", com.ryderdavid.hermes.core.model.Role.Assistant, "looking")
+        val streaming = com.ryderdavid.hermes.core.model.TranscriptItem.Message("live-s", com.ryderdavid.hermes.core.model.Role.Assistant, "…", streaming = true)
+        val items = listOf(q1, a1, q2, interim, streaming)
+        assertEquals(a1, lastTurnReply(items, running = true))
+        assertEquals(interim, lastTurnReply(items, running = false))
+        assertEquals(null, lastTurnReply(listOf(q1), running = true))
     }
 }
