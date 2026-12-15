@@ -21,7 +21,7 @@ fun TranscriptSegments(segments: List<TranscriptSegment>, linkRules: List<Compil
         segments.forEach { seg ->
             when (seg) {
                 is TranscriptSegment.Text -> {
-                    val shown = remember(seg.text, linkRules) { linkify(HtmlArtifacts.prose(seg.text), linkRules) }
+                    val shown = remember(seg.text, linkRules) { linkify(com.ryderdavid.hermes.data.surfaces.MediaImages.prose(HtmlArtifacts.prose(seg.text)), linkRules) }
                     if (shown.isNotBlank()) SelectionContainer { MarkdownText(shown) }
                 }
                 is TranscriptSegment.RichUi -> RichUiInlineCard(seg.cardId, seg.raw)
