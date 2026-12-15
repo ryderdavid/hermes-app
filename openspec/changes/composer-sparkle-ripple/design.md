@@ -2,9 +2,14 @@
 
 ## Folded pill
 The `clickable` moves from the middle `Box` to the pill's `Row`, before its padding, so the press
-covers the full pill. The `Surface` already clips its content to `CircleShape`, so the indication is
-drawn as a stadium. Nested `IconButton`s (attach, mic, send) consume their own presses and show their
+covers the full pill. Nested `IconButton`s (attach, mic, send) consume their own presses and show their
 own ripples. `onClickLabel = "Expand composer"` stays.
+
+The row's click has `indication = null` and a hoisted `MutableInteractionSource`; the sparkle is drawn
+by `Modifier.indication` on a `Box` wrapping both the folded row and the expanded column inside the
+`Surface`. A tap unfolds the composer on release, which removes the row on the next frame: on device
+an indication on the row was never seen (screenrecord, 60 fps). On the wrapper, the wave keeps spreading
+across the opening composer, clipped by the `Surface` to its current shape.
 
 ## Sparkle ripple
 `SparkleRippleNode` (a `Modifier.Node` made by an `IndicationNodeFactory`) collects the interaction
@@ -26,7 +31,7 @@ Fallback: API < 33 (no `RuntimeShader`) or animator duration scale 0 returns Mat
 - Sparkle colour: AOSP's default effect colour is white at 0x8D alpha, which is invisible on the
   light-theme floating chrome (`surfaceContainerLowest`). Dark theme keeps white 0x8D; light theme uses
   `LocalContentColor` at 0x8D alpha so the scatter reads.
-- Scope: the folded composer pill only. The shared indication can be applied to other surfaces later;
+- Scope: the composer (press on the folded pill, played across the expanding composer). The shared indication can be applied to other surfaces later;
   M3 components call `ripple()` directly, so an app-wide swap is a separate change.
 
 ## Material Expressive conformance
