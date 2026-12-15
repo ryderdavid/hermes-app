@@ -218,6 +218,10 @@ data class KanbanRun(
     val maxRuntimeSeconds: Long?,
     val changedFiles: List<String> = emptyList(),
     val commit: String? = null,
+    /** A dev-loop app worker's build offer (`metadata.offer`), its version, and the calls an autopilot worker made. */
+    val offerId: String? = null,
+    val version: String? = null,
+    val calls: List<String> = emptyList(),
 ) {
     /** Still going: no end recorded. */
     val active: Boolean get() = endedAt == null
@@ -241,6 +245,9 @@ data class KanbanRun(
                 maxRuntimeSeconds = o["max_runtime_seconds"].num(),
                 changedFiles = meta?.get("changed_files").texts(),
                 commit = meta?.get("commit").text(),
+                offerId = meta?.get("offer").text(),
+                version = meta?.get("version").text(),
+                calls = meta?.get("calls").texts(),
             )
         }
     }

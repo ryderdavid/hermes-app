@@ -70,10 +70,11 @@ class TurnNotifier(private val context: Context, private val container: AppConta
             scope.launch {
                 workspace.attentionEvents.collect { item ->
                     if (!inBackground) return@collect
+                    val request = item.request ?: return@collect
                     val prefs = clientPrefs.current().notifications
-                    val kind = if (item.request is PendingRequest.Approval) NotificationKind.Approval else NotificationKind.Input
+                    val kind = if (request is PendingRequest.Approval) NotificationKind.Approval else NotificationKind.Input
                     if (!prefs.kindEnabled(kind)) return@collect
-                    val (headline, body) = when (val r = item.request) {
+                    val (headline, body) = when (val r = request) {
                         is PendingRequest.Approval -> "Approval needed" to r.command
                         is PendingRequest.Clarify -> "Hermes has a question" to (r.questions.firstOrNull()?.text ?: "")
                         is PendingRequest.Secret -> "Hermes needs a secret" to r.prompt
@@ -81,9 +82,9 @@ class TurnNotifier(private val context: Context, private val container: AppConta
                     }
                     // Hidden content also drops Approve/Deny: nobody should approve a command they cannot see.
                     post(
-                        ChatNotificationIds.forRequest(item.request.requestId, item.sessionId, item.chatKey), CHANNEL_ATTENTION, headline,
+                        ChatNotificationIds.forRequest(request.requestId, item.sessionId, item.chatKey), CHANNEL_ATTENTION, headline,
                         if (prefs.hideContent) "Open Hermes to answer" else body, item.chatKey, item.sessionId,
-                        approval = (item.request as? PendingRequest.Approval)?.takeIf { !prefs.hideContent },
+                        approval = (request as? PendingRequest.Approval)?.takeIf { !prefs.hideContent },
                     )
                 }
             },
