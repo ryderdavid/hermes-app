@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,6 +55,7 @@ import com.ryderdavid.hermes.data.pluginui.TranscriptMarkers
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import com.ryderdavid.hermes.ui.surfaces.LocalChatComposer
 import com.ryderdavid.hermes.ui.surfaces.SurfaceWorkspaceDialog
+import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -89,11 +89,9 @@ private fun OpenCard(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
 }
 
 /** The chat composer under a full-screen view, when the view sits in a chat. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun ComposerUnder(hideWhenImeOpen: Boolean = false) {
+private fun ComposerUnder() {
     val chatComposer = LocalChatComposer.current ?: return
-    if (hideWhenImeOpen && androidx.compose.foundation.layout.WindowInsets.isImeVisible) return
     Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), contentAlignment = Alignment.Center) {
         chatComposer(Modifier)
     }
@@ -139,8 +137,10 @@ private fun AtlasCanvasView(api: PluginUiApi, info: AtlasCanvasInfo, modifier: M
     val plugin = LocalChatPluginContext.current
     val putInComposer by rememberUpdatedState(plugin?.putInComposer)
     val scheme = MaterialTheme.colorScheme
+    val extended = LocalHermesColors.current
     val dark = scheme.surface.luminance() < 0.5f
     val background = String.format("#%06X", scheme.surface.toArgb() and 0xFFFFFF)
+    val nativeCss = remember(scheme, extended, dark) { NativePluginThemeCss.atlasCanvasCss(scheme, extended, dark) }
     var page by remember(info.id) { mutableStateOf<Pair<String, String>?>(null) }
     var failure by remember(info.id) { mutableStateOf<String?>(null) }
     var attempt by remember(info.id) { mutableIntStateOf(0) }
@@ -148,13 +148,14 @@ private fun AtlasCanvasView(api: PluginUiApi, info: AtlasCanvasInfo, modifier: M
     var baseRevision by remember(info.id) { mutableIntStateOf(info.revision) }
     var pendingSave by remember { mutableStateOf<Job?>(null) }
 
-    LaunchedEffect(info.id, attempt) {
+    LaunchedEffect(info.id, attempt, nativeCss) {
         failure = null
         val draft = async { api.atlasDraft(info.id) }
         when (val export = api.atlasExport(info.id)) {
             is PluginFetch.Ok -> {
                 val kept = draft.await()?.takeIf { it.baseRevision == info.revision }?.canvas
-                page = AtlasHost.hostPage(AtlasHost.hello(dark, kept), background) to export.value
+                val styledExport = NativePluginThemeCss.injectStyle(export.value, nativeCss)
+                page = AtlasHost.hostPage(AtlasHost.hello(dark, kept), background) to styledExport
             }
             PluginFetch.Missing -> failure = "This canvas is no longer on the server."
             is PluginFetch.Failed -> failure = export.message
@@ -260,7 +261,6 @@ fun MockReviewDialog(
         if (url != null) TooltipIconButton(Icons.AutoMirrored.Rounded.OpenInNew, "Open in browser", { openExternally(context, url) })
     }) {
         MockBoardView(api, review, url, Modifier.fillMaxWidth().weight(1f))
-        ComposerUnder(hideWhenImeOpen = true)
     }
 }
 
@@ -277,7 +277,10 @@ fun MockReviewDialog(
 @Composable
 private fun MockBoardView(api: PluginUiApi, review: MockReview, url: String?, modifier: Modifier) {
     val context = LocalContext.current
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val scheme = MaterialTheme.colorScheme
+    val extended = LocalHermesColors.current
+    val isDark = scheme.surface.luminance() < 0.5f
+    val nativeCss = remember(scheme, extended, isDark) { NativePluginThemeCss.mockBoardCss(scheme, extended, isDark) }
     // null while checking; true = live board; false = read-only copy.
     var live by remember(review.reviewId) { mutableStateOf<Boolean?>(null) }
     var readOnly by remember(review.reviewId) { mutableStateOf<PluginFetch<String>?>(null) }
@@ -294,9 +297,15 @@ private fun MockBoardView(api: PluginUiApi, review: MockReview, url: String?, mo
                 val board = remember(url, review.reviewId) {
                     MockBoardWebView(context, onFeedbackSubmitted = {
                         sendToChat?.invoke("Check feedback for mock review ${review.reviewId}")
-                    }).also { it.setDarkTheme(isDark) }
+                    }).also {
+                        it.setDarkTheme(isDark)
+                        it.setNativeThemeCss(nativeCss)
+                    }
                 }
-                LaunchedEffect(board, isDark) { board.setDarkTheme(isDark) }
+                LaunchedEffect(board, isDark, nativeCss) {
+                    board.setDarkTheme(isDark)
+                    board.setNativeThemeCss(nativeCss)
+                }
                 DisposableEffect(board) {
                     board.loadBoard(url!!)
                     onDispose { board.destroy() }
@@ -313,9 +322,15 @@ private fun MockBoardView(api: PluginUiApi, review: MockReview, url: String?, mo
                     null -> Box(Modifier.fillMaxSize()) { LoadingIndicator(Modifier.align(Alignment.Center)) }
                     is PluginFetch.Ok -> {
                         val board = remember(r.value) {
-                            MockBoardWebView(context).also { it.setDarkTheme(isDark) }
+                            MockBoardWebView(context).also {
+                                it.setDarkTheme(isDark)
+                                it.setNativeThemeCss(nativeCss)
+                            }
                         }
-                        LaunchedEffect(board, isDark) { board.setDarkTheme(isDark) }
+                        LaunchedEffect(board, isDark, nativeCss) {
+                            board.setDarkTheme(isDark)
+                            board.setNativeThemeCss(nativeCss)
+                        }
                         DisposableEffect(board) {
                             board.loadReadOnly(r.value)
                             onDispose { board.destroy() }

@@ -220,8 +220,10 @@ class MockBoardWebView(
     private var origin: String? = null
     private var destroyed = false
     private var darkTheme: Boolean? = null
+    private var nativeThemeCss: String? = null
 
     init {
+        view.setBackgroundColor(Color.TRANSPARENT)
         view.settings.apply {
             lockDown()
             domStorageEnabled = true
@@ -267,15 +269,25 @@ class MockBoardWebView(
         pushThemeToPage()
     }
 
+    fun setNativeThemeCss(css: String) {
+        if (destroyed || nativeThemeCss == css) return
+        nativeThemeCss = css
+        pushThemeToPage()
+    }
+
     private fun pushThemeToPage() {
-        val isDark = darkTheme ?: return
         if (destroyed) return
-        val mode = if (isDark) "dark" else "light"
-        view.evaluateJavascript(
-            "(function(){if(window.__hermesSetTheme){window.__hermesSetTheme('$mode');}" +
-                "else{document.documentElement.setAttribute('data-theme','$mode');}})();",
-            null,
-        )
+        darkTheme?.let { isDark ->
+            val mode = if (isDark) "dark" else "light"
+            view.evaluateJavascript(
+                "(function(){if(window.__hermesSetTheme){window.__hermesSetTheme('$mode');}" +
+                    "else{document.documentElement.setAttribute('data-theme','$mode');}})();",
+                null,
+            )
+        }
+        nativeThemeCss?.let { css ->
+            view.evaluateJavascript(NativePluginThemeCss.jsStyleInjector(css), null)
+        }
     }
 
     fun loadBoard(url: String) {
@@ -292,7 +304,8 @@ class MockBoardWebView(
         if (destroyed) return
         origin = null
         view.settings.blockNetworkLoads = true
-        val html = decodeDataUrl(dataUrl) ?: "<p>This board could not be shown.</p>"
+        val rawHtml = decodeDataUrl(dataUrl) ?: "<p>This board could not be shown.</p>"
+        val html = nativeThemeCss?.let { NativePluginThemeCss.injectStyle(rawHtml, it) } ?: rawHtml
         view.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
     }
 
