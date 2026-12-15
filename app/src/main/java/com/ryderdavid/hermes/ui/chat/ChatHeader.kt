@@ -714,7 +714,7 @@ private fun MorphDetailsCard(morph: Float, pillHeightPx: Int, content: @Composab
     Box(
         Modifier
             .testTag(ChatMenuDetailsTag)
-            .shadow(com.ryderdavid.hermes.ui.components.floatingChromeShadow(), shape)
+            .shadow(androidx.compose.ui.unit.lerp(com.ryderdavid.hermes.ui.components.floatingChromeShadow(), MenuCardShadow, t), shape)
             .clip(shape)
             .background(com.ryderdavid.hermes.ui.components.floatingChromeColor())
             .border(border, shape)
@@ -736,7 +736,7 @@ private fun MorphActionsCard(menu: ChatMenuModel, onOpenChange: (Boolean) -> Uni
             topStart = MenuInnerCorner, topEnd = MenuInnerCorner, bottomEnd = MenuOuterCorner, bottomStart = MenuOuterCorner,
         ),
         color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
-        shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
+        shadowElevation = MenuCardShadow,
         border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
         modifier = Modifier.testTag(ChatMenuActionsTag),
     ) {
@@ -771,6 +771,13 @@ private val MenuCardGap = 4.dp
 private val ActionsSlide = 24.dp
 private val MenuOuterCorner = 28.dp
 private val MenuInnerCorner = 8.dp
+/**
+ * The open menu cards' shadow. A card this large blocks far more of the area light than the
+ * 44-52dp chrome does, so at the chrome's 2dp it cast a darker, about twice as wide shadow (the
+ * "muddy" look). 1dp gives the cards the composer's and header pills' edge (measured on the test
+ * phone); the details card starts at the pill's 2dp and settles here as it opens.
+ */
+internal val MenuCardShadow = 1.dp
 /** The title pill row's mark and its start padding. */
 private val PillMarkSize = 30.dp
 private val PillMarkStart = 6.dp

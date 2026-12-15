@@ -57,6 +57,13 @@ class ChatMenuMorphGeometryTest {
     }
 
     @Test
+    fun menuCardsCastALighterShadowThanTheSmallChrome() {
+        // Large cards at the chrome's 2dp read darker and wider than the pills (see MenuCardShadow).
+        assertTrue(MenuCardShadow < androidx.compose.ui.unit.Dp(2f))
+        assertTrue(MenuCardShadow > androidx.compose.ui.unit.Dp(0f))
+    }
+
+    @Test
     fun pillMarkGapIsTheClearanceFromThePillsRoundEnd() {
         // 45dp pill, 30dp mark at 6dp start: centre (21, 22.5), end cap centre (22.5, 22.5).
         assertEquals(6f, pillMarkGap(pillHeight = 45f, markCenterX = 21f, markRadius = 15f), 1e-4f)

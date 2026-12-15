@@ -11,9 +11,9 @@ The chat mark in the chat menu's header SHALL keep the same clearance from the d
 - **WHEN** the menu begins to grow out of the pill
 - **THEN** the mark has not moved from where it is in the pill
 
-### Requirement: Chat menu cards wear the floating chrome border and shadow
-The chat menu's details and actions cards SHALL use the same border and shadow as the floating chrome (the composer and the header pills): the floating chrome border with the floating chrome's 2dp shadow.
+### Requirement: Chat menu cards match the floating chrome's border and shadow
+The chat menu's details and actions cards SHALL use the floating chrome's border and SHALL cast a shadow that looks like the composer's and the header pills' (as tight and as light at the edges), using a lower elevation than the chrome's because the cards are much larger.
 
 #### Scenario: Menu open
 - **WHEN** the owner opens the chat menu
-- **THEN** its cards' edges and shadows look like the composer's and the header pills', with no wider, greyer shadow and no dark band between the two cards from stacked heavier shadows
+- **THEN** its cards' edges and shadows look like the composer's and the header pills', with no wider, greyer shadow and no dark band between the two cards
