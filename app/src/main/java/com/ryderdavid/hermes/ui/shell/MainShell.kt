@@ -399,13 +399,15 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                 // Measure only the dock column (with its margins), never this outer Box:
                 // the Box also holds the scrim, whose height is derived from dockPx.
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()) {
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(effectiveFadeHeight.dp)
-                            .background(Brush.verticalGradient(*scrimStops)),
-                    )
+                    if (!screenOwnsComposer) {
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(effectiveFadeHeight.dp)
+                                .background(Brush.verticalGradient(*scrimStops)),
+                        )
+                    }
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
