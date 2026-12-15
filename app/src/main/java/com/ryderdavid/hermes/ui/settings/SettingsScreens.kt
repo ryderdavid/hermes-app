@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.KeyboardReturn
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lightbulb
@@ -93,6 +94,7 @@ import com.ryderdavid.hermes.data.prefs.ClientPreferences
 import com.ryderdavid.hermes.data.prefs.ClientSettings
 import com.ryderdavid.hermes.ui.backup.BackupRestoreGroup
 import com.ryderdavid.hermes.ui.navigation.DefaultModelRoute
+import com.ryderdavid.hermes.ui.navigation.ProvidersRoute
 import com.ryderdavid.hermes.ui.navigation.NotificationSettingsRoute
 import com.ryderdavid.hermes.ui.navigation.VoiceSettingsRoute
 import com.ryderdavid.hermes.ui.voice.voiceSummary
@@ -182,6 +184,7 @@ fun SettingsScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
             }
             item {
                 ListGroup(title = "Model and voice") {
+                    item { GroupRow("Providers and sign-ins", supporting = "Subscriptions (ChatGPT/Codex, Claude) and API keys", icon = Icons.Rounded.Key, onClick = { onNavigate(ProvidersRoute) }) }
                     item { GroupRow("Profile default model", supporting = "The model new chats on this server use", icon = Icons.Rounded.SmartToy, onClick = { onNavigate(DefaultModelRoute) }) }
                     item { GroupRow("Read-aloud voice", supporting = voiceSummary(client.voice), icon = Icons.Rounded.RecordVoiceOver, onClick = { onNavigate(VoiceSettingsRoute) }) }
                 }
