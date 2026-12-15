@@ -1,6 +1,7 @@
 package com.ryderdavid.hermes.data.push
 
 import com.ryderdavid.hermes.core.json.HermesJson
+import com.ryderdavid.hermes.data.needsyou.QuestionReply
 import com.ryderdavid.hermes.data.prefs.NotificationKind
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -82,7 +83,7 @@ object PushRouting {
                 key = key,
                 kind = kind,
                 notificationKind = notificationKind,
-                channel = if (kind in attentionKinds) PushChannel.Attention else PushChannel.Replies,
+                channel = if (kind in attentionKinds || (kind == "reply" && QuestionReply.detect(body) != null)) PushChannel.Attention else PushChannel.Replies,
                 title = title.ifEmpty { "Hermes" },
                 body = body,
                 sessionId = sessionId,

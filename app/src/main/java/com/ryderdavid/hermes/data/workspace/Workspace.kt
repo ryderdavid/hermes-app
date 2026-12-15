@@ -150,6 +150,75 @@ class Workspace(
         }) { lists -> lists.flatMap { it } }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    /** The needs-you plugin: chats whose last reply ended with a question (absent → none). */
+    private val needsYouSource: com.ryderdavid.hermes.data.needsyou.NeedsYouSource =
+        com.ryderdavid.hermes.data.needsyou.NeedsYouClient(dashboard)
+    private val _questions = MutableStateFlow<List<com.ryderdavid.hermes.data.needsyou.QuestionEntry>>(emptyList())
+    /** Session id → the `askedAt` the owner marked handled, so that question stays hidden until a newer one. */
+    private val _handled = MutableStateFlow<Map<String, Double>>(emptyMap())
+
+    /** Re-reads the plugin; failures keep the last answer. */
+    suspend fun refreshQuestions() {
+        val q = try {
+            needsYouSource.questions()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return
+        }
+        _questions.value = q.orEmpty()
+    }
+
+    private val questionPoll: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.flow {
+        while (true) {
+            refreshQuestions()
+            emit(Unit)
+            kotlinx.coroutines.delay(LIVE_POLL_MS)
+        }
+    }
+
+    /**
+     * Every chat waiting on the owner (spec chat-needs-you): pending prompts, the gateway's
+     * `waiting`, and finished replies that ended with a question. Polled while a screen collects it.
+     */
+    val needsYou: StateFlow<com.ryderdavid.hermes.data.needsyou.NeedsYouState> = combine(
+        _questions, attention, activity, _handled, questionPoll,
+    ) { questions, att, act, handled, _ ->
+        com.ryderdavid.hermes.data.needsyou.mergeNeedsYou(
+            questions = questions,
+            prompts = att.map { com.ryderdavid.hermes.data.needsyou.PromptChat(it.chatKey, it.sessionId, promptText(it.request)) },
+            waiting = act.waiting,
+            working = act.working - act.waiting,
+            handled = handled,
+        )
+    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), com.ryderdavid.hermes.data.needsyou.NeedsYouState())
+
+    /** The question the chat is waiting on, if that is why it needs the owner. */
+    fun questionFor(sessionId: String) = _questions.value.firstOrNull { it.sessionId == sessionId }
+
+    /**
+     * Hides the chat's question at once and tells the plugin; restores it and throws when the
+     * plugin refuses, so the caller can say so.
+     */
+    suspend fun markHandled(sessionId: String) {
+        val asked = questionFor(sessionId)?.askedAt ?: return
+        _handled.update { it + (sessionId to asked) }
+        try {
+            needsYouSource.markHandled(sessionId)
+        } catch (e: Exception) {
+            if (e !is kotlinx.coroutines.CancellationException) _handled.update { it - sessionId }
+            throw e
+        }
+        _questions.update { list -> list.filterNot { it.sessionId == sessionId } }
+    }
+
+    private fun promptText(r: com.ryderdavid.hermes.core.model.PendingRequest): String? = when (r) {
+        is com.ryderdavid.hermes.core.model.PendingRequest.Approval -> r.description?.takeIf { it.isNotBlank() } ?: r.command
+        is com.ryderdavid.hermes.core.model.PendingRequest.Clarify -> r.questions.firstOrNull()?.text
+        is com.ryderdavid.hermes.core.model.PendingRequest.Secret -> r.prompt
+        else -> null
+    }
+
     /** The dev-loop plugin: development requests and build approvals (hidden when the server has none). */
     val devLoop = com.ryderdavid.hermes.data.devloop.DevLoop(
         source = com.ryderdavid.hermes.data.devloop.DevLoopClient(dashboard),
@@ -213,7 +282,11 @@ class Workspace(
             api = api,
             transport = transport,
             scope = scope,
-            onTurnFinished = { _outcomes.tryEmit(it) },
+            onTurnFinished = {
+                _outcomes.tryEmit(it)
+                // The plugin records the question as the turn ends; read it shortly after.
+                scope.launch { kotlinx.coroutines.delay(800); refreshQuestions() }
+            },
             onRequest = { c, r -> _attentionEvents.tryEmit(AttentionItem(c.key, c.state.value.sessionId, c.state.value.title, r)) },
             supportsRequests = socket != null,
             journal = com.ryderdavid.hermes.data.chat.TurnJournals.installed,
