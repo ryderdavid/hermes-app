@@ -15,7 +15,8 @@ sealed interface TopLevel : NavKey
 /** A chat: an existing session, or a new draft (sessionId null) with optional prefilled text. */
 /** [projectId] starts a new chat inside that project, so the agent may work in its folders. */
 /** [kickoff] is a one-time token for a prompt the chat sends as it opens (see `Kickoffs`). */
-@Serializable data class ChatRoute(val sessionId: String? = null, val chatKey: String? = null, val prefill: String? = null, val projectId: String? = null, val kickoff: String? = null) : NavKey
+/** [beadId]: opened by "Work in chat" for that bead; the chat's session id is saved for it (work-in-chat-reopens-bead-chat). */
+@Serializable data class ChatRoute(val sessionId: String? = null, val chatKey: String? = null, val prefill: String? = null, val projectId: String? = null, val kickoff: String? = null, val beadId: String? = null) : NavKey
 
 @Serializable data class ProjectRoute(val id: String, val name: String) : NavKey
 @Serializable data object SearchRoute : NavKey

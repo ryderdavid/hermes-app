@@ -223,6 +223,7 @@ fun LazyListScope.boardSection(
     beadKind: BeadKindFilter = BeadKindFilter.Tickets,
     submittingBeadId: String? = null,
     reconnect: BoardReconnect? = null,
+    openingChatBeadId: String? = null,
 ) {
     item(key = "board-head", contentType = "header") {
         SectionHeader("Work", workSubtitle(state, now)) {
@@ -267,7 +268,7 @@ fun LazyListScope.boardSection(
                 onAction = actions.refresh,
             )
         }
-        KanbanLoad.Ready -> workList(state, stage, beadKind, wide, now, actions, submittingBeadId)
+        KanbanLoad.Ready -> workList(state, stage, beadKind, wide, now, actions, submittingBeadId, openingChatBeadId)
     }
 }
 
@@ -279,6 +280,7 @@ private fun LazyListScope.workList(
     now: Long,
     actions: BoardSectionActions,
     submittingBeadId: String?,
+    openingChatBeadId: String?,
 ) {
     val all = workItems(state)
     val beadsById = state.projectBeads.associateBy { it.id }
@@ -319,7 +321,7 @@ private fun LazyListScope.workList(
         }
     }
     if (wide) {
-        item(key = "work-lanes") { WorkLanes(all, kind, state, now, actions, submittingBeadId, beadsById) }
+        item(key = "work-lanes") { WorkLanes(all, kind, state, now, actions, submittingBeadId, beadsById, openingChatBeadId) }
         item(key = "work-wide-more") {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (stage == null) {
@@ -353,6 +355,7 @@ private fun LazyListScope.workList(
             now = now,
             actions = actions,
             submitting = submittingBeadId != null && submittingBeadId == row.bead?.id,
+            openingChat = openingChatBeadId != null && openingChatBeadId == row.bead?.id,
             showChildList = kind == BeadKindFilter.Epics,
             beadsById = beadsById,
             modifier = Modifier.padding(bottom = 8.dp).animateItem(),
@@ -370,6 +373,7 @@ private fun WorkLanes(
     actions: BoardSectionActions,
     submittingBeadId: String?,
     beadsById: Map<String, ProjectBead>,
+    openingChatBeadId: String? = null,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
         listOf(WorkStage.Active, WorkStage.UpNext, WorkStage.Blocked).forEach { stage ->
@@ -390,6 +394,7 @@ private fun WorkLanes(
                             now = now,
                             actions = actions,
                             submitting = submittingBeadId != null && submittingBeadId == row.bead?.id,
+                            openingChat = openingChatBeadId != null && openingChatBeadId == row.bead?.id,
                             showChildList = kind == BeadKindFilter.Epics,
                             beadsById = beadsById,
                             stackActions = true,
@@ -419,6 +424,7 @@ fun WorkItemTile(
     showChildList: Boolean = false,
     beadsById: Map<String, ProjectBead> = emptyMap(),
     stackActions: Boolean = false,
+    openingChat: Boolean = false,
 ) {
     val task = item.task
     val bead = item.bead
@@ -448,7 +454,7 @@ fun WorkItemTile(
         onOpenChild = actions.openBead,
         stackActions = stackActions,
         status = if (line != null) ({ WorkerStrip(item.phase, line) }) else null,
-        actions = if (item.phase == WorkPhase.Done) null else ({ button -> WorkRowActions(item, submitting, actions, button) }),
+        actions = if (item.phase == WorkPhase.Done) null else ({ button -> WorkRowActions(item, submitting, actions, button, openingChat) }),
     )
 }
 
@@ -531,11 +537,11 @@ private fun TileAction(
 
 /** The buttons a bead row offers for where it stands. [button] sizes each one for the row or the stacked lane. */
 @Composable
-private fun WorkRowActions(item: WorkItem, submitting: Boolean, actions: BoardSectionActions, button: Modifier) {
+private fun WorkRowActions(item: WorkItem, submitting: Boolean, actions: BoardSectionActions, button: Modifier, openingChat: Boolean = false) {
     val bead = item.bead ?: return
     val task = item.task
     val onErrorTile = item.phase == WorkPhase.Blocked
-    val chat = @Composable { TileAction("Work in chat", Icons.AutoMirrored.Rounded.Chat, TileActionStyle.Outlined, { actions.workBeadInChat(bead) }, button, onErrorTile = onErrorTile) }
+    val chat = @Composable { TileAction("Work in chat", Icons.AutoMirrored.Rounded.Chat, TileActionStyle.Outlined, { if (!openingChat) actions.workBeadInChat(bead) }, button, loading = openingChat, onErrorTile = onErrorTile) }
     val card = @Composable { style: TileActionStyle, label: String, icon: ImageVector ->
         if (task != null) TileAction(label, icon, style, { actions.openCard(task) }, button, onErrorTile = onErrorTile)
     }

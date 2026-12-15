@@ -2242,7 +2242,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 327,
+      "line": 402,
       "method": "projects.list",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2283,7 +2283,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 347,
+      "line": 422,
       "method": "projects.create",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2340,7 +2340,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 354,
+      "line": 429,
       "method": "projects.delete",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2387,7 +2387,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 358,
+      "line": 433,
       "method": "projects.archive",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2437,7 +2437,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 381,
+      "line": 456,
       "method": "projects.project_sessions",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2490,7 +2490,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 398,
+      "line": 477,
       "method": "projects.project_sessions",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2505,7 +2505,7 @@
       },
       "undetermined": [],
       "notes": [],
-      "snippet": "call(\"projects.project_sessions\", buildJsonObject { put(\"project_id\", id); put(\"session_limit\", 50) })",
+      "snippet": "call(\"projects.project_sessions\", buildJsonObject { put(\"project_id\", id); put(\"session_limit\", sessionLimit) })",
       "check": {
         "method": "projects.project_sessions",
         "served_by": "legacy",
@@ -2543,7 +2543,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 409,
+      "line": 488,
       "method": "keys.list",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2582,7 +2582,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 499,
+      "line": 578,
       "method": "session.resume",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2639,7 +2639,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 502,
+      "line": 581,
       "method": "session.mutate",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2704,7 +2704,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 520,
+      "line": 599,
       "method": "keys.test",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2876,7 +2876,7 @@
   "forwarders": [
     {
       "file": "AppContainer.kt",
-      "line": 50,
+      "line": 53,
       "callee": "call",
       "receiver": "assist",
       "arg": "method",
@@ -2892,7 +2892,7 @@
     },
     {
       "file": "core/network/DashboardApi.kt",
-      "line": 234,
+      "line": 256,
       "callee": "call",
       "receiver": "",
       "arg": "method",
@@ -2964,7 +2964,7 @@
     },
     {
       "file": "data/kanban/KanbanClient.kt",
-      "line": 16,
+      "line": 27,
       "callee": "request",
       "receiver": "",
       "arg": "method",
@@ -2988,7 +2988,7 @@
     },
     {
       "file": "data/workspace/Workspace.kt",
-      "line": 194,
+      "line": 265,
       "callee": "call",
       "receiver": "socket",
       "arg": "method",
@@ -3178,7 +3178,19 @@
       "method": "GET",
       "path": "/api/sessions",
       "file": "core/network/DashboardApi.kt",
-      "line": 224,
+      "line": 232,
+      "probe_path": "/api/sessions",
+      "openapi": "/api/sessions",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/sessions",
+      "file": "core/network/DashboardApi.kt",
+      "line": 240,
       "probe_path": "/api/sessions",
       "openapi": "/api/sessions",
       "exists": "yes (GET)",
@@ -3230,7 +3242,7 @@
     },
     {
       "host": "api",
-      "method": "DELETE",
+      "method": "PATCH",
       "path": "/api/sessions/$id",
       "file": "core/network/GatewayApi.kt",
       "line": 63,
@@ -3241,10 +3253,21 @@
     },
     {
       "host": "api",
+      "method": "DELETE",
+      "path": "/api/sessions/$id",
+      "file": "core/network/GatewayApi.kt",
+      "line": 68,
+      "probe_path": "/api/sessions/contract-check-probe",
+      "status": 404,
+      "exists": "yes (404 from the handler: placeholder id unknown)",
+      "body": "{\"error\": {\"message\": \"Session not found: contract-check-probe\", \"type\": \"invalid_request_error\", \"param\": null, \"code\":"
+    },
+    {
+      "host": "api",
       "method": "GET",
       "path": "/api/sessions/$id/messages",
       "file": "core/network/GatewayApi.kt",
-      "line": 71,
+      "line": 76,
       "probe_path": "/api/sessions/contract-check-probe/messages",
       "status": 404,
       "exists": "yes (404 from the handler: placeholder id unknown)",
@@ -3255,7 +3278,7 @@
       "method": "GET",
       "path": "/api/model/options",
       "file": "core/network/GatewayApi.kt",
-      "line": 75,
+      "line": 80,
       "probe_path": "/api/model/options",
       "status": 200,
       "exists": "yes",
@@ -3266,7 +3289,7 @@
       "method": "GET",
       "path": "/v1/models",
       "file": "core/network/GatewayApi.kt",
-      "line": 78,
+      "line": 83,
       "probe_path": "/v1/models",
       "status": 200,
       "exists": "yes",
@@ -3754,7 +3777,7 @@
       "method": "GET",
       "path": "/api/gemini/routes",
       "file": "data/workspace/Workspace.kt",
-      "line": 482,
+      "line": 561,
       "probe_path": "/api/gemini/routes",
       "exists": "no (404 No such API endpoint)",
       "status": 404,
