@@ -9,5 +9,5 @@ A project's chat list keeps growing. The owner asked for a programmatic way to t
 - The project list loads the project's chats from the last 500 active sessions, not the last 50, so Clean up can see old chats.
 
 ## Impact
-- App only. It uses stock gateway routes: `PATCH /api/sessions/{id}` with `archived`, and dashboard `GET /api/sessions` with `archived`, `sources` and `cwd_prefix`. No gateway change.
+- App only. It uses stock gateway routes: `PATCH /api/sessions/{id}` with `archived`, and dashboard `GET /api/sessions` with `archived` and `sources`. No gateway change.
 - The gateway's `projects.project_sessions` already leaves out archived chats and the kanban/oneshot/cron sources. The app filters them too, so the behaviour doesn't depend on the gateway.

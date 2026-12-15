@@ -110,6 +110,12 @@ class ProjectChatCleanupTest {
     }
 
     @Test
+    fun assignedChatBelongsEvenWithACwdOutsideThePath() {
+        // Chats started from the app often run in the home folder but carry the project's id.
+        assertTrue(belongsToProject(chat("home", projectId = "p1", cwd = "/Users/me"), "p1", "/Users/me/Code/app"))
+    }
+
+    @Test
     fun sessionParsesCwdAndProjectId() {
         val o = Json.parseToJsonElement("""{"id":"s","cwd":"/a","project_id":"p"}""").jsonObject
         val s = Session.parse(o)!!

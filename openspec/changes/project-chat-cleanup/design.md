@@ -4,13 +4,13 @@
 ## Decisions
 - Pure selection logic lives in `data/projects/ProjectChatCleanup.kt` (`isAutomated`, `visibleProjectChats`, `cleanupCandidates`, `belongsToProject`), with unit tests.
 - Archive and restore: `GatewayApi.setArchived(id, archived)` sends `PATCH api/sessions/{id}` `{"archived": bool}`.
-- Archived and automated chats for one project come from dashboard `GET sessions` (`archived=only`, or `sources=kanban,oneshot,cron`), filtered to the project with `cwd_prefix` = the project's primary path, then on the client by `project_id`, or by `cwd` under that path.
+- Archived and automated chats for one project come from dashboard `GET sessions` (`archived=only`, or `sources=kanban,oneshot,cron`, the 100 most recent), filtered to the project on the client by `project_id`, or, with no `project_id`, by `cwd` under the project's primary path. No server-side `cwd_prefix`: chats assigned by project id often run in the home folder.
 - Running means `Session.isActive()` or the live activity says the chat is working.
 
 ## Calls made on autopilot
 - Does the project list already hide archived chats?: yes on the gateway (include_archived=False). The app adds its own filter anyway - so the list doesn't depend on the gateway.
 - Which sources count as automated?: kanban, oneshot and cron - the gateway's own project-tree exclusion list, minus messaging platforms.
-- Where "Show automated" gets its chats: dashboard `GET sessions?sources=...&cwd_prefix=<project path>` - the project tree never returns them.
+- Where "Show automated" gets its chats: dashboard `GET sessions?sources=...`, filtered on the client - the project tree never returns them, and `cwd_prefix` would drop chats assigned by project id.
 - Where Archive goes: in the chat menu above Delete, in both the project list and the Chats tab - the request says "on a chat", and both screens use the same row.
 - Archive confirmation: none, Undo snackbar instead - the request says archive is primary and reversible.
 - Clean up entry point: an overflow (more) menu in the project top bar - it's the request's "menu item", and the top bar already holds two icons.

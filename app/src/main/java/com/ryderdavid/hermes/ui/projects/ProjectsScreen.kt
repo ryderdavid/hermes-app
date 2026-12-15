@@ -439,7 +439,9 @@ class ProjectViewModel(private val workspace: Workspace, private val id: String)
         viewModelScope.launch {
             try {
                 val p = projectPath()
-                val rows = workspace.dashboard.sessionsWhere(archived, sources, cwdPrefix = p)
+                // No server-side cwd_prefix: chats the gateway assigned by project id often run in
+                // another folder (the home folder), so membership is decided here.
+                val rows = workspace.dashboard.sessionsWhere(archived, sources)
                 target.value = Load(rows.filter { com.ryderdavid.hermes.data.projects.belongsToProject(it, id, p) }, loading = false)
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
