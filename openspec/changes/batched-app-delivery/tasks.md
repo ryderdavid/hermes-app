@@ -51,11 +51,26 @@ Review focus (each pinned by a test in its task):
 
 ## 6. App: client and card
 
-- [ ] 6.1 `data/devloop`: `PendingBuild` model + `DevLoopClient.pending()` / `startBuild()` with unit tests against JSON fixtures copied from CLIENT.md
-- [ ] 6.2 `DevLoop`: poll `/pending` (5 s while a build runs and the card is visible), "Not yet" stores the dismissed `main` commit, auto download -> sha256 -> installer when `build.offer` appears; unit-test the state machine (waiting, building, ready, installed, failed, dismissed until `main` moves)
-- [ ] 6.3 `ui/devloop/OfferCards.kt`: `PendingBuildCard` matching the approved mock round; old `OfferApprovalCard` kept only for leftover `offered` offers; Wrap up prompt names every bead in the build
-- [ ] 6.4 Notification on build `done` / `failed` via the existing offer notification path
+- [x] 6.1 `data/devloop`: `PendingBuild` model + `DevLoopClient.pending()` / `startBuild()` with unit tests against JSON fixtures copied from CLIENT.md
+- [x] 6.2 `DevLoop`: poll `/pending` (5 s while a build runs and the card is visible), "Not yet" stores the dismissed `main` commit, auto download -> sha256 -> installer when `build.offer` appears; unit-test the state machine (waiting, building, ready, installed, failed, dismissed until `main` moves)
+- [x] 6.3 `ui/devloop/OfferCards.kt`: `PendingBuildCard` matching the approved mock round; old `OfferApprovalCard` kept only for leftover `offered` offers; Wrap up prompt names every bead in the build
+- [x] 6.4 Notification on build `done` / `failed` via the existing offer notification path
 - [ ] 6.5 Checks pass; device check on `RFCX40K712T`: merge two trial changes, one card shows both, build installs; commit
+  - Done (t_1cfbfdf5): checks pass; debug build installs and starts on `RFCX40K712T`; with the live
+    gateway still on dev-loop 0.2.0 (`/pending` 404) the app shows no pending card and no error, and the
+    leftover `offered` offer keeps the old card.
+  - Open: restart the gateway (routes of dev-loop 0.3.x), finish group 1, then see the pending card list
+    the merged changes on the Development screen and run one real Build and install.
+
+Notes (t_1cfbfdf5):
+- The card also shows on Home under "Needs you" (where the old approval card was), not only on Development.
+- A finished build counts as installed once Android's installer has it or the phone runs its
+  versionCode or newer (`PackageManager`, `<queries>` for the release package); Keep working / Wrap up
+  remember the offer locally so the card does not return.
+- Off-screen notices go to `ServerNoticeNotifier` (channel `hermes_updates`, which carried self-build
+  news); a running build is re-read every 5 s with a card on screen, every 15 s without.
+- No auto-install while no card is on screen (Android blocks background installer launches); the
+  notification sends the owner to the card, which then installs without a second tap.
 
 ## Workflow follow-up
 

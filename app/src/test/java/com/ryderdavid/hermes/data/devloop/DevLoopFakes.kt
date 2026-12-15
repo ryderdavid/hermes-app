@@ -26,6 +26,54 @@ val APK_BYTES = "PK\u0003\u0004 a pretend APK".toByteArray()
 
 fun sha256Of(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
+const val MAIN = "9f2a000000000000000000000000000000000000"
+const val PENDING_OFFER = "off_20261215100000_cd34ef"
+
+/** One `changes[]` entry of `GET /pending`: a card's merge. */
+fun changeJson(commit: String, title: String, card: String? = "t_$commit", bead: String? = "hermes-app-$commit") =
+    """{"commit": "$commit", "title": "$title"${card?.let { ", \"card\": \"$it\"" } ?: ""}${bead?.let { ", \"bead\": \"$it\"" } ?: ""}, "changes": []}"""
+
+/** The offer a pending build records: already approved, with `cards` and `main` (docs/CLIENT.md). */
+fun pendingOfferJson(sha: String = sha256Of(APK_BYTES), pkg: String = RELEASE) = """
+    {"id": "$PENDING_OFFER", "state": "approved", "version": "3.0.0-compose.86", "versionCode": 86,
+     "package": "$pkg", "commit": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0", "tag": "v3.0.0-compose.86",
+     "summary": "2 changes: Adds A; Adds B", "changes": ["Adds A", "Adds B"],
+     "cards": [{"card": "t_aaaa1111", "bead": "hermes-app-1111", "title": "Adds A"},
+               {"card": "t_bbbb2222", "bead": "hermes-app-2222", "title": "Adds B"}],
+     "main": "$MAIN", "note": "pending build", "sha256": "$sha", "size": 7445971, "dry_run": false,
+     "created_at": 1797400000.0, "decided_at": 1797400000.0, "decided_by": "owner on Pixel 9"}
+""".trimIndent()
+
+/** `build` of `GET /pending`. */
+fun buildJson(
+    state: String,
+    step: String = if (state == "done") "bump back to main" else "checks",
+    error: String? = null,
+    offer: String? = null,
+    changes: String = "[${changeJson("a1", "Adds A")}, ${changeJson("b2", "Adds B")}]",
+    main: String = MAIN,
+) = """
+    {"state": "$state", "step": "$step", "main": "$main", "by": "owner", "started_at": 1797399000.0,
+     "steps": [{"step": "release worktree", "ok": true, "code": 0, "tail": ""}, {"step": "$step", "ok": ${state != "failed"}, "code": 0, "tail": "…"}],
+     "changes": $changes${error?.let { ", \"error\": \"$it\"" } ?: ""}${offer?.let { ", \"offer\": $it" } ?: ""}}
+""".trimIndent()
+
+/** `GET /pending` as docs/CLIENT.md shows it. */
+fun pendingJson(
+    main: String = MAIN,
+    changes: String = """[
+        {"commit": "77d0000000", "title": "Adds the model usage hairline", "card": "t_1cfbfdf5",
+         "bead": "hermes-app-8ue", "changes": ["hairline under the model pill", "quota cards"]},
+        {"commit": "3b9e0000aa", "title": "fix: crash on empty session list"}]""",
+    build: String? = null,
+) = """
+    {"ok": true, "base": {"version": "3.0.0-compose.83", "commit": "5c1e000000", "offer": "off_20261214120000_ab12cd"},
+     "main": "$main", "changes": $changes, "build": ${build ?: "null"}}
+""".trimIndent()
+
+fun pendingOf(json: String = pendingJson()): PendingBuild =
+    PendingBuild.parse(com.ryderdavid.hermes.core.json.HermesJson.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject)!!
+
 fun offer(state: OfferState = OfferState.Offered, pkg: String = RELEASE, sha: String = sha256Of(APK_BYTES), id: String = "off_20261213143547_b575f7") =
     DevOffer(
         id = id, state = state, version = "3.0.0-compose.47", versionCode = 47, packageName = pkg,
@@ -79,12 +127,39 @@ class FakeDevLoop(
         target.writeBytes(apkBytes)
         return header
     }
+
+    /** What `GET /pending` answers next; null answers 404 (a plugin older than 0.3.0). */
+    var pending: PendingBuild? = null
+    /** What `POST /pending/build` does: 202 starts [startedBuild], 409 a build already runs. */
+    var startCode: Int = 202
+    var startedBuild: String = buildJson("building")
+    val startedBy = mutableListOf<String>()
+
+    override suspend fun pending(): PendingBuild {
+        calls += "pending"
+        return pending ?: throw HttpException(404, "Not Found")
+    }
+
+    override suspend fun startBuild(by: String): BuildRun? {
+        calls += "build"
+        startedBy += by
+        return when (startCode) {
+            202 -> {
+                val run = pendingOf(pendingJson(build = startedBuild)).build
+                pending = pending?.copy(build = run)
+                run
+            }
+            409 -> null
+            else -> throw HttpException(startCode, "nothing to build")
+        }
+    }
 }
 
 /** The phone side, without Android: a temp folder, a package read from the file, an installer that records. */
-class FakeDevice(override val dir: File, var archivePackage: String? = RELEASE) : OfferDevice {
+class FakeDevice(override val dir: File, var archivePackage: String? = RELEASE, var installed: Long? = null) : OfferDevice {
     val launched = mutableListOf<File>()
     override fun archivePackage(file: File): String? = archivePackage
+    override fun installedVersionCode(packageName: String): Long? = installed
     override fun launchInstaller(file: File) {
         launched += file
     }

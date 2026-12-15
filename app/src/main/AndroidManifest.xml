@@ -24,6 +24,8 @@
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
+        <!-- dev-loop: whether the release app already runs a pending build (read from the dev app too). -->
+        <package android:name="com.ryderdavid.hermes_you.compose" />
     </queries>
 
     <application

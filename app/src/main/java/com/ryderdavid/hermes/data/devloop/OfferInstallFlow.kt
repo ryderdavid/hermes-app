@@ -25,6 +25,8 @@ interface OfferDevice {
     val dir: File
     /** The package an APK file declares; null when Android cannot read it. */
     fun archivePackage(file: File): String?
+    /** The versionCode of [packageName] installed on this phone; null when it is not installed. */
+    fun installedVersionCode(packageName: String): Long? = null
     /** Hands [file] to the system package installer, which shows its own confirmation. */
     fun launchInstaller(file: File)
 }
