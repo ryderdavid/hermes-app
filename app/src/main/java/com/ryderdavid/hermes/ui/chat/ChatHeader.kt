@@ -36,6 +36,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorPosition
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -424,11 +425,27 @@ private fun ChatSplitMenuPopup(
                 edgeMarginPx = MenuEdgeMargin.roundToPx(),
                 floorPx = floorPx,
                 floorGapPx = MenuComposerGap.roundToPx(),
-            ).toDp()
+            ).toDp() + MenuShadowRoom
         }
     }
-    DropdownMenuPopup(expanded = open, onDismissRequest = { onOpenChange(false) }) {
-        Column(Modifier.heightIn(max = maxHeight).testTag(ChatMenuScrollTag).verticalScroll(rememberScrollState())) {
+    // verticalScroll clips its content exactly along the scroll axis, which cut the groups'
+    // bottom shadows flat. Pad the scrolled content so a shadow always has room inside the
+    // clip, and lift the popup by the same amount so the first group sits where it did.
+    DropdownMenuPopup(
+        expanded = open,
+        onDismissRequest = { onOpenChange(false) },
+        popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(
+            MenuAnchorPosition.Below,
+            offset = androidx.compose.ui.unit.DpOffset(0.dp, -MenuShadowRoom),
+        ),
+    ) {
+        Column(
+            Modifier
+                .heightIn(max = maxHeight)
+                .testTag(ChatMenuScrollTag)
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = MenuShadowRoom),
+        ) {
             ChatMenuContent(menu, onOpenChange)
         }
     }
@@ -436,16 +453,20 @@ private fun ChatSplitMenuPopup(
 
 /** Test tag on the chat menu's scrolling column. */
 internal const val ChatMenuScrollTag = "chat-menu-scroll"
+internal const val ChatMenuDetailsTag = "chat-menu-details"
+internal const val ChatMenuActionsTag = "chat-menu-actions"
 
 /** Material's dropdown keeps this much clear of the window edges. */
 private val MenuEdgeMargin = 48.dp
 /** Clearance between the chat menu and the composer pill below it. */
 private val MenuComposerGap = 8.dp
+/** Room inside the menu's scroll area above and below the groups for their shadows. */
+private val MenuShadowRoom = 8.dp
 private const val KeyboardHideFallbackMs = 600L
 
 @Composable
 private fun ChatMenuContent(menu: ChatMenuModel, onOpenChange: (Boolean) -> Unit) {
-        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 2)) {
+        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 2), modifier = Modifier.testTag(ChatMenuDetailsTag)) {
             Column(Modifier.widthIn(max = 320.dp).padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Text(menu.title, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 listOfNotNull(
@@ -464,7 +485,7 @@ private fun ChatMenuContent(menu: ChatMenuModel, onOpenChange: (Boolean) -> Unit
             }
         }
         Spacer(Modifier.size(6.dp))
-        DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 2)) {
+        DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 2), modifier = Modifier.testTag(ChatMenuActionsTag)) {
             val items = buildList {
                 add(Triple("New chat", Icons.Rounded.EditNote, menu.onNewChat))
                 menu.onRename?.let { add(Triple("Rename", Icons.Rounded.DriveFileRenameOutline, it)) }
