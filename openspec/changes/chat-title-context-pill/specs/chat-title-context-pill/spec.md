@@ -12,11 +12,11 @@ The chat menu SHALL open below the title pill and SHALL NOT cover it, including 
 - **THEN** the menu is limited to that room and scrolls
 
 ### Requirement: Title pill shows where the chat works
-The title pill's second line SHALL show the project folder, the git branch or worktree name, and the beads the chat has claimed, and SHALL NOT show the model, the context share, or a working timer.
+The title pill's second line SHALL show the project folder and the git branch or worktree name, and SHALL NOT show bead ids, the model, the context share, or a working timer. The chat menu SHALL list the beads the chat has claimed.
 
 #### Scenario: Chat in a worktree with a claimed bead
 - **WHEN** the chat's folder is a linked git worktree on branch `fix/x` and the chat ran `bd update hermes-app-1 --claim`
-- **THEN** the second line shows the folder, the worktree's branch, and the bead `1` (short id) while that bead is not closed
+- **THEN** the second line shows the folder and the worktree's branch, and the chat menu lists `hermes-app-1`
 
 #### Scenario: No git, no claims
 - **WHEN** the folder is not a git repository and the chat claimed no beads

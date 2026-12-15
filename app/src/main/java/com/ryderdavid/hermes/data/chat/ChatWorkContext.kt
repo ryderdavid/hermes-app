@@ -18,10 +18,7 @@ import kotlinx.serialization.json.contentOrNull
 data class ChatWorkContext(
     val worktree: GitWorktree? = null,
     val beads: List<ChatBead> = emptyList(),
-) {
-    /** Beads still open (or of unknown status, when the bridge is absent), for the pill. */
-    val activeBeadIds: List<String> get() = beads.filterNot { it.closed }.map { it.id }
-}
+)
 
 /** One `git worktree list` entry (`GET /api/git/worktrees`). */
 data class GitWorktree(val path: String, val branch: String?, val isMain: Boolean, val detached: Boolean) {

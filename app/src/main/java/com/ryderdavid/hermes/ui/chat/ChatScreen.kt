@@ -628,7 +628,6 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                 connectionWord,
                 folder = folderLabel(folderPath),
                 branch = tree?.let { MetaSegment.Branch(it.label, worktree = !it.isMain) },
-                beads = work.activeBeadIds,
             )
             val menu = ChatMenuModel(
                 title = chatTitle,

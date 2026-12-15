@@ -5,31 +5,23 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ChatHeaderMetaTest {
-    @Test fun atRestShowsFolderBranchAndBeads() {
-        val m = chatHeaderMeta(null, folder = "hermes-app", branch = MetaSegment.Branch("fix/title-pill", worktree = true), beads = listOf("hermes-app-9yb"))
-        assertEquals(
-            listOf(MetaSegment.Folder("hermes-app"), MetaSegment.Branch("fix/title-pill", worktree = true), MetaSegment.Beads(listOf("hermes-app-9yb"))),
-            m,
-        )
+    @Test fun atRestShowsOnlyFolderAndBranch() {
+        val m = chatHeaderMeta(null, folder = "hermes-app", branch = MetaSegment.Branch("fix/title-pill", worktree = true))
+        assertEquals(listOf(MetaSegment.Folder("hermes-app"), MetaSegment.Branch("fix/title-pill", worktree = true)), m)
     }
 
     @Test fun noModelContextOrWorkingSegmentsAnyMore() {
-        val m = chatHeaderMeta(null, folder = "hermes-app", branch = null, beads = emptyList())
+        val m = chatHeaderMeta(null, folder = "hermes-app", branch = null)
         assertEquals(listOf(MetaSegment.Folder("hermes-app")), m)
     }
 
     @Test fun connectionWordComesFirstThenTheFolder() {
-        val m = chatHeaderMeta(ConnectionWord.Reconnecting, folder = "hermes-app", branch = MetaSegment.Branch("main", false), beads = listOf("x-1"))
+        val m = chatHeaderMeta(ConnectionWord.Reconnecting, folder = "hermes-app", branch = MetaSegment.Branch("main", false))
         assertEquals(listOf(MetaSegment.Connection(ConnectionWord.Reconnecting), MetaSegment.Folder("hermes-app")), m)
     }
 
     @Test fun chatsOutsideAProjectSkipTheFolder() {
-        assertEquals(emptyList<MetaSegment>(), chatHeaderMeta(null, folder = null, branch = null, beads = emptyList()))
-    }
-
-    @Test fun beadsLabelShowsFirstShortIdAndTheRestAsACount() {
-        assertEquals("9yb", MetaSegment.Beads(listOf("hermes-app-9yb")).label)
-        assertEquals("9yb +2", MetaSegment.Beads(listOf("hermes-app-9yb", "a-1", "b-2")).label)
+        assertEquals(emptyList<MetaSegment>(), chatHeaderMeta(null, folder = null, branch = null))
     }
 
     @Test fun folderAndBranchShareTightRoom() {

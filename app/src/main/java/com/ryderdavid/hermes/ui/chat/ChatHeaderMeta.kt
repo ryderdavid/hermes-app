@@ -10,17 +10,12 @@ sealed interface MetaSegment {
     /** The git branch the chat works on; [worktree] when it is a linked worktree, not the main tree. */
     data class Branch(val name: String, val worktree: Boolean) : MetaSegment
 
-    /** Beads the chat claimed that are still open. */
-    data class Beads(val ids: List<String>) : MetaSegment {
-        /** Short ids fit the pill (`hermes-app-9yb` -> `9yb`); the chat menu lists full ids. */
-        val label: String get() = ids.firstOrNull()?.substringAfterLast('-').orEmpty() + if (ids.size > 1) " +${ids.size - 1}" else ""
-    }
-
     data class Connection(val word: ConnectionWord) : MetaSegment
 }
 
 /**
- * The chat header's second line (chat-title-context-pill): folder · branch · beads. The model,
+ * The chat header's second line (chat-title-context-pill): folder · branch. Claimed beads are
+ * listed in the chat menu only. The model,
  * the context share and the working timer live in the composer and the timeline, not here. With
  * a connection problem, its word comes first and only the folder follows. Absent values are skipped.
  */
@@ -28,11 +23,10 @@ internal fun chatHeaderMeta(
     connection: ConnectionWord?,
     folder: String?,
     branch: MetaSegment.Branch?,
-    beads: List<String>,
 ): List<MetaSegment> {
     val folderSeg = folder?.takeIf { it.isNotBlank() }?.let { MetaSegment.Folder(it) }
     if (connection != null) return listOfNotNull(MetaSegment.Connection(connection), folderSeg)
-    return listOfNotNull(folderSeg, branch, beads.takeIf { it.isNotEmpty() }?.let { MetaSegment.Beads(it) })
+    return listOfNotNull(folderSeg, branch)
 }
 
 /**
