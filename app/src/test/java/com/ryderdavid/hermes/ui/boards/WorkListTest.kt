@@ -185,4 +185,42 @@ class WorkListTest {
         assertEquals("P1 board · 1 open · updated 3 min ago", workSubtitle(s, now = 3 * 60_000L))
         assertNull(workSubtitle(KanbanBoardState(load = KanbanLoad.Loading), now = 0L))
     }
+
+    // --- the worker strip's line --------------------------------------------------------------
+
+    private fun lineFor(bead: ProjectBead?, card: KanbanTask?, nowMs: Long = 0L): String? {
+        val item = workItems(state(beads = listOfNotNull(bead), cards = listOfNotNull(card))).single()
+        return workerLine(item, null, nowMs)
+    }
+
+    @Test fun aRunningRowSaysHowLongAndWho() {
+        val running = KanbanTask("t", "[a] x", "running", assignee = "default", currentRunStartedAt = 0)
+        assertEquals("Running 4 min · worker default", lineFor(bead("a"), running, nowMs = 240_000L))
+        assertEquals("Running", lineFor(bead("a"), KanbanTask("t", "[a] x", "running")))
+    }
+
+    @Test fun aReviewRowAsksForTheOwner() {
+        assertEquals("Needs your review", lineFor(bead("a"), card("t", "review", title = "[a] x")))
+    }
+
+    @Test fun aQueuedRowSaysWhatItWaitsOn() {
+        assertEquals("Queued · waiting for a worker", lineFor(bead("a"), card("t", "ready", title = "[a] x")))
+        assertEquals("Queued · waits on 1 card", lineFor(bead("a"), KanbanTask("t", "[a] x", "todo", parents = 1)))
+        assertEquals("Queued · waits on 2 cards", lineFor(bead("a"), KanbanTask("t", "[a] x", "todo", parents = 2)))
+    }
+
+    @Test fun aBeadInProgressWithNoCardIsInAChat() {
+        assertEquals("In progress in a chat", lineFor(bead("a", "in_progress"), null))
+    }
+
+    @Test fun aBlockedCardSaysWhy() {
+        assertEquals("Blocked: need staging hostname", lineFor(bead("a"), KanbanTask("t", "[a] x", "blocked", latestSummary = "need staging hostname")))
+        assertEquals("Blocked · open the card to see why", lineFor(bead("a"), KanbanTask("t", "[a] x", "blocked")))
+    }
+
+    @Test fun rowsWithNothingToReportHaveNoLine() {
+        assertNull(lineFor(bead("a"), null))
+        assertNull(lineFor(bead("a", "blocked"), null))
+        assertNull(lineFor(bead("a", "closed"), card("t", "done", title = "[a] x")))
+    }
 }

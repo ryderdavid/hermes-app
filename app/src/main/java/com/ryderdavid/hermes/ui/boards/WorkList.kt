@@ -6,6 +6,7 @@ import com.ryderdavid.hermes.data.kanban.KanbanBoardState
 import com.ryderdavid.hermes.data.kanban.KanbanLiveMode
 import com.ryderdavid.hermes.data.kanban.KanbanLoad
 import com.ryderdavid.hermes.data.kanban.KanbanTask
+import com.ryderdavid.hermes.data.kanban.KanbanWorker
 import com.ryderdavid.hermes.data.kanban.ProjectBead
 
 /*
@@ -149,4 +150,27 @@ fun workSubtitle(state: KanbanBoardState?, now: Long): String? {
     val running = items.count { it.phase == WorkPhase.Running }
     val fresh = if (state.live == KanbanLiveMode.Streaming && state.staleSince == null) "live" else updatedLabel(state.readAt, now)
     return listOfNotNull(state.target?.name, "$open open", "$running running".takeIf { running > 0 }, fresh).joinToString(" · ")
+}
+
+/** What a row's card is doing, in one line; null when the row's own badges say it all. [nowMs] is the phone's clock. */
+fun workerLine(item: WorkItem, worker: KanbanWorker?, nowMs: Long): String? {
+    val task = item.task
+    return when (item.phase) {
+        WorkPhase.Running -> {
+            val started = worker?.startedAt ?: task?.currentRunStartedAt
+            listOfNotNull(
+                started?.let { "Running ${durationLabel(nowMs / 1000 - it)}" } ?: "Running",
+                (worker?.profile ?: task?.assignee)?.let { "worker $it" },
+            ).joinToString(" · ")
+        }
+        WorkPhase.Review -> "Needs your review"
+        WorkPhase.InChat -> "In progress in a chat"
+        WorkPhase.Queued -> when (val waits = task?.parents ?: 0) {
+            0 -> "Queued · waiting for a worker"
+            1 -> "Queued · waits on 1 card"
+            else -> "Queued · waits on $waits cards"
+        }
+        WorkPhase.Blocked -> if (task?.status == "blocked") runLine(task, worker, nowMs) ?: "Blocked · open the card to see why" else null
+        WorkPhase.UpNext, WorkPhase.Done -> null
+    }
 }
