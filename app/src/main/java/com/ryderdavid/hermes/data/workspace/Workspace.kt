@@ -467,10 +467,14 @@ class Workspace(
     suspend fun projectSessionIds(id: String): List<String> =
         projectSessions(id).map { it.id }
 
-    suspend fun projectSessions(id: String): List<Session> {
+    /**
+     * The project's chats from the [sessionLimit] most recently active sessions (the gateway
+     * reads that window across all projects before grouping).
+     */
+    suspend fun projectSessions(id: String, sessionLimit: Int = 50): List<Session> {
         val s = socket ?: return emptyList()
         s.awaitReady()
-        val result = s.call("projects.project_sessions", buildJsonObject { put("project_id", id); put("session_limit", 50) }).obj
+        val result = s.call("projects.project_sessions", buildJsonObject { put("project_id", id); put("session_limit", sessionLimit) }).obj
         val parsed = parseProjectSessions(result)
         return parsed.map { session ->
             val isStub = session.title == null && session.preview == null && session.startedAt == null && session.lastActive == null

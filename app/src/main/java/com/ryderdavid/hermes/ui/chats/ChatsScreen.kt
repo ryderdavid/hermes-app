@@ -41,6 +41,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
@@ -176,6 +178,20 @@ class ChatsViewModel(private val workspace: Workspace) : ViewModel() {
             runCatching { workspace.api.delete(s.id) }.onFailure { e -> _state.update { it.copy(error = e.friendlyMessage()) }; refresh() }
         }
     }
+
+    /** Archives [s] at once (it leaves the list); false when the server refused. */
+    suspend fun archive(s: Session): Boolean {
+        _state.update { st -> st.copy(data = st.data?.filterNot { it.id == s.id }) }
+        return runCatching { workspace.api.setArchived(s.id, true) }.onFailure { refresh() }.isSuccess
+    }
+
+    /** Undo of [archive]: unarchives [s] and puts it back. */
+    fun unarchive(s: Session) {
+        _state.update { st -> st.copy(data = st.data?.let { (it + s.copy(archived = false)).distinctBy { x -> x.id } }) }
+        viewModelScope.launch {
+            runCatching { workspace.api.setArchived(s.id, false) }.onFailure { e -> _state.update { it.copy(error = e.friendlyMessage()) }; refresh() }
+        }
+    }
 }
 
 enum class ChatFilter(val label: String) { All("All"), NeedsYou("Needs you"), Active("Active"), Pinned("Pinned") }
@@ -250,6 +266,15 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
     val extras by vm.extras.collectAsStateWithLifecycle()
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val archive: (Session) -> Unit = { s ->
+        scope.launch {
+            if (vm.archive(s)) {
+                if (snackbar.showArchivedUndo("Chat archived")) vm.unarchive(s)
+            } else {
+                snackbar.showSnackbar("Couldn't archive “${s.displayTitle}”")
+            }
+        }
+    }
 
     // Waiting chats older than the loaded pages still belong under Needs you.
     LaunchedEffect(filter, needsYou.sessionIds, state.data) {
@@ -339,6 +364,7 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
                     onRename = vm::rename,
                     onDelete = vm::delete,
                     onMoveToSpace = { moving = it },
+                    onArchive = archive,
                     showQuestion = filter == ChatFilter.NeedsYou,
                     onMarkHandled = { s ->
                         scope.launch {
@@ -368,6 +394,8 @@ fun LazyListScope.sessionGroups(
     onRename: ((Session, String) -> Unit)? = null,
     onDelete: ((Session) -> Unit)? = null,
     onMoveToSpace: ((Session) -> Unit)? = null,
+    onArchive: ((Session) -> Unit)? = null,
+    onRestore: ((Session) -> Unit)? = null,
     showQuestion: Boolean = false,
     onMarkHandled: ((Session) -> Unit)? = null,
 ) {
@@ -385,11 +413,17 @@ fun LazyListScope.sessionGroups(
         itemsIndexed(list, key = { _, s -> s.id }) { index, s ->
             SessionRow(
                 s, segmentShape(index, list.size), onOpen, onRename, onDelete, Modifier.padding(bottom = 2.dp).animateItem(), onMoveToSpace,
+                onArchive = onArchive, onRestore = onRestore,
                 showQuestion = showQuestion, onMarkHandled = onMarkHandled,
             )
         }
     }
 }
+
+/** Shows "[message]" with Undo; true when the person tapped Undo. */
+suspend fun androidx.compose.material3.SnackbarHostState.showArchivedUndo(message: String): Boolean =
+    showSnackbar(message, actionLabel = "Undo", withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long) ==
+        androidx.compose.material3.SnackbarResult.ActionPerformed
 
 /** What a chat row shows on its right and in its mark. */
 @Immutable
@@ -412,6 +446,8 @@ fun SessionRow(
     onDelete: ((Session) -> Unit)?,
     modifier: Modifier = Modifier,
     onMoveToSpace: ((Session) -> Unit)? = null,
+    onArchive: ((Session) -> Unit)? = null,
+    onRestore: ((Session) -> Unit)? = null,
     showQuestion: Boolean = false,
     onMarkHandled: ((Session) -> Unit)? = null,
 ) {
@@ -430,6 +466,7 @@ fun SessionRow(
     SessionRowContent(
         s, shape, status, showQuestion, onOpen, onRename, onDelete, modifier, onMoveToSpace,
         onMarkHandled = if (reason is NeedsYouReason.Question && onMarkHandled != null) { { onMarkHandled(s) } } else null,
+        onArchive = onArchive, onRestore = onRestore,
     )
 }
 
@@ -446,6 +483,9 @@ fun SessionRowContent(
     onMoveToSpace: ((Session) -> Unit)? = null,
     /** Shown in the long-press menu only for a question reply (prompts are answered in the chat). */
     onMarkHandled: (() -> Unit)? = null,
+    /** Archive sits above Delete; Restore (archived lists) also shows as a row button. */
+    onArchive: ((Session) -> Unit)? = null,
+    onRestore: ((Session) -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -454,7 +494,7 @@ fun SessionRowContent(
     val open = com.ryderdavid.hermes.ui.util.LocalPanes.current.openChat == s.id
     val needsYou = status.needsYou != null
     val running = !needsYou && status.running
-    val hasMenu = onRename != null || onDelete != null || onMoveToSpace != null || onMarkHandled != null
+    val hasMenu = onRename != null || onDelete != null || onMoveToSpace != null || onMarkHandled != null || onArchive != null || onRestore != null
     Box(modifier) {
         Surface(
             color = if (open) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
@@ -548,13 +588,20 @@ fun SessionRowContent(
                         }
                     }
                 }
+                if (onRestore != null) {
+                    Spacer(Modifier.size(4.dp))
+                    TooltipIconButton(Icons.Rounded.Unarchive, "Restore “${s.displayTitle}”", { onRestore(s) })
+                }
             }
         }
         DropdownMenuPopup(expanded = menu, onDismissRequest = { menu = false }) {
+            // Archive (or Restore) sits right above Delete: the gentle way out comes first.
             val items = buildList<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> {
                 if (onMarkHandled != null) add(Triple("Mark as handled", Icons.Rounded.DoneAll) { menu = false; onMarkHandled() })
                 if (onRename != null) add(Triple("Rename", Icons.Rounded.DriveFileRenameOutline) { menu = false; renaming = true })
                 if (onMoveToSpace != null) add(Triple("Move to space", Icons.Rounded.Workspaces) { menu = false; onMoveToSpace(s) })
+                if (onRestore != null) add(Triple("Restore", Icons.Rounded.Unarchive) { menu = false; onRestore(s) })
+                if (onArchive != null) add(Triple("Archive", Icons.Rounded.Archive) { menu = false; onArchive(s) })
                 if (onDelete != null) add(Triple("Delete", Icons.Rounded.DeleteOutline) { menu = false; deleting = true })
             }
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
