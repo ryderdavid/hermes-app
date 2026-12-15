@@ -70,6 +70,7 @@ fun DevelopmentScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
     val workspace = LocalWorkspace.current
     val devLoop = workspace.devLoop
     val cards by devLoop.cards.collectAsStateWithLifecycle()
+    val pendingCard by devLoop.pendingCard.collectAsStateWithLifecycle()
     val offers by devLoop.offers.collectAsStateWithLifecycle()
     val requests by devLoop.requests.collectAsStateWithLifecycle()
     val error by devLoop.error.collectAsStateWithLifecycle()
@@ -114,6 +115,12 @@ fun DevelopmentScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val column = Modifier.widthIn(max = ReadableWidth.dp).fillMaxWidth()
+            pendingCard?.let { state ->
+                item(key = "pending-build") {
+                    PendingBuildCard(state, devLoop, device, onWrapUp = { prompt -> onNavigate(ChatRoute(kickoff = Kickoffs.put(prompt))) }, modifier = column)
+                }
+            }
+            // Leftover hand-release offers keep the old approval card until answered.
             cards.forEach { card ->
                 item(key = "card-${card.offer.id}") { OfferApprovalCard(card, devLoop, device, column) }
             }
