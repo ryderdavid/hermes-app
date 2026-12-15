@@ -58,6 +58,11 @@ class GatewayApi(private val resolved: ResolvedConnection) {
         call("PATCH", "api/sessions/$id", body = buildJsonObject { put("title", title) })
     }
 
+    /** Archives ([archived] true) or restores a chat: stock's durable sidebar flag. */
+    suspend fun setArchived(id: String, archived: Boolean) {
+        call("PATCH", "api/sessions/$id", body = buildJsonObject { put("archived", archived) })
+    }
+
     suspend fun delete(id: String) {
         try {
             call("DELETE", "api/sessions/$id")

@@ -29,6 +29,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
@@ -143,6 +145,20 @@ class ChatsViewModel(private val workspace: Workspace) : ViewModel() {
             runCatching { workspace.api.delete(s.id) }.onFailure { e -> _state.update { it.copy(error = e.friendlyMessage()) }; refresh() }
         }
     }
+
+    /** Archives [s] at once (it leaves the list); false when the server refused. */
+    suspend fun archive(s: Session): Boolean {
+        _state.update { st -> st.copy(data = st.data?.filterNot { it.id == s.id }) }
+        return runCatching { workspace.api.setArchived(s.id, true) }.onFailure { refresh() }.isSuccess
+    }
+
+    /** Undo of [archive]: unarchives [s] and puts it back. */
+    fun unarchive(s: Session) {
+        _state.update { st -> st.copy(data = st.data?.let { (it + s.copy(archived = false)).distinctBy { x -> x.id } }) }
+        viewModelScope.launch {
+            runCatching { workspace.api.setArchived(s.id, false) }.onFailure { e -> _state.update { it.copy(error = e.friendlyMessage()) }; refresh() }
+        }
+    }
 }
 
 private enum class ChatFilter(val label: String) { All("All"), Active("Active"), Pinned("Pinned") }
@@ -159,11 +175,23 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
     val sourcesPref = com.ryderdavid.hermes.data.spaces.SessionSourcesPreference.get(androidx.compose.ui.platform.LocalContext.current)
     val excludedSources by remember(workspace.connection.id) { sourcesPref.excluded(workspace.connection.id) }.collectAsStateWithLifecycle(emptySet())
     var moving by remember { mutableStateOf<Session?>(null) }
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    val coroutines = androidx.compose.runtime.rememberCoroutineScope()
+    val archive: (Session) -> Unit = { s ->
+        coroutines.launch {
+            if (vm.archive(s)) {
+                if (snackbar.showArchivedUndo("Chat archived")) vm.unarchive(s)
+            } else {
+                snackbar.showSnackbar("Couldn't archive “${s.displayTitle}”")
+            }
+        }
+    }
 
     val hasFloatingBar = com.ryderdavid.hermes.ui.components.LocalHasFloatingBottomBar.current
     HermesScaffold(
         title = "Chats",
         topLevel = true,
+        snackbarHostState = snackbar,
         leading = { com.ryderdavid.hermes.ui.components.TabHeaderIcon(FluentIcons.ChatFilled) },
         actions = {
             TooltipIconButton(FluentIcons.Search, "Search", { onNavigate(SearchRoute) })
@@ -217,7 +245,7 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
                         }
                     }
                 }
-                sessionGroups(filtered, onOpen = { onNavigate(ChatRoute(sessionId = it.id)) }, onRename = vm::rename, onDelete = vm::delete, onMoveToSpace = { moving = it })
+                sessionGroups(filtered, onOpen = { onNavigate(ChatRoute(sessionId = it.id)) }, onRename = vm::rename, onDelete = vm::delete, onMoveToSpace = { moving = it }, onArchive = archive)
                 if (vm.canLoadMore && filter == ChatFilter.All && filtered.isNotEmpty()) {
                     item(key = "more") { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(36.dp)) } }
                 }
@@ -234,6 +262,8 @@ fun LazyListScope.sessionGroups(
     onRename: ((Session, String) -> Unit)? = null,
     onDelete: ((Session) -> Unit)? = null,
     onMoveToSpace: ((Session) -> Unit)? = null,
+    onArchive: ((Session) -> Unit)? = null,
+    onRestore: ((Session) -> Unit)? = null,
 ) {
     val groups = sessions.sortedWith(compareByDescending<Session> { it.pinned }.thenByDescending { it.sortTime })
         .groupBy { if (it.pinned) "Pinned" else dayBucket(it.sortTime) }
@@ -247,10 +277,15 @@ fun LazyListScope.sessionGroups(
             )
         }
         itemsIndexed(list, key = { _, s -> s.id }) { index, s ->
-            SessionRow(s, segmentShape(index, list.size), onOpen, onRename, onDelete, Modifier.padding(bottom = 2.dp).animateItem(), onMoveToSpace)
+            SessionRow(s, segmentShape(index, list.size), onOpen, onRename, onDelete, Modifier.padding(bottom = 2.dp).animateItem(), onMoveToSpace, onArchive, onRestore)
         }
     }
 }
+
+/** Shows "[message]" with Undo; true when the person tapped Undo. */
+suspend fun androidx.compose.material3.SnackbarHostState.showArchivedUndo(message: String): Boolean =
+    showSnackbar(message, actionLabel = "Undo", withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long) ==
+        androidx.compose.material3.SnackbarResult.ActionPerformed
 
 @Composable
 fun SessionRow(
@@ -261,10 +296,13 @@ fun SessionRow(
     onDelete: ((Session) -> Unit)?,
     modifier: Modifier = Modifier,
     onMoveToSpace: ((Session) -> Unit)? = null,
+    onArchive: ((Session) -> Unit)? = null,
+    onRestore: ((Session) -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    val hasMenu = onRename != null || onDelete != null || onArchive != null || onRestore != null || onMoveToSpace != null
     // The chat open beside the list wears the selection tone.
     val open = com.ryderdavid.hermes.ui.util.LocalPanes.current.openChat == s.id
     Box(modifier) {
@@ -274,7 +312,7 @@ fun SessionRow(
             shape = shape,
             modifier = Modifier.fillMaxWidth().clip(shape).combinedClickable(
                 onClick = { onOpen(s) },
-                onLongClick = if (onRename != null || onDelete != null) { { menu = true } } else null,
+                onLongClick = if (hasMenu) { { menu = true } } else null,
             ),
         ) {
             Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -348,22 +386,28 @@ fun SessionRow(
                         }
                     }
                 }
+                if (onRestore != null) {
+                    Spacer(Modifier.size(4.dp))
+                    TooltipIconButton(Icons.Rounded.Unarchive, "Restore “${s.displayTitle}”", { onRestore(s) })
+                }
             }
         }
         DropdownMenuPopup(expanded = menu, onDismissRequest = { menu = false }) {
+            // Archive (or Restore) sits right above Delete: the gentle way out comes first.
+            val items = buildList<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> {
+                if (onRename != null) add(Triple("Rename", Icons.Rounded.DriveFileRenameOutline) { renaming = true })
+                if (onMoveToSpace != null) add(Triple("Move to space", Icons.Rounded.Workspaces) { onMoveToSpace(s) })
+                if (onRestore != null) add(Triple("Restore", Icons.Rounded.Unarchive) { onRestore(s) })
+                if (onArchive != null) add(Triple("Archive", Icons.Rounded.Archive) { onArchive(s) })
+                if (onDelete != null) add(Triple("Delete", Icons.Rounded.DeleteOutline) { deleting = true })
+            }
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                if (onRename != null) DropdownMenuItem(
-                    text = { Text("Rename") }, leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) },
-                    onClick = { menu = false; renaming = true }, shape = MenuDefaults.leadingItemShape,
-                )
-                if (onMoveToSpace != null) DropdownMenuItem(
-                    text = { Text("Move to space") }, leadingIcon = { Icon(Icons.Rounded.Workspaces, null) },
-                    onClick = { menu = false; onMoveToSpace(s) }, shape = MenuDefaults.itemShape(1, 3).shape,
-                )
-                if (onDelete != null) DropdownMenuItem(
-                    text = { Text("Delete") }, leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
-                    onClick = { menu = false; deleting = true }, shape = MenuDefaults.trailingItemShape,
-                )
+                items.forEachIndexed { i, (label, icon, action) ->
+                    DropdownMenuItem(
+                        text = { Text(label) }, leadingIcon = { Icon(icon, null) },
+                        onClick = { menu = false; action() }, shape = MenuDefaults.itemShape(i, items.size).shape,
+                    )
+                }
             }
         }
     }

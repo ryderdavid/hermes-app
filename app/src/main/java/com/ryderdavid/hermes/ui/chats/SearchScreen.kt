@@ -130,7 +130,9 @@ fun SearchScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
     }
 }
 
-class ArchivedViewModel(workspace: Workspace) : LoadViewModel<List<Session>>({ workspace.dashboard.archivedSessions() })
+class ArchivedViewModel(private val workspace: Workspace) : LoadViewModel<List<Session>>({ workspace.dashboard.archivedSessions() }) {
+    fun restore(s: Session) = mutate { workspace.api.setArchived(s.id, false) }
+}
 
 @Composable
 fun ArchivedScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
@@ -140,10 +142,10 @@ fun ArchivedScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
     HermesScaffold(title = "Archived chats", onBack = onBack) { padding ->
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { sessions ->
             if (sessions.isEmpty()) {
-                MessageState(Icons.Rounded.Inventory2, "Nothing archived", body = "Quick chats the server archives show up here.")
+                MessageState(Icons.Rounded.Inventory2, "Nothing archived", body = "Chats you or the server archive show up here.")
             } else {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp).belowHeader()) {
-                    sessionGroups(sessions, onOpen = { onNavigate(ChatRoute(sessionId = it.id)) })
+                    sessionGroups(sessions, onOpen = { onNavigate(ChatRoute(sessionId = it.id)) }, onRestore = vm::restore)
                 }
             }
         }

@@ -20,6 +20,10 @@ data class Session(
     val pinned: Boolean,
     val archived: Boolean,
     val isActiveFlag: Boolean?,
+    /** The chat's working folder on the server, when the listing carries it. */
+    val cwd: String? = null,
+    /** The project the gateway assigned the chat to, when the listing carries it. */
+    val projectId: String? = null,
 ) {
     val displayTitle: String
         get() = title?.takeIf { it.isNotBlank() }
@@ -47,6 +51,8 @@ data class Session(
                 pinned = o.bool("pinned") ?: false,
                 archived = o.bool("archived") ?: false,
                 isActiveFlag = o.bool("is_active"),
+                cwd = o.str("cwd"),
+                projectId = o.str("project_id"),
             )
         }
     }

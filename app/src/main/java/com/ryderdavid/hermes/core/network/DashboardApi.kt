@@ -224,6 +224,20 @@ class DashboardApi(private val resolved: ResolvedConnection, baseOverride: Strin
         call("GET", "sessions", mapOf("archived" to "only", "order" to "recent", "limit" to 100, "offset" to offset))
             .listOrWrapped("sessions", "data").mapNotNull(Session::parse)
 
+    /**
+     * Recent chats by archive state (`exclude`, `only`, `include`), optionally limited to
+     * [sources] and to folders under [cwdPrefix] (stock dashboard `GET /api/sessions`).
+     */
+    suspend fun sessionsWhere(archived: String, sources: Collection<String> = emptyList(), cwdPrefix: String? = null, limit: Int = 100): List<Session> =
+        call(
+            "GET", "sessions",
+            mapOf(
+                "archived" to archived, "order" to "recent", "limit" to limit,
+                "sources" to sources.takeIf { it.isNotEmpty() }?.joinToString(","),
+                "cwd_prefix" to cwdPrefix,
+            ),
+        ).listOrWrapped("sessions", "data").mapNotNull(Session::parse)
+
     // Raw access for feature clients (files, Gemini routes): same auth, profile scoping and 401 retry.
     suspend fun request(
         method: String,
