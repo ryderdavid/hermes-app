@@ -22,6 +22,10 @@ Material 3 ripple.
 - **WHEN** the person presses the folded pill on a One UI phone running Android 14
 - **THEN** the sparkle wave expands from the touch point and fades after release
 
+#### Scenario: Ripple sits under the controls
+- **WHEN** the wave spreads across the opening composer
+- **THEN** it is drawn on the composer's background, beneath the placeholder text, icons, model pill and buttons, never over them
+
 #### Scenario: Reduced motion
 - **WHEN** the animator duration scale is 0
 - **THEN** the pill shows the standard Material 3 ripple instead

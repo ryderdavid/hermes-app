@@ -25,6 +25,10 @@ Timing mirrors `RippleAnimationSession`: on press, progress 0 -> 0.5 over 450 ms
 earlier than the end of the enter. Several presses can overlap; finished ones are dropped.
 Focus and hover draw a plain state layer (0.10 / 0.08).
 
+Layering: the node draws its waves before `drawContent()`, so the ripple sits on the composer's
+background, under the text, icons, model pill and buttons (owner review, round 1: "below the controls").
+Opaque controls such as the model pill hide the wave where they sit.
+
 Fallback: API < 33 (no `RuntimeShader`) or animator duration scale 0 returns Material 3 `ripple()`.
 
 ## Decisions
@@ -43,5 +47,7 @@ Fallback: API < 33 (no `RuntimeShader`) or animator duration scale 0 returns Mat
 - Deviation 2, custom indication: no M3 component draws the patterned ripple on OEM builds that disable
   it; the custom node takes its colour from `LocalContentColor` and opacities from M3 state tokens.
 - Deviation 3, light-theme sparkle colour (see Decisions).
+- Deviation 4, layering: M3 state layers and `ripple()` draw over the content; this one draws under
+  it, at the owner's request, so the controls stay crisp while the wave passes behind them.
 - Reduced motion: falls back to `ripple()`, which Compose shows without animation at scale 0.
 - Touch target: the folded pill is 52 dp tall, above the 48 dp floor.

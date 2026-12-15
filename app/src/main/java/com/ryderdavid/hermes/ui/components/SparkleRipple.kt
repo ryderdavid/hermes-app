@@ -82,7 +82,7 @@ internal fun sparkleRippleRadius(width: Float, height: Float): Float =
 
 /**
  * The sparkle ripple, or the Material 3 [ripple] below API 33 (no RuntimeShader) and when
- * animations are off. Draws over the content and fills the bounds; clip the parent to shape it.
+ * animations are off. Draws under the content and fills the bounds; clip the parent to shape it.
  */
 @Composable
 fun sparkleRipple(): Indication {
@@ -177,7 +177,14 @@ private class SparkleRippleNode(
     }
 
     override fun ContentDrawScope.draw() {
+        // Drawn under the content: on the container's background, beneath text, icons and
+        // nested controls (owner review, composer-sparkle-ripple round 1). Unlike ripple(),
+        // which draws over its content.
+        drawRipples()
         drawContent()
+    }
+
+    private fun ContentDrawScope.drawRipples() {
         val content = currentValueOf(LocalContentColor)
         val layer = when {
             focused -> FocusedAlpha
