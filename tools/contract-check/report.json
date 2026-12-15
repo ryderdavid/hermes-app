@@ -1,7 +1,7 @@
 {
   "summary": {
-    "call_sites": 58,
-    "methods": 50,
+    "call_sites": 59,
+    "methods": 51,
     "failing_call_sites": 0,
     "failing_methods": [],
     "analysis_gaps": 0,
@@ -2200,7 +2200,49 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 247,
+      "line": 112,
+      "method": "session.active_list",
+      "method_source": "literal",
+      "route": "GatewaySocket.call",
+      "app_keys": {},
+      "sent_keys": {
+        "profile": "conditional"
+      },
+      "undetermined": [],
+      "notes": [],
+      "snippet": "call(\"session.active_list\", timeoutMs = 10_000)",
+      "check": {
+        "method": "session.active_list",
+        "served_by": "authority",
+        "contract": "shared",
+        "rejected": [],
+        "missing": [],
+        "maybe_missing": [],
+        "undeclared_not_refused": [],
+        "handler_checked_missing": [],
+        "verdict": "ok",
+        "detail": [
+          "authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks",
+          "handler refuses keys outside {current_session_id, profile} (gateway/session_active_list.py)"
+        ],
+        "value_refusals": [],
+        "declared_keys": [
+          "current_session_id",
+          "profile"
+        ],
+        "required_keys": []
+      },
+      "verdict": "ok",
+      "detail": [
+        "authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks",
+        "handler refuses keys outside {current_session_id, profile} (gateway/session_active_list.py)"
+      ],
+      "gated": false,
+      "fails": false
+    },
+    {
+      "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
+      "line": 285,
       "method": "projects.list",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2241,7 +2283,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 267,
+      "line": 305,
       "method": "projects.create",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2298,7 +2340,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 274,
+      "line": 312,
       "method": "projects.delete",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2345,7 +2387,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 278,
+      "line": 316,
       "method": "projects.archive",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2395,7 +2437,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 301,
+      "line": 339,
       "method": "projects.project_sessions",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2448,7 +2490,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 318,
+      "line": 356,
       "method": "projects.project_sessions",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2501,7 +2543,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 329,
+      "line": 367,
       "method": "keys.list",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2540,7 +2582,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 414,
+      "line": 455,
       "method": "session.resume",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2597,7 +2639,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 417,
+      "line": 458,
       "method": "session.mutate",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2662,7 +2704,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 435,
+      "line": 476,
       "method": "keys.test",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2946,7 +2988,7 @@
     },
     {
       "file": "data/workspace/Workspace.kt",
-      "line": 125,
+      "line": 163,
       "callee": "call",
       "receiver": "socket",
       "arg": "method",
@@ -3712,7 +3754,7 @@
       "method": "GET",
       "path": "/api/gemini/routes",
       "file": "data/workspace/Workspace.kt",
-      "line": 397,
+      "line": 438,
       "probe_path": "/api/gemini/routes",
       "exists": "no (404 No such API endpoint)",
       "status": 404,

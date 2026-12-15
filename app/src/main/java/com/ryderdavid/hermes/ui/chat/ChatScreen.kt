@@ -359,6 +359,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     val socketState by vm.socketState.collectAsStateWithLifecycle()
     val folderPath by vm.folderPath.collectAsStateWithLifecycle()
     val work by vm.work.collectAsStateWithLifecycle()
+    val liveActivity by LocalWorkspace.current.activity.collectAsStateWithLifecycle()
     val offerCards by workspace.devLoop.cards.collectAsStateWithLifecycle()
     val offerDevice = com.ryderdavid.hermes.ui.devloop.rememberOfferDevice()
     var chatMenuOpen by remember { mutableStateOf(false) }
@@ -690,7 +691,8 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                 title = chatTitle,
                 meta = meta,
                 menu = menu,
-                busy = state.running,
+                // Also when the turn runs from another client (live-session-status).
+                busy = state.running || liveActivity.isWorking(state.sessionId),
                 connection = when (connectionWord) {
                     ConnectionWord.Reconnecting -> MarkConnection.Reconnecting
                     ConnectionWord.Disconnected -> MarkConnection.Disconnected

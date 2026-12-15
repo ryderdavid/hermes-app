@@ -1,6 +1,6 @@
 # Android app vs installed Hermes gateway: contract check
 
-Gateway source: `/Users/ryder/.hermes/hermes-agent` (287 socket methods served). App call sites: 58 (50 methods). Failing (not gated): 0 call sites, methods: none. Analysis gaps: 0.
+Gateway source: `/Users/ryder/.hermes/hermes-agent` (287 socket methods served). App call sites: 59 (51 methods). Failing (not gated): 0 call sites, methods: none. Analysis gaps: 0.
 
 Key notation: `k?` = sent only under a condition (e.g. `profile?` when a profile is selected).
 
@@ -24,8 +24,8 @@ Key notation: `k?` = sent only under a condition (e.g. `profile?` when a profile
 | unknown method (gated) | `assist.triage` | attachments, code_session, profile?, session_id, text, want |  | `data/assist/AssistClient.kt:108` | ChatAssist rpc = ChatController lambda -> SocketChatTransport.rpc -> GatewaySocket.call (adds session_id) |
 | unknown method (gated) | `assist.wiki.search` | limit, profile?, query | live: -32601 unknown_method | `data/assist/AssistClient.kt:82` | AssistService rpc = Workspace lambda -> GatewaySocket.call |
 | unknown method (gated) | `kanban.threads` | cursor?, profile?, session_id | live: -32601 unknown_method | `data/threads/ThreadsGateway.kt:97` | SocketThreadsGateway.call -> GatewaySocket.call |
-| unknown method (gated) | `keys.list` | profile? | live: -32601 unknown_method | `data/workspace/Workspace.kt:329` | GatewaySocket.call |
-| unknown method (gated) | `keys.test` | id, profile? |  | `data/workspace/Workspace.kt:435` | GatewaySocket.call |
+| unknown method (gated) | `keys.list` | profile? | live: -32601 unknown_method | `data/workspace/Workspace.kt:367` | GatewaySocket.call |
+| unknown method (gated) | `keys.test` | id, profile? |  | `data/workspace/Workspace.kt:476` | GatewaySocket.call |
 | unknown method (gated) | `scope.decision.respond` | chosen_project_id?, decision, profile?, request_id, revision?, session_id |  | `data/chat/SocketChatTransport.kt:324` | GatewaySocket.call |
 | unknown method (gated) | `session.mode.set` | coordinator, profile?, session_id |  | `data/threads/ThreadsGateway.kt:89` | SocketThreadsGateway.call -> GatewaySocket.call |
 | unknown method (gated) | `subagent.continue` | profile?, session_id, subagent_id, text |  | `data/threads/ThreadsGateway.kt:86` | SocketThreadsGateway.call -> GatewaySocket.call |
@@ -46,21 +46,22 @@ Key notation: `k?` = sent only under a condition (e.g. `profile?` when a profile
 | ok | `gateway.ping` | (none) |  | `core/network/GatewaySocket.kt:176` | raw ws.send (no profile; any answering frame counts as alive) |
 | ok | `gateway.ping` | (none) |  | `core/network/GatewaySocket.kt:300` | raw ws.send (no profile; any answering frame counts as alive) |
 | ok | `projects.add_folder` | id, is_primary, label, path, profile? |  | `data/files/ProjectFolders.kt:162` | GatewaySocket.call |
-| ok | `projects.archive` | id, profile?, restore? |  | `data/workspace/Workspace.kt:278` | GatewaySocket.call |
+| ok | `projects.archive` | id, profile?, restore? |  | `data/workspace/Workspace.kt:316` | GatewaySocket.call |
 | ok | `projects.create` | description?, folders?, name, primary_path?, profile? |  | `data/files/ProjectFolders.kt:147` | GatewaySocket.call |
-| ok | `projects.create` | description?, name, profile? |  | `data/workspace/Workspace.kt:267` | GatewaySocket.call |
-| ok | `projects.delete` | id, profile? |  | `data/workspace/Workspace.kt:274` | GatewaySocket.call |
-| ok | `projects.list` | profile? |  | `data/workspace/Workspace.kt:247` | GatewaySocket.call |
-| ok | `projects.project_sessions` | profile?, project_id, session_limit |  | `data/workspace/Workspace.kt:301` | GatewaySocket.call |
-| ok | `projects.project_sessions` | profile?, project_id, session_limit |  | `data/workspace/Workspace.kt:318` | GatewaySocket.call |
+| ok | `projects.create` | description?, name, profile? |  | `data/workspace/Workspace.kt:305` | GatewaySocket.call |
+| ok | `projects.delete` | id, profile? |  | `data/workspace/Workspace.kt:312` | GatewaySocket.call |
+| ok | `projects.list` | profile? |  | `data/workspace/Workspace.kt:285` | GatewaySocket.call |
+| ok | `projects.project_sessions` | profile?, project_id, session_limit |  | `data/workspace/Workspace.kt:339` | GatewaySocket.call |
+| ok | `projects.project_sessions` | profile?, project_id, session_limit |  | `data/workspace/Workspace.kt:356` | GatewaySocket.call |
 | ok | `prompt.submit` | clarify_batch, profile?, session_id, submission_id, text |  | `data/chat/SocketChatTransport.kt:197` | GatewaySocket.call |
+| ok | `session.active_list` | profile? |  | `data/workspace/Workspace.kt:112` | GatewaySocket.call |
 | ok | `session.create` | model?, profile?, project_id? |  | `data/chat/SocketChatTransport.kt:100` | GatewaySocket.call |
 | ok | `session.interrupt` | execution_generation, profile?, session_id |  | `data/chat/SocketChatTransport.kt:215` | GatewaySocket.call |
 | ok | `session.mutate` | expected_generation, expected_revision, operation, payload, profile?, request_id, session_id |  | `data/chat/SocketChatTransport.kt:275` | GatewaySocket.call |
-| ok | `session.mutate` | expected_generation, expected_revision, operation, payload, profile?, request_id, session_id |  | `data/workspace/Workspace.kt:417` | GatewaySocket.call |
+| ok | `session.mutate` | expected_generation, expected_revision, operation, payload, profile?, request_id, session_id |  | `data/workspace/Workspace.kt:458` | GatewaySocket.call |
 | ok | `session.resume` | defer_history, omit_messages, profile?, session_id |  | `data/chat/SocketChatTransport.kt:118` | GatewaySocket.call |
 | ok | `session.resume` | defer_history, omit_messages, profile?, session_id |  | `data/chat/SocketChatTransport.kt:248` | GatewaySocket.call |
-| ok | `session.resume` | omit_messages, profile?, session_id |  | `data/workspace/Workspace.kt:414` | GatewaySocket.call |
+| ok | `session.resume` | omit_messages, profile?, session_id |  | `data/workspace/Workspace.kt:455` | GatewaySocket.call |
 | ok | `session.steer` | execution_generation, profile?, session_id, text |  | `data/chat/SocketChatTransport.kt:226` | GatewaySocket.call |
 | ok | `subagent.interrupt` | profile?, session_id, subagent_id |  | `data/threads/ThreadsGateway.kt:73` | SocketThreadsGateway.call -> GatewaySocket.call |
 | ok | `subagent.list` | profile?, session_id |  | `data/threads/ThreadsGateway.kt:54` | SocketThreadsGateway.call -> GatewaySocket.call |
@@ -96,26 +97,27 @@ Call-site paths are relative to `app/src/main/java/com/ryderdavid/hermes/`.
 - `gateway.ping` at `core/network/GatewaySocket.kt:176`: answered by the /api/ws read loop itself (tui_gateway/ws.py), params ignored
 - `gateway.ping` at `core/network/GatewaySocket.kt:300`: answered by the /api/ws read loop itself (tui_gateway/ws.py), params ignored
 - `kanban.threads` at `data/threads/ThreadsGateway.kt:97`: neither the session authority nor the legacy sidecar registers it: -32601; params built by scoped() at data/threads/ThreadsGateway.kt:49
-- `keys.list` at `data/workspace/Workspace.kt:329`: neither the session authority nor the legacy sidecar registers it: -32601
-- `keys.test` at `data/workspace/Workspace.kt:435`: neither the session authority nor the legacy sidecar registers it: -32601
+- `keys.list` at `data/workspace/Workspace.kt:367`: neither the session authority nor the legacy sidecar registers it: -32601
+- `keys.test` at `data/workspace/Workspace.kt:476`: neither the session authority nor the legacy sidecar registers it: -32601
 - `projects.add_folder` at `data/files/ProjectFolders.kt:162`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
-- `projects.archive` at `data/workspace/Workspace.kt:278`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
+- `projects.archive` at `data/workspace/Workspace.kt:316`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
 - `projects.create` at `data/files/ProjectFolders.kt:147`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
-- `projects.create` at `data/workspace/Workspace.kt:267`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
-- `projects.delete` at `data/workspace/Workspace.kt:274`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
-- `projects.list` at `data/workspace/Workspace.kt:247`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
-- `projects.project_sessions` at `data/workspace/Workspace.kt:301`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
-- `projects.project_sessions` at `data/workspace/Workspace.kt:318`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
+- `projects.create` at `data/workspace/Workspace.kt:305`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
+- `projects.delete` at `data/workspace/Workspace.kt:312`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
+- `projects.list` at `data/workspace/Workspace.kt:285`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
+- `projects.project_sessions` at `data/workspace/Workspace.kt:339`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
+- `projects.project_sessions` at `data/workspace/Workspace.kt:356`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
 - `prompt.submit` at `data/chat/SocketChatTransport.kt:197`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
 - `scope.decision.respond` at `data/chat/SocketChatTransport.kt:324`: neither the session authority nor the legacy sidecar registers it: -32601; `payload` is the local value at line 314
+- `session.active_list` at `data/workspace/Workspace.kt:112`: authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks; handler refuses keys outside {current_session_id, profile} (gateway/session_active_list.py)
 - `session.create` at `data/chat/SocketChatTransport.kt:100`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
 - `session.interrupt` at `data/chat/SocketChatTransport.kt:215`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
 - `session.mode.set` at `data/threads/ThreadsGateway.kt:89`: neither the session authority nor the legacy sidecar registers it: -32601; params built by scoped() at data/threads/ThreadsGateway.kt:49
 - `session.mutate` at `data/chat/SocketChatTransport.kt:275`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
-- `session.mutate` at `data/workspace/Workspace.kt:417`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
+- `session.mutate` at `data/workspace/Workspace.kt:458`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
 - `session.resume` at `data/chat/SocketChatTransport.kt:118`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
 - `session.resume` at `data/chat/SocketChatTransport.kt:248`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
-- `session.resume` at `data/workspace/Workspace.kt:414`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
+- `session.resume` at `data/workspace/Workspace.kt:455`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
 - `session.steer` at `data/chat/SocketChatTransport.kt:226`: canonical contract: unknown/missing keys answer 4001 invalid_params before the handler; handler refuses keys outside {execution_generation, profile, session_id, text, voice_aside} (gateway/session_busy_controls.py)
 - `subagent.continue` at `data/threads/ThreadsGateway.kt:86`: neither the session authority nor the legacy sidecar registers it: -32601; params built by scoped() at data/threads/ThreadsGateway.kt:49
 - `subagent.interrupt` at `data/threads/ThreadsGateway.kt:73`: authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks; params built by scoped() at data/threads/ThreadsGateway.kt:49
@@ -148,7 +150,7 @@ Call-site paths are relative to `app/src/main/java/com/ryderdavid/hermes/`.
 | `data/kanban/KanbanClient.kt:16` | `request(method, …)` | yes |
 | `data/mindmap/GatewayMindMaps.kt:27` | `rpc(method, …)` | yes |
 | `data/threads/ThreadsGateway.kt:47` | `socket.call(method, …)` | yes |
-| `data/workspace/Workspace.kt:125` | `socket.call(method, …)` | yes |
+| `data/workspace/Workspace.kt:163` | `socket.call(method, …)` | yes |
 
 ## REST calls (live GET probe)
 
@@ -192,7 +194,7 @@ Call-site paths are relative to `app/src/main/java/com/ryderdavid/hermes/`.
 | dashboard :9120 | POST | `/api/fs/write-text` | yes (POST) |  | `data/files/ProjectFolders.kt:70` |
 | dashboard :9120 | POST | `/api/gemini/key/test` | no (not in the gateway's OpenAPI route table) |  | `data/gemini/GeminiRoutes.kt:163` |
 | dashboard :9120 | GET | `/api/gemini/routes` | no (404 No such API endpoint) | 404 | `data/gemini/GeminiRoutes.kt:155` |
-| dashboard :9120 | GET | `/api/gemini/routes` | no (404 No such API endpoint) | 404 | `data/workspace/Workspace.kt:397` |
+| dashboard :9120 | GET | `/api/gemini/routes` | no (404 No such API endpoint) | 404 | `data/workspace/Workspace.kt:438` |
 | dashboard :9120 | PUT | `/api/gemini/routes` | no (not in the gateway's OpenAPI route table) |  | `data/gemini/GeminiRoutes.kt:158` |
 | dashboard :9120 | POST | `/api/gemini/ultra/signin/complete` | no (not in the gateway's OpenAPI route table) |  | `data/gemini/GeminiRoutes.kt:175` |
 | dashboard :9120 | POST | `/api/gemini/ultra/signin/start` | no (not in the gateway's OpenAPI route table) |  | `data/gemini/GeminiRoutes.kt:171` |
