@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.servers
 
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -32,7 +33,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -220,7 +220,7 @@ private fun Field(
     error: String? = null,
     keyboardType: KeyboardType = KeyboardType.Text,
 ) {
-    OutlinedTextField(
+    HermesTextField(
         value = value,
         onValueChange = onChange,
         label = { Text(label) },
@@ -229,7 +229,6 @@ private fun Field(
         isError = error != null,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Next, autoCorrectEnabled = false),
-        shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -237,7 +236,7 @@ private fun Field(
 @Composable
 private fun SecretField(label: String, value: String, supporting: String? = null, onChange: (String) -> Unit) {
     var visible by rememberSaveable { mutableStateOf(false) }
-    OutlinedTextField(
+    HermesTextField(
         value = value,
         onValueChange = onChange,
         label = { Text(label) },
@@ -250,7 +249,6 @@ private fun SecretField(label: String, value: String, supporting: String? = null
                 Icon(if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (visible) "Hide" else "Show")
             }
         },
-        shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth(),
     )
 }

@@ -62,7 +62,6 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -90,6 +89,7 @@ import com.ryderdavid.hermes.data.mindmap.MindMapExport
 import com.ryderdavid.hermes.data.mindmap.mindMapFileName
 import com.ryderdavid.hermes.ui.components.FluentIcons
 import com.ryderdavid.hermes.ui.components.HermesScaffold
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.LoadingState
 import com.ryderdavid.hermes.ui.components.LocalHeaderInset
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
@@ -375,11 +375,10 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onSave: (String
         onDismissRequest = onDismiss,
         title = { Text("Rename map") },
         text = {
-            OutlinedTextField(
+            HermesTextField(
                 value, { value = it },
                 label = { Text("Name") },
                 singleLine = true,
-                shape = MaterialTheme.shapes.large,
             )
         },
         confirmButton = { TextButton(onClick = { onSave(value.text.trim()) }, enabled = value.text.isNotBlank()) { Text("Save") } },

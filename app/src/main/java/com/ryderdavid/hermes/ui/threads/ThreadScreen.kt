@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.threads
 
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
@@ -30,7 +31,6 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -241,7 +241,7 @@ private fun InputBar(placeholder: String, actionLabel: String, note: String?, dr
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (note != null) Text(note, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
-        OutlinedTextField(
+        HermesTextField(
             value = field,
             onValueChange = { field = it },
             placeholder = { Text(placeholder) },

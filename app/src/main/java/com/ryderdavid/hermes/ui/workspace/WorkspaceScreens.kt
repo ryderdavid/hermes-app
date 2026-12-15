@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.workspace
 
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,7 +21,6 @@ import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,10 +68,9 @@ fun SkillsScreen(onBack: () -> Unit) {
             val filtered = skills.filter { query.isBlank() || it.name.contains(query, true) || it.description.orEmpty().contains(query, true) }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp).belowHeader()) {
                 item {
-                    OutlinedTextField(
+                    HermesTextField(
                         query, { query = it }, placeholder = { Text("Search ${skills.size} skills") },
-                        leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true,
-                        shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                     )
                 }
                 if (filtered.isEmpty()) item { MessageState(Icons.Rounded.AutoStories, "No skills found") }

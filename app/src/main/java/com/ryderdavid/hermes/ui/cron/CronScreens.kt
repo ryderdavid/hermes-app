@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.cron
 
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
@@ -38,7 +39,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -219,13 +219,13 @@ fun CronEditScreen(id: String?, onBack: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.widthIn(max = ReadableWidth.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(
-                    prompt, { prompt = it }, label = { Text("Prompt") }, minLines = 4, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth(),
+                HermesTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                HermesTextField(
+                    prompt, { prompt = it }, label = { Text("Prompt") }, minLines = 4, modifier = Modifier.fillMaxWidth(),
                     supportingText = { Text("What Hermes should do each time.") },
                 )
-                OutlinedTextField(
-                    schedule, { schedule = it }, label = { Text("Schedule") }, singleLine = true, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth(),
+                HermesTextField(
+                    schedule, { schedule = it }, label = { Text("Schedule") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     supportingText = { Text("Cron (0 8 * * *), an interval (every 2h) or a time (tomorrow 9am).") },
                 )
                 Text("Quick picks", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

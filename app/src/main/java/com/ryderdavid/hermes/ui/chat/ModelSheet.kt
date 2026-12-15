@@ -27,7 +27,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -52,6 +51,7 @@ import com.ryderdavid.hermes.data.usage.UsageThreshold
 import com.ryderdavid.hermes.data.usage.UsageWindow
 import com.ryderdavid.hermes.data.usage.formatCachedAge
 import com.ryderdavid.hermes.data.usage.formatResetCountdown
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.LoadingState
 import com.ryderdavid.hermes.ui.components.MessageState
 import com.ryderdavid.hermes.ui.theme.LocalHermesColors
@@ -80,13 +80,12 @@ fun ModelSheet(state: ModelsState, selected: ModelOption?, onSelect: (ModelOptio
         Column(Modifier.fillMaxHeight(0.85f)) {
             Text(title, style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.padding(horizontal = 24.dp))
             if (header != null) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { header() }
-            OutlinedTextField(
+            HermesTextField(
                 value = query,
                 onValueChange = { query = it },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 placeholder = { Text("Search models") },
                 singleLine = true,
-                shape = MaterialTheme.shapes.extraLarge,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             )
             when {

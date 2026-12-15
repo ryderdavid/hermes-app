@@ -17,7 +17,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +43,7 @@ import com.ryderdavid.hermes.data.providers.SignInStart
 import com.ryderdavid.hermes.data.workspace.Workspace
 import com.ryderdavid.hermes.ui.components.GroupRow
 import com.ryderdavid.hermes.ui.components.HermesScaffold
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.ListGroup
 import com.ryderdavid.hermes.ui.components.LoadContent
 import com.ryderdavid.hermes.ui.components.LoadViewModel
@@ -248,7 +248,7 @@ private fun SignInDialog(s: SignInState, onSubmit: (String) -> Unit, onRetry: ()
                         Text(s.message ?: "The sign-in ended (${s.status}).", color = MaterialTheme.colorScheme.error)
                     start?.flow == "pkce" -> {
                         Text("Open the sign-in page, approve, then paste the code it shows (or the whole address it lands on).")
-                        OutlinedTextField(code, { code = it }, label = { Text("Code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        HermesTextField(code, { code = it }, label = { Text("Code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         if (s.status == "submitting") LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                     }
                     else -> {
@@ -290,7 +290,7 @@ private fun KeyDialog(k: ProviderKey, onSave: (String) -> Unit, onRemove: () -> 
                     if (k.isSet) "A key is saved (${k.preview ?: k.envVar}). Paste a new one to replace it." else "Paste an API key. Hermes saves it as ${k.envVar} on the server.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                OutlinedTextField(
+                HermesTextField(
                     value, { value = it }, label = { Text(k.envVar) }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
                 )

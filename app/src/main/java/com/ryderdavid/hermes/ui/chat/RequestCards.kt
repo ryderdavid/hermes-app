@@ -28,7 +28,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,6 +49,7 @@ import com.ryderdavid.hermes.core.model.PendingRequest
 import com.ryderdavid.hermes.core.model.TranscriptItem
 import com.ryderdavid.hermes.core.model.friendlyToolName
 import com.ryderdavid.hermes.data.chat.RequestAnswer
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 
 /** A request from the agent. Nothing is answered without an explicit tap. */
@@ -210,12 +210,11 @@ private fun ClarifyBody(r: PendingRequest.Clarify, enabled: Boolean, onAnswer: (
                 }
             }
             var other by rememberSaveable(q.id) { mutableStateOf("") }
-            OutlinedTextField(
+            HermesTextField(
                 value = other,
                 onValueChange = { other = it; answers[q.id] = it },
                 enabled = enabled,
                 label = { Text(if (q.choices.isEmpty()) "Your answer" else "Or type an answer") },
-                shape = MaterialTheme.shapes.large,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -240,7 +239,7 @@ private fun ClarifyBody(r: PendingRequest.Clarify, enabled: Boolean, onAnswer: (
 private fun SecretBody(r: PendingRequest.Secret, enabled: Boolean, onAnswer: (RequestAnswer, String) -> Unit) {
     var value by remember { mutableStateOf("") }
     Text(r.prompt + (r.envVar?.let { " ($it)" } ?: ""), style = MaterialTheme.typography.bodyMedium)
-    OutlinedTextField(
+    HermesTextField(
         value = value,
         onValueChange = { value = it },
         enabled = enabled,
@@ -248,7 +247,6 @@ private fun SecretBody(r: PendingRequest.Secret, enabled: Boolean, onAnswer: (Re
         label = { Text(if (r.isSudo) "Password" else "Value") },
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth(),
     )
     Text("Sent once to your gateway and not kept on this phone.", style = MaterialTheme.typography.bodySmall)
