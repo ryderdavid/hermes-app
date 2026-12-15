@@ -14,3 +14,6 @@
 - When the retry fires: on idle after a 1.5 s settle - a refusal can arrive while the app already sees idle, so waiting for a fresh busy->idle edge could hang forever.
 - Pending indicator: a row under the pinned reply ("Branches when this turn finishes" + Cancel) using the existing reply-footer styling - smallest change, no new screen; no mock board, autopilot asks no design questions.
 - Immediate (idle) branch failures: shown at once with no retry - "Branching an idle chat works as today".
+- Pin identity across a history reload: follow the newest finished reply with the pinned text when its live key is gone - resync re-keys streamed replies by stored row and the pending pill would otherwise vanish.
+- Stored row ids: parse `m-<id>` keys (`storedRowId`) - found on the test phone: every pinned or non-last branch failed "not saved yet" because HistoryMapper's keys were never numeric; fixing it is required for the queued branch to work at all.
+- Diagnostics: `HermesBranch` log lines for fire/refuse/success - the device check could not be read otherwise.

@@ -6,7 +6,7 @@ The owner wants to branch a chat from its last finished reply while the chat is 
 - Tapping it pins that reply and shows "Branches when this turn finishes" under it, with a Cancel button.
 - When the chat goes idle (the app's own turn ends and live session status no longer says working), the app sends the branch cut at the pinned reply, not at the newest reply.
 - If the gateway still refuses, the app tries once more on the next idle, then shows the error.
-- Branching an idle chat is unchanged.
+- Branching an idle chat is unchanged, except that branching an earlier (non-last) reply now works: history items are keyed `m-<id>`, which the cut never parsed, so it always failed with "This reply is not saved yet".
 
 ## Capabilities
 - New: `queued-branch`

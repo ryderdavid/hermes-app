@@ -161,7 +161,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     var showModels by remember { mutableStateOf(false) }
     // Branching: a branch asked for here (queued while the chat is busy, queued-branch), and this chat's place in its family.
     var pendingBranch by remember(vm) { mutableStateOf<com.ryderdavid.hermes.data.chat.PendingBranch>(com.ryderdavid.hermes.data.chat.PendingBranch.None) }
-    val branchingKey = pendingBranch.pending?.item?.key
+    val branchingKey = com.ryderdavid.hermes.data.chat.pinnedReply(state.items, pendingBranch.pending?.item)?.key
     val liveActivity by LocalWorkspace.current.activity.collectAsStateWithLifecycle()
     val haptics = com.ryderdavid.hermes.ui.util.LocalHaptics.current
     val branchLinks by container.branchLinks.links.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -261,6 +261,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
         scope.launch {
             try {
                 val made = vm.controller.branch(item, pinned = queued)
+                android.util.Log.i("HermesBranch", "branched (queued=$queued) -> ${made.sessionId}")
                 pendingBranch = pendingBranch.succeeded().state
                 container.branchLinks.add(
                     com.ryderdavid.hermes.data.chat.BranchLink(
@@ -286,6 +287,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     throw e
                 }
                 val step = pendingBranch.refused(e.message ?: "Could not branch this chat.")
+                android.util.Log.w("HermesBranch", "branch refused (queued=$queued, next=${step.state::class.simpleName}): ${e.message}")
                 pendingBranch = step.state
                 step.error?.let {
                     haptics.reject()
@@ -306,6 +308,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
         if (chatBusy) return@LaunchedEffect
         if (waiting.retrying) kotlinx.coroutines.delay(1500)
         val step = waiting.idle()
+        android.util.Log.i("HermesBranch", "chat idle: sending queued branch (attempt ${waiting.attempts + 1})")
         pendingBranch = step.state
         step.fire?.let { sendBranch(it, true) }
     }
@@ -843,7 +846,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
             onDismiss = { threadsSheetOpen = false },
             branchCount = familyCount,
             onOpenBranchMap = { branchMapOpen = true },
-            onBranchFromLastReply = if (canBranchFromLastReply(vm.controller.canBranch, branchingKey != null, lastReply != null)) {
+            onBranchFromLastReply = if (canBranchFromLastReply(vm.controller.canBranch, pendingBranch.pending != null, lastReply != null)) {
                 { lastReply?.let { branchFrom(it, null) } }
             } else null,
         )

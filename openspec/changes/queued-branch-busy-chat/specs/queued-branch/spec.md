@@ -29,3 +29,10 @@ The app SHALL retry a queued branch the gateway refused once, on the next idle, 
 #### Scenario: Refused twice
 - **WHEN** the gateway refuses the queued branch and its retry
 - **THEN** the pending state clears and the app shows the gateway's error
+
+### Requirement: Branch cuts at a stored reply's row
+The app SHALL cut a branch through a stored reply's message row id, read from its history key (`m-<id>`), so a branch from an earlier reply holds history only through that reply.
+
+#### Scenario: Earlier reply in a loaded chat
+- **WHEN** the owner branches from a reply that is not the chat's last
+- **THEN** the branch request carries that reply's row id as `through_message_id`

@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PendingBranchTest {
-    private val reply = TranscriptItem.Message("41", Role.Assistant, "first answer")
+    private val reply = TranscriptItem.Message("m-41", Role.Assistant, "first answer")
     private val pin = BranchPin(reply)
 
     @Test
@@ -83,16 +83,43 @@ class PendingBranchTest {
     @Test
     fun aSecondRequestWhileOneIsPendingIsIgnored() {
         val queued = PendingBranch.None.request(pin, busy = true).state
-        val other = BranchPin(TranscriptItem.Message("42", Role.Assistant, "x"))
+        val other = BranchPin(TranscriptItem.Message("m-42", Role.Assistant, "x"))
         val t = queued.request(other, busy = false)
         assertEquals(queued, t.state)
         assertNull(t.fire)
     }
 
     @Test
+    fun aPinFollowsItsReplyWhenHistoryReKeysIt() {
+        val live = TranscriptItem.Message("live-a", Role.Assistant, "ALPHA")
+        val reloaded = listOf(
+            TranscriptItem.Message("m-40", Role.User, "q"),
+            TranscriptItem.Message("m-41", Role.Assistant, "ALPHA"),
+            TranscriptItem.Message("m-42", Role.User, "q2"),
+            TranscriptItem.Message("m-43", Role.Assistant, "GAMMA"),
+        )
+        assertEquals("m-41", pinnedReply(reloaded, live)?.key)
+        assertEquals("m-43", pinnedReply(reloaded, reloaded[3])?.key)
+        assertNull(pinnedReply(reloaded, TranscriptItem.Message("live-x", Role.Assistant, "gone")))
+        assertNull(pinnedReply(reloaded, null))
+        // Re-keyed, the pinned branch cuts at the stored row.
+        assertEquals(BranchCutoff.Through(41), branchCutoff(reloaded, pinnedReply(reloaded, live), pinned = true))
+    }
+
+    @Test
+    fun storedRowIdsComeFromHistoryKeys() {
+        // HistoryMapper keys stored messages "m-<id>"; a live reply has no row yet.
+        assertEquals(41L, storedRowId("m-41"))
+        assertEquals(41L, storedRowId("41"))
+        assertNull(storedRowId("m-0"))
+        assertNull(storedRowId("live-1"))
+        assertNull(storedRowId("m-row3"))
+    }
+
+    @Test
     fun aQueuedBranchCutsThroughThePinnedReplyNotTheWholeChat() {
         val items = listOf(
-            TranscriptItem.Message("40", Role.User, "q"),
+            TranscriptItem.Message("m-40", Role.User, "q"),
             reply,
             TranscriptItem.Message("live-1", Role.User, "q2"),
             TranscriptItem.Message("live-2", Role.Assistant, "streaming", streaming = true),
