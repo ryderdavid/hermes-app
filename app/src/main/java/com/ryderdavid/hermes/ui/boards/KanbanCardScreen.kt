@@ -28,7 +28,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.StopCircle
-import androidx.compose.material.icons.rounded.Token
+import com.ryderdavid.hermes.ui.components.HermesIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -312,7 +312,7 @@ private fun BeadPanel(bead: CardBead, modifier: Modifier) {
             GroupRow(
                 bead.title ?: bead.link.beadId,
                 supporting = listOfNotNull(bead.link.beadId, beadStateLabel(bead.state, bead.status ?: bead.link.linkState), bead.assignee).joinToString(" · "),
-                icon = Icons.Rounded.Token,
+                icon = HermesIcons.Bead,
             )
         }
         bead.closeReason?.let { reason -> item { GroupRow("Closed", supporting = reason, icon = Icons.Rounded.CheckCircle) } }
