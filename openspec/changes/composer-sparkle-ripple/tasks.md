@@ -6,3 +6,10 @@
 - [x] 1.4 Material Expressive conformance check against openspec/specs/material-expressive-design
 - [x] 1.5 `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug` and contract check
 - [x] 1.6 Device check on RFCX40K712T: frames of the sparkle mid-press, light and dark; evidence board (fallback path below API 33 / reduced motion not seen on device)
+
+## 2. Composer fold motion (bead hermes-app-su6)
+
+- [ ] 2.1 Robolectric test: mid-transition the composer's height is between the folded and expanded heights (fails on the one-frame swap)
+- [ ] 2.2 `AnimatedContent` + `SizeTransform` on motionScheme spatial/effects specs, `extraLarge` shape in both states, snap under reduced motion
+- [ ] 2.3 Material Expressive conformance check
+- [ ] 2.4 Device check on RFCX40K712T: unfold and scroll-fold recorded at 60 fps; evidence board round

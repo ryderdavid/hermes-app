@@ -14,6 +14,11 @@ solid fill, so the owner's phones never show it.
   platform's enter/hold/exit timing. Below API 33, and under reduced motion, it falls back to the
   Material 3 `ripple()`.
 
+- The composer animates between folded and expanded (bead hermes-app-su6): `AnimatedContent` with a
+  `SizeTransform` on `MotionScheme.expressive()` `defaultSpatialSpec` and a cross-fade on
+  `defaultEffectsSpec`, bottom-anchored. Both states use the `extraLarge` shape (28 dp clamps to a
+  stadium on the 52 dp pill), so the outline stays continuous.
+
 ## M3 Expressive components and tokens
 - `Surface` (floating chrome colour/shadow/border as today), shape `CircleShape` (folded pill).
 - Ripple colour: `LocalContentColor` at the M3 pressed state-layer opacity 0.10

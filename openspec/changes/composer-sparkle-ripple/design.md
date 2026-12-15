@@ -38,6 +38,16 @@ Fallback: API < 33 (no `RuntimeShader`) or animator duration scale 0 returns Mat
 - Scope: the composer (press on the folded pill, played across the expanding composer). The shared indication can be applied to other surfaces later;
   M3 components call `ripple()` directly, so an app-wide swap is a separate change.
 
+## Fold motion (hermes-app-su6)
+`AnimatedContent(targetState = isFolded, contentAlignment = BottomCenter)` inside the sparkle wrapper:
+`fadeIn(effects) togetherWith fadeOut(effects) using SizeTransform(clip = true) { spatial }`, all
+from `MaterialTheme.motionScheme` (the theme sets `MotionScheme.expressive()`). The `Surface` shape is
+`extraLarge` in both states instead of switching to `CircleShape` when folded: on the 52 dp pill the
+28 dp corners clamp to a full stadium, so the folded look is unchanged and no shape jump happens
+mid-resize. Bottom alignment keeps the controls row (send at the end) in place while the field grows
+above it. The unfold focus request waits one frame so the entering text field is attached.
+Reduced motion: `snap()` for both specs.
+
 ## Material Expressive conformance
 - Components: `Surface`, `IconButton`/`FilledIconButton` unchanged. Shape `CircleShape`; colours
   from `LocalContentColor`; state-layer opacities from Compose Material 3 `StateTokens`.
