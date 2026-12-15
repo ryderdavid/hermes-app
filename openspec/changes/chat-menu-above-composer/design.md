@@ -6,6 +6,9 @@
 - No floor (0) keeps the old behaviour minus the coordinate error, for callers without a composer.
 - Scroll inside the menu (already the pattern) rather than shrinking rows or dropping the details group; the details are what the owner opens the menu to read.
 
+- Shadows: `verticalScroll` clips its content along the scroll axis exactly (`clipScrollableContainer` only inflates the cross axis), so the groups' bottom shadows were cut flat at the scroll column's edge while the side shadows showed. The scroll column now carries 8dp of vertical padding inside its scrolled content, so a shadow (menu elevation, `MenuTokens.ContainerElevation`) always has room inside the clip. The popup is offset up by the same 8dp so the first group still starts where it did, and the cap grows by 8dp so the last group still ends 8dp above the composer with its shadow in that gap.
+- While mid-scroll, content leaving the scroll area is cut at the area's edge (normal for a scrolling list); at either end the shadows are whole.
+
 ## Material Expressive conformance
 - Components: `DropdownMenuPopup`, `DropdownMenuGroup` with `MenuDefaults.groupShape(i, 2)`, `DropdownMenuItem` with `MenuDefaults.itemShape` — unchanged.
 - Spacing: Material's `MenuVerticalMargin` (48dp) at the window edge; 8dp to the composer, the gap used between floating chrome elements in this app.
