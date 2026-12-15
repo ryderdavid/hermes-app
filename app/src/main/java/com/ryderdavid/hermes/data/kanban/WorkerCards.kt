@@ -23,9 +23,19 @@ object WorkerCards {
     fun workspacePath(folder: String?): String? = folder?.takeIf { it.isNotBlank() }
 
     private val BEAD_PREFIX = Regex("""^\[([^\]\s]+)]\s""")
+    private val BEAD_LINE = Regex("""^Bead:\s*(\S+)""")
 
     /** The bead a `[bead] title` card is for, or null. */
     fun beadOf(title: String): String? = BEAD_PREFIX.find(title)?.groupValues?.get(1)
+
+    /**
+     * The bead ids a card names, strongest first: its `[bead] ` title prefix, then the first
+     * `Bead: <id>` body line (any line; dev-loop writes `Bead: <id> (store: …)` after its header).
+     */
+    fun beadCandidates(task: KanbanTask): List<String> = listOfNotNull(
+        beadOf(task.title),
+        task.body?.lineSequence()?.firstNotNullOfOrNull { BEAD_LINE.find(it.trim())?.groupValues?.get(1) },
+    )
 
     /**
      * Bead id -> its card that is still open (not done or archived). Handing a bead over again

@@ -171,12 +171,12 @@ fun ProjectBoardScreen(projectId: String, projectName: String, onNavigate: (NavK
     }
     val now = rememberNow(state.runningCount > 0)
     val subtitle = listOfNotNull(projectName, boardSubtitle(state, now)).joinToString(" · ")
-    val openCard: (KanbanTask) -> Unit = { task -> state.target?.let { onNavigate(KanbanCardRoute(it.slug, task.id, task.title)) } }
+    val openCard: (KanbanTask) -> Unit = { task -> state.target?.let { onNavigate(KanbanCardRoute(task.board ?: it.slug, task.id, task.title)) } }
     val watchLive: (KanbanTask) -> Unit = { task ->
         state.target?.let { board ->
             onNavigate(
                 com.ryderdavid.hermes.ui.navigation.KanbanWorkerThreadRoute(
-                    board = board.slug,
+                    board = task.board ?: board.slug,
                     taskId = task.id,
                     title = task.title,
                     sessionId = state.worker(task.id)?.sessionId,

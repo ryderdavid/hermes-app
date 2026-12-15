@@ -95,6 +95,7 @@ class KanbanBoardController(
     private var busy = false
     private var again = false
     private var liveJob: Job? = null
+    private var sharedJob: Job? = null
     private var pollJob: Job? = null
     private var soonJob: Job? = null
 
@@ -136,27 +137,42 @@ class KanbanBoardController(
             return
         }
         try {
-            // One structured read: a failure of any part ends here, in the catch below.
-            val (snapshot, w, b, pb) = coroutineScope {
+            // One structured read: a failure of any part ends here, in the catch below. The shared
+            // board is best-effort: if it cannot be read the project's own board still shows.
+            val shared = target.sharedBoard
+            val read = coroutineScope {
                 val board = async { source.board(target.slug) }
                 val workers = async { runCatching { source.activeWorkers(target.slug) }.getOrDefault(emptyMap()) }
                 val links = async { beads.boardBeads(target.slug) }
                 val projBeads = async { runCatching { beads.projectBeads(target.slug) }.getOrDefault(emptyList()) }
-                Quad(board.await(), workers.await(), links.await(), projBeads.await())
+                val sharedBoard = shared?.let { s -> async { runCatching { source.board(s) }.getOrNull() } }
+                val sharedWorkers = shared?.let { s -> async { runCatching { source.activeWorkers(s) }.getOrDefault(emptyMap()) } }
+                BoardRead(board.await(), workers.await(), links.await(), projBeads.await(), sharedBoard?.await(), sharedWorkers?.await().orEmpty())
             }
-            val tasks = target.cardsOfProject?.let { p -> snapshot.tasks.filter { it.projectId == p } } ?: snapshot.tasks
-            if (target.cardsOfProject != null && tasks.isEmpty()) {
+            val snapshot = read.snapshot
+            val pb = read.projectBeads
+            val known = pb.mapTo(HashSet()) { it.id }
+            val folder = ProjectKanbanBoard.normalize(target.folder)
+            // A card run in the project's folder for one of its beads is the project's, whatever board or project_id it has.
+            fun forProject(t: KanbanTask) = folder != null && ProjectKanbanBoard.normalize(t.workspacePath) == folder &&
+                WorkerCards.beadCandidates(t).any { it in known }
+            val own = target.cardsOfProject?.let { p -> snapshot.tasks.filter { it.projectId == p || forProject(it) } } ?: snapshot.tasks
+            if (target.cardsOfProject != null && own.isEmpty()) {
                 // Not this project's board after all: look again next time (a board may be made for it).
                 _state.update { it.copy(load = KanbanLoad.NoBoard, target = null, tasks = emptyList(), projectBeads = emptyList(), error = null, staleSince = null, readAt = clock()) }
                 return
             }
+            val ownIds = own.mapTo(HashSet()) { it.id }
+            val borrowed = read.shared?.tasks.orEmpty().filter { it.id !in ownIds && forProject(it) }.map { it.copy(board = shared) }
+            val borrowedIds = borrowed.mapTo(HashSet()) { it.id }
+            val tasks = own + borrowed
             _state.update {
                 it.copy(
                     load = KanbanLoad.Ready,
                     target = target,
                     tasks = tasks,
-                    workers = w,
-                    beads = b,
+                    workers = read.sharedWorkers.filterKeys { id -> id in borrowedIds } + read.workers,
+                    beads = read.links,
                     projectBeads = pb,
                     latestEventId = maxOf(it.latestEventId, snapshot.latestEventId),
                     readAt = clock(),
@@ -206,6 +222,13 @@ class KanbanBoardController(
                 }
             }
         }
+        // The shared board's changes (a dev-loop card starting or finishing) only re-read the board;
+        // the own board's stream decides live or polling. It starts at the shared board's tail.
+        target.sharedBoard?.let { shared ->
+            sharedJob = scope.launch {
+                events(shared, null).collect { signal -> if (signal is KanbanLive.Events) refreshSoon() }
+            }
+        }
     }
 
     private fun refreshSoon() {
@@ -229,6 +252,8 @@ class KanbanBoardController(
     private fun stopLive() {
         liveJob?.cancel()
         liveJob = null
+        sharedJob?.cancel()
+        sharedJob = null
         pollJob?.cancel()
         pollJob = null
         soonJob?.cancel()
@@ -242,4 +267,12 @@ class KanbanBoardController(
     }
 }
 
-private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+private class BoardRead(
+    val snapshot: KanbanBoardSnapshot,
+    val workers: Map<String, KanbanWorker>,
+    val links: BoardBeads,
+    val projectBeads: List<ProjectBead>,
+    /** The shared board's cards; null when there is none or it could not be read. */
+    val shared: KanbanBoardSnapshot?,
+    val sharedWorkers: Map<String, KanbanWorker>,
+)

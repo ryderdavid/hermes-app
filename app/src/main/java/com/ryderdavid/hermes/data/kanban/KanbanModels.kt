@@ -110,6 +110,11 @@ data class KanbanTask(
     val commentCount: Int = 0,
     val parents: Int = 0,
     val children: Int = 0,
+    /**
+     * The board this card lives on when it is not the shown board (a dev-loop card on the shared
+     * default board); null for the shown board's own cards. Set by the app, not the plugin.
+     */
+    val board: String? = null,
 ) {
     val column: KanbanColumn get() = kanbanColumnOf(status)
     val running: Boolean get() = status == "running"

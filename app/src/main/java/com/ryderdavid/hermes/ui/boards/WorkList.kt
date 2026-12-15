@@ -8,6 +8,7 @@ import com.ryderdavid.hermes.data.kanban.KanbanLoad
 import com.ryderdavid.hermes.data.kanban.KanbanTask
 import com.ryderdavid.hermes.data.kanban.KanbanWorker
 import com.ryderdavid.hermes.data.kanban.ProjectBead
+import com.ryderdavid.hermes.data.kanban.WorkerCards
 
 /*
  * The Project page's one Work list (openspec: unified-work-list). A bead is the row and the
@@ -64,20 +65,12 @@ data class WorkItem(val bead: ProjectBead?, val task: KanbanTask?, val phase: Wo
     val cardBlocked: Boolean get() = phase == WorkPhase.Blocked && task?.status == "blocked"
 }
 
-private val TITLE_BEAD = Regex("""^\[([^\]\s]+)]\s""")
-private const val BODY_BEAD = "Bead: "
-
 /**
  * The project bead a card was made for: the bridge's link, the bead's own linked task, then the
- * marks "Hand to a worker" leaves (`[bead-id] ` title prefix, `Bead: <id>` first body line).
+ * marks the card carries (`[bead-id] ` title prefix, a `Bead: <id>` body line).
  */
 private fun beadIdOf(task: KanbanTask, state: KanbanBoardState, byLinkedTask: Map<String, String>, known: Set<String>): String? {
-    val candidates = sequenceOf(
-        state.bead(task.id)?.beadId,
-        byLinkedTask[task.id],
-        TITLE_BEAD.find(task.title)?.groupValues?.get(1),
-        task.body?.lineSequence()?.firstOrNull()?.takeIf { it.startsWith(BODY_BEAD) }?.removePrefix(BODY_BEAD)?.trim(),
-    )
+    val candidates = sequenceOf(state.bead(task.id)?.beadId, byLinkedTask[task.id]) + WorkerCards.beadCandidates(task).asSequence()
     return candidates.firstOrNull { it != null && it in known }
 }
 

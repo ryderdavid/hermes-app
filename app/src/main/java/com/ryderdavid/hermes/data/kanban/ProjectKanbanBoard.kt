@@ -21,20 +21,32 @@ data class ProjectBoardTarget(
     val name: String,
     /** Show only cards with this `project_id` (step 3); null shows every card on the board. */
     val cardsOfProject: String? = null,
+    /** The project's primary folder: a card whose workspace is here and that names a project bead is the project's. */
+    val folder: String? = null,
+    /**
+     * Another board whose cards for [folder] and the project's beads also show (the default board,
+     * where dev-loop files its cards). Null when the shown board is that board, or there is no folder.
+     */
+    val sharedBoard: String? = null,
 )
 
 object ProjectKanbanBoard {
+    /** Where dev-loop files its cards (project_id unset, workspace the project's folder). */
+    const val SHARED_BOARD = "default"
+
     fun target(projectId: String, projectFolder: String?, boards: KanbanBoards): ProjectBoardTarget? {
         val live = boards.boards.filterNot { it.archived }
-        val order = compareByDescending<KanbanBoardInfo> { it.total }.thenByDescending { it.isCurrent }.thenBy { it.slug }
-        live.filter { it.projectId == projectId }.sortedWith(order).firstOrNull()?.let { return ProjectBoardTarget(it.slug, it.name) }
         val folder = normalize(projectFolder)
+        fun shared(slug: String) = SHARED_BOARD.takeIf { folder != null && slug != it && live.any { b -> b.slug == it } }
+        fun own(b: KanbanBoardInfo) = ProjectBoardTarget(b.slug, b.name, folder = folder, sharedBoard = shared(b.slug))
+        val order = compareByDescending<KanbanBoardInfo> { it.total }.thenByDescending { it.isCurrent }.thenBy { it.slug }
+        live.filter { it.projectId == projectId }.sortedWith(order).firstOrNull()?.let { return own(it) }
         if (folder != null) {
-            live.filter { normalize(it.defaultWorkdir) == folder }.sortedWith(order).firstOrNull()?.let { return ProjectBoardTarget(it.slug, it.name) }
+            live.filter { normalize(it.defaultWorkdir) == folder }.sortedWith(order).firstOrNull()?.let { return own(it) }
         }
         val current = boards.current ?: live.firstOrNull { it.isCurrent }?.slug ?: return null
         val name = live.firstOrNull { it.slug == current }?.name ?: current
-        return ProjectBoardTarget(current, name, cardsOfProject = projectId)
+        return ProjectBoardTarget(current, name, cardsOfProject = projectId, folder = folder)
     }
 
     /** `/a/b/` and `/a/b` are one folder; macOS's `/private/tmp` is `/tmp`. */

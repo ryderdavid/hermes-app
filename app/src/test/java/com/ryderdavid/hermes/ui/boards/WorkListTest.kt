@@ -62,6 +62,16 @@ class WorkListTest {
         assertEquals("t_2", items.single().task?.id)
     }
 
+    @Test fun aDevLoopCardJoinsByABeadLineLaterInItsBody() {
+        // dev-loop request cards: the Bead line is not first and names the store after the id.
+        val body = "dev-loop request req_1 — card 1 of 2\nTarget: app\nWorkspace: /src/app\n" +
+            "Bead: app-mhs (store: /src/app)\nSpec for the bead's close reason: none"
+        val items = workItems(state(beads = listOf(bead("app-mhs", status = "in_progress")), cards = listOf(card("t_r", "running", title = "Beads icon", body = body))))
+        assertEquals(1, items.size)
+        assertEquals("t_r", items.row("app-mhs").task?.id)
+        assertEquals(WorkPhase.Running, items.row("app-mhs").phase)
+    }
+
     @Test fun aPrefixNamingNoProjectBeadLeavesTheCardOnItsOwn() {
         val items = workItems(state(beads = listOf(bead("app-2")), cards = listOf(card("t_2", "ready", title = "[WIP] Tidy up"))))
         assertEquals(2, items.size)
