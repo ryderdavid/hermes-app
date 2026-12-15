@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,7 +39,9 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SyncProblem
 import androidx.compose.material.icons.rounded.Token
 import androidx.compose.material.icons.rounded.ViewKanban
-import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,6 +50,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SplitButtonDefaults
@@ -55,7 +59,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -79,41 +82,18 @@ import com.ryderdavid.hermes.data.kanban.KanbanColumn
 import com.ryderdavid.hermes.data.kanban.KanbanLiveMode
 import com.ryderdavid.hermes.data.kanban.KanbanLoad
 import com.ryderdavid.hermes.data.kanban.KanbanTask
+import com.ryderdavid.hermes.data.kanban.KanbanWorker
 import com.ryderdavid.hermes.data.kanban.ProjectBead
 import com.ryderdavid.hermes.ui.components.ReconnectingNote
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import com.ryderdavid.hermes.ui.components.reconnectingLabel
+import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 
 /** Cards one column shows on the project page; the full board shows the rest. */
 const val INLINE_CARD_LIMIT = 12
 
-/** Which dual-board mode is active in the Project page Board section. */
-enum class BoardViewMode { Beads, Kanban }
-
-/** Whether the Beads tab shows individual tickets or epics with child rows. */
+/** Whether the Work list shows individual tickets or epics with child rows. */
 enum class BeadKindFilter { Tickets, Epics }
-
-/** Dedicated autonomous worker queue columns for the Hermes Kanban tab. */
-enum class KanbanQueueTab { Running, Queued, Review, Done }
-
-val KanbanQueueOrder = listOf(KanbanQueueTab.Running, KanbanQueueTab.Queued, KanbanQueueTab.Review, KanbanQueueTab.Done)
-val CompactBeadBucketOrder = listOf(BeadBucket.Ready, BeadBucket.Blocked, BeadBucket.Closed)
-val WideBeadBucketOrder = listOf(BeadBucket.InProgress, BeadBucket.Ready, BeadBucket.Blocked, BeadBucket.Closed)
-val BeadBucketOrder = CompactBeadBucketOrder
-
-fun kanbanQueueLabel(tab: KanbanQueueTab) = when (tab) {
-    KanbanQueueTab.Running -> "Running"
-    KanbanQueueTab.Queued -> "Queued"
-    KanbanQueueTab.Review -> "Review"
-    KanbanQueueTab.Done -> "Done"
-}
-
-fun beadBucketLabel(bucket: BeadBucket) = when (bucket) {
-    BeadBucket.InProgress -> "In progress"
-    BeadBucket.Ready -> "Ready"
-    BeadBucket.Blocked -> "Blocked"
-    BeadBucket.Closed -> "Closed"
-}
 
 fun beadKindLabel(kind: BeadKindFilter) = when (kind) {
     BeadKindFilter.Tickets -> "Tickets"
@@ -127,57 +107,17 @@ fun childSuffixOf(childId: String, parentId: String): String = when {
     else -> childId
 }
 
-fun KanbanBoardState.filteredBeads(
-    bucket: BeadBucket,
-    kind: BeadKindFilter,
-    wide: Boolean,
-): List<ProjectBead> = beads(bucket, includeInProgressInReady = !wide).filter { bead ->
-    when (kind) {
-        BeadKindFilter.Tickets -> !bead.isEpic
-        BeadKindFilter.Epics -> bead.isEpic
-    }
-}
-
-/** Maps a Kanban task into its autonomous worker queue tab. */
-fun kanbanQueueOf(status: String?): KanbanQueueTab = when (status) {
-    "running" -> KanbanQueueTab.Running
-    "ready", "todo", "triage", "scheduled" -> KanbanQueueTab.Queued
-    "review", "blocked" -> KanbanQueueTab.Review
-    "done", "archived" -> KanbanQueueTab.Done
-    else -> KanbanQueueTab.Queued
-}
-
-fun KanbanBoardState.queueCards(tab: KanbanQueueTab): List<KanbanTask> =
-    tasks.filter { kanbanQueueOf(it.status) == tab }
-
-fun defaultQueueTab(state: KanbanBoardState?, chosen: KanbanQueueTab?): KanbanQueueTab =
-    chosen ?: KanbanQueueOrder.firstOrNull { state?.queueCards(it)?.isNotEmpty() == true } ?: KanbanQueueTab.Running
-
-fun defaultBeadBucket(
-    state: KanbanBoardState?,
-    chosen: BeadBucket?,
-    wide: Boolean = false,
-    kind: BeadKindFilter = BeadKindFilter.Tickets,
-): BeadBucket {
-    val order = if (wide) WideBeadBucketOrder else CompactBeadBucketOrder
-    val normalized = if (!wide && chosen == BeadBucket.InProgress) BeadBucket.Ready else chosen
-    return normalized
-        ?: order.firstOrNull { state?.filteredBeads(it, kind, wide)?.isNotEmpty() == true }
-        ?: if (wide) BeadBucket.InProgress else BeadBucket.Ready
-}
-
-/** Callbacks the board section needs from the project page. */
+/** Callbacks the Work section needs from the project page. */
 class BoardSectionActions(
     val refresh: () -> Unit,
-    val selectMode: (BoardViewMode) -> Unit = {},
     val selectBeadKind: (BeadKindFilter) -> Unit = {},
-    val selectBeadBucket: (BeadBucket) -> Unit = {},
-    val selectQueueTab: (KanbanQueueTab) -> Unit = {},
-    val selectColumn: (KanbanColumn) -> Unit = {},
+    /** A stage pill; null goes back to the default (the first stage with rows, or the lanes when wide). */
+    val selectStage: (WorkStage?) -> Unit = {},
     val openCard: (KanbanTask) -> Unit,
     val watchLive: (KanbanTask) -> Unit = {},
     val openBead: (ProjectBead) -> Unit = {},
     val workBeadInChat: (ProjectBead) -> Unit = {},
+    /** "Hand to a worker": queue the bead and what it waits on as Kanban cards. */
     val runBeadInKanban: (ProjectBead) -> Unit = {},
     val openFullBoard: () -> Unit,
     /** Opens a project chat that asks Hermes to make a Kanban board for this project. */
@@ -259,14 +199,12 @@ fun InlineNote(
 }
 
 /**
- * The project's dual Board section: M3E segmented switcher between Beads (backlog) and
- * Hermes Kanban (autonomous worker queue).
+ * The project's Work section (openspec: unified-work-list): one list where a bead is the row and
+ * its Kanban card is the row's state. [stage] is the pill the owner chose, or null for the default.
  */
 fun LazyListScope.boardSection(
     state: KanbanBoardState,
-    mode: BoardViewMode,
-    beadBucket: BeadBucket,
-    queueTab: KanbanQueueTab,
+    stage: WorkStage?,
     wide: Boolean,
     now: Long,
     actions: BoardSectionActions,
@@ -275,8 +213,8 @@ fun LazyListScope.boardSection(
     reconnect: BoardReconnect? = null,
 ) {
     item(key = "board-head", contentType = "header") {
-        SectionHeader("Board", boardSubtitle(state, now)) {
-            TooltipIconButton(Icons.Rounded.Refresh, "Refresh board", actions.refresh)
+        SectionHeader("Work", workSubtitle(state, now)) {
+            TooltipIconButton(Icons.Rounded.Refresh, "Refresh work", actions.refresh)
         }
     }
     if (reconnect != null && (state.load == KanbanLoad.Loading || state.load == KanbanLoad.Failed)) {
@@ -294,7 +232,7 @@ fun LazyListScope.boardSection(
             Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(48.dp)) }
         }
         KanbanLoad.Unavailable -> item(key = "board-note") {
-            InlineNote(Icons.Rounded.CloudOff, "This Hermes has no Kanban board.", detail = "Turn on the Kanban plugin in Hermes to see this project's cards here.")
+            InlineNote(Icons.Rounded.CloudOff, "This Hermes has no Kanban board.", detail = "Turn on the Kanban plugin in Hermes to see this project's work here.")
         }
         KanbanLoad.NoBoard -> item(key = "board-note") {
             InlineNote(
@@ -317,75 +255,274 @@ fun LazyListScope.boardSection(
                 onAction = actions.refresh,
             )
         }
-        KanbanLoad.Ready -> readyDualBoard(state, mode, beadKind, beadBucket, queueTab, wide, now, actions, submittingBeadId)
+        KanbanLoad.Ready -> workList(state, stage, beadKind, wide, now, actions, submittingBeadId)
     }
 }
 
-private fun LazyListScope.readyDualBoard(
+private fun LazyListScope.workList(
     state: KanbanBoardState,
-    mode: BoardViewMode,
-    beadKind: BeadKindFilter,
-    beadBucket: BeadBucket,
-    queueTab: KanbanQueueTab,
+    chosen: WorkStage?,
+    kind: BeadKindFilter,
     wide: Boolean,
     now: Long,
     actions: BoardSectionActions,
     submittingBeadId: String?,
 ) {
+    val all = workItems(state)
+    val beadsById = state.projectBeads.associateBy { it.id }
     if (state.staleSince != null) {
         item(key = "board-stale") {
             InlineNote(Icons.Rounded.SyncProblem, "Showing the last board read · reconnecting", modifier = Modifier.padding(bottom = 8.dp))
         }
     }
-    item(key = "board-mode-switcher") {
-        DualBoardSwitcher(
-            selected = mode,
-            beadsCount = state.openBeadCount,
-            kanbanCount = state.openCount,
-            onSelect = actions.selectMode,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
+    // Wide windows show the open stages as lanes; a stage is listed in full only when asked for.
+    val stage = if (wide) chosen else defaultWorkStage(all, chosen, kind)
+    item(key = "work-filters") {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            contentPadding = PaddingValues(vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        ) {
+            item(key = "bead-kind-split") {
+                BeadKindSplitDropdown(
+                    selected = kind,
+                    ticketCount = all.count { !it.isEpic && it.stage != WorkStage.Done },
+                    epicCount = all.count { it.isEpic && it.stage != WorkStage.Done },
+                    onSelect = actions.selectBeadKind,
+                )
+            }
+            if (!wide) {
+                items(WorkStageOrder, key = { it.name }) { s ->
+                    val rows = all.inStage(s, kind)
+                    ExpressiveFilterPill(
+                        label = workStageLabel(s),
+                        count = rows.size,
+                        selected = s == stage,
+                        leadingDot = s == WorkStage.Active && rows.any { it.phase == WorkPhase.Running },
+                        onClick = { actions.selectStage(s) },
+                    )
+                }
+            }
+        }
     }
-    when (mode) {
-        BoardViewMode.Beads -> beadsTabContent(state, beadKind, beadBucket, wide, actions, submittingBeadId)
-        BoardViewMode.Kanban -> kanbanQueueContent(state, queueTab, wide, now, actions)
+    if (wide) {
+        item(key = "work-lanes") { WorkLanes(all, kind, state, now, actions, submittingBeadId, beadsById) }
+        item(key = "work-wide-more") {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (stage == null) {
+                    TextButton(onClick = { actions.selectStage(WorkStage.Done) }) {
+                        Text("Show done (${all.inStage(WorkStage.Done, kind).size})")
+                    }
+                } else {
+                    Text("All ${workStageLabel(stage).lowercase()}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                    TextButton(onClick = { actions.selectStage(null) }) { Text("Hide") }
+                }
+            }
+        }
+    }
+    if (stage == null) return
+    val rows = all.inStage(stage, kind)
+    if (rows.isEmpty()) {
+        item(key = "work-empty-$stage-$kind") {
+            Text(
+                if (all.isEmpty()) "No work in this project yet" else "Nothing ${workStageLabel(stage).lowercase()}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+            )
+        }
+        return
+    }
+    items(rows, key = { it.key }, contentType = { "work" }) { row ->
+        WorkItemTile(
+            item = row,
+            state = state,
+            now = now,
+            actions = actions,
+            submitting = submittingBeadId != null && submittingBeadId == row.bead?.id,
+            showChildList = kind == BeadKindFilter.Epics,
+            beadsById = beadsById,
+            modifier = Modifier.padding(bottom = 8.dp).animateItem(),
+        )
     }
 }
 
-/** M3E connected ToggleButton switcher between Beads and Kanban with live counts. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** Wide windows: Active, Up next and Blocked side by side. */
 @Composable
-fun DualBoardSwitcher(
-    selected: BoardViewMode,
-    beadsCount: Int,
-    kanbanCount: Int,
-    onSelect: (BoardViewMode) -> Unit,
-    modifier: Modifier = Modifier,
+private fun WorkLanes(
+    all: List<WorkItem>,
+    kind: BeadKindFilter,
+    state: KanbanBoardState,
+    now: Long,
+    actions: BoardSectionActions,
+    submittingBeadId: String?,
+    beadsById: Map<String, ProjectBead>,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        ToggleButton(
-            checked = selected == BoardViewMode.Beads,
-            onCheckedChange = { if (it) onSelect(BoardViewMode.Beads) },
-            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-            modifier = Modifier.weight(1f),
-        ) {
-            Icon(Icons.Rounded.Token, null, Modifier.size(ToggleButtonDefaults.IconSize))
-            Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
-            Text("Beads · $beadsCount", maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+        listOf(WorkStage.Active, WorkStage.UpNext, WorkStage.Blocked).forEach { stage ->
+            val rows = all.inStage(stage, kind)
+            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.weight(1f)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(workStageLabel(stage), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        CountBadge(rows.size)
+                    }
+                    if (rows.isEmpty()) {
+                        Text("Nothing here", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
+                    }
+                    rows.take(INLINE_CARD_LIMIT).forEach { row ->
+                        WorkItemTile(
+                            item = row,
+                            state = state,
+                            now = now,
+                            actions = actions,
+                            submitting = submittingBeadId != null && submittingBeadId == row.bead?.id,
+                            showChildList = kind == BeadKindFilter.Epics,
+                            beadsById = beadsById,
+                            stackActions = true,
+                        )
+                    }
+                    if (rows.size > INLINE_CARD_LIMIT) {
+                        TextButton(onClick = { actions.selectStage(stage) }) { Text("${rows.size - INLINE_CARD_LIMIT} more") }
+                    }
+                }
+            }
         }
-        ToggleButton(
-            checked = selected == BoardViewMode.Kanban,
-            onCheckedChange = { if (it) onSelect(BoardViewMode.Kanban) },
-            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-            modifier = Modifier.weight(1f),
-        ) {
-            Icon(Icons.Rounded.ViewKanban, null, Modifier.size(ToggleButtonDefaults.IconSize))
-            Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
-            Text("Kanban · $kanbanCount", maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * One row of the Work list. A bead row carries its card's state as a strip and offers the action
+ * that state needs; a card with no bead is the plain Kanban card tile.
+ */
+@Composable
+fun WorkItemTile(
+    item: WorkItem,
+    state: KanbanBoardState,
+    now: Long,
+    actions: BoardSectionActions,
+    modifier: Modifier = Modifier,
+    submitting: Boolean = false,
+    showChildList: Boolean = false,
+    beadsById: Map<String, ProjectBead> = emptyMap(),
+    stackActions: Boolean = false,
+) {
+    val task = item.task
+    val bead = item.bead
+    val worker = task?.let { state.worker(it.id) }
+    if (bead == null) {
+        if (task != null) {
+            KanbanCardTile(
+                task,
+                worker,
+                null,
+                now,
+                onClick = { actions.openCard(task) },
+                onWatchLive = if (task.running) ({ actions.watchLive(task) }) else null,
+                modifier = modifier,
+            )
         }
+        return
+    }
+    val line = workerLine(item, worker, now)
+    ProjectBeadTile(
+        bead = bead,
+        onClick = { actions.openBead(bead) },
+        modifier = modifier,
+        blocked = item.phase == WorkPhase.Blocked,
+        showChildList = showChildList,
+        beadsById = beadsById,
+        onOpenChild = actions.openBead,
+        stackActions = stackActions,
+        status = if (line != null) ({ WorkerStrip(item.phase, line) }) else null,
+        actions = if (item.phase == WorkPhase.Done) null else ({ button -> WorkRowActions(item, submitting, actions, button) }),
+    )
+}
+
+/** What the row's card is doing, on the colour of its state. A blocked row is already an error tile, so its line is plain. */
+@Composable
+private fun WorkerStrip(phase: WorkPhase, line: String) {
+    val scheme = MaterialTheme.colorScheme
+    val hermes = LocalHermesColors.current
+    val colors = when (phase) {
+        WorkPhase.Running -> scheme.primaryContainer to scheme.onPrimaryContainer
+        WorkPhase.Review -> hermes.warningContainer to hermes.onWarningContainer
+        WorkPhase.InChat -> scheme.tertiaryContainer to scheme.onTertiaryContainer
+        WorkPhase.Queued -> scheme.surfaceContainerLow to scheme.onSurfaceVariant
+        else -> null
+    }
+    if (colors == null) {
+        Text(line, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    Surface(shape = MaterialTheme.shapes.medium, color = colors.first, contentColor = colors.second, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (phase == WorkPhase.Running) {
+                PulsingLiveDot(color = colors.second)
+            } else {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(colors.second))
+            }
+            Text(line, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+private enum class TileActionStyle { Outlined, Tonal, Filled }
+
+@Composable
+private fun TileAction(
+    label: String,
+    icon: ImageVector,
+    style: TileActionStyle,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+) {
+    val padding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+    val content: @Composable RowScope.() -> Unit = {
+        if (loading) LoadingIndicator(Modifier.size(16.dp)) else Icon(icon, null, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    when (style) {
+        // On a blocked (error container) tile the default primary label would not hold 4.5:1; follow the tile's content colour.
+        TileActionStyle.Outlined -> OutlinedButton(onClick, modifier, enabled, contentPadding = padding, colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalContentColor.current), content = content)
+        TileActionStyle.Tonal -> FilledTonalButton(onClick, modifier, enabled, contentPadding = padding, content = content)
+        TileActionStyle.Filled -> Button(onClick, modifier, enabled, contentPadding = padding, content = content)
+    }
+}
+
+/** The buttons a bead row offers for where it stands. [button] sizes each one for the row or the stacked lane. */
+@Composable
+private fun WorkRowActions(item: WorkItem, submitting: Boolean, actions: BoardSectionActions, button: Modifier) {
+    val bead = item.bead ?: return
+    val task = item.task
+    val chat = @Composable { TileAction("Work in chat", Icons.AutoMirrored.Rounded.Chat, TileActionStyle.Outlined, { actions.workBeadInChat(bead) }, button) }
+    val card = @Composable { style: TileActionStyle, label: String, icon: ImageVector ->
+        if (task != null) TileAction(label, icon, style, { actions.openCard(task) }, button)
+    }
+    when (item.phase) {
+        WorkPhase.Running -> {
+            card(TileActionStyle.Outlined, "Open card", Icons.Rounded.ViewKanban)
+            if (task != null) TileAction("Watch live", Icons.Rounded.Visibility, TileActionStyle.Filled, { actions.watchLive(task) }, button)
+        }
+        WorkPhase.Review -> {
+            chat()
+            card(TileActionStyle.Tonal, "Review", Icons.Rounded.Check)
+        }
+        WorkPhase.Queued -> card(TileActionStyle.Outlined, "Open card", Icons.Rounded.ViewKanban)
+        WorkPhase.InChat -> chat()
+        WorkPhase.UpNext -> {
+            chat()
+            TileAction("Hand to a worker", Icons.Rounded.PlayArrow, TileActionStyle.Tonal, { actions.runBeadInKanban(bead) }, button, enabled = !submitting, loading = submitting)
+        }
+        WorkPhase.Blocked -> {
+            chat()
+            card(TileActionStyle.Tonal, "Open card", Icons.Rounded.ViewKanban)
+        }
+        WorkPhase.Done -> Unit
     }
 }
 
@@ -408,6 +545,8 @@ private fun ExpressiveFilterPill(
             checkedShape = CircleShape,
         ),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        // 48dp floor (material-expressive-design: accessibility floors); the pill drew at 43dp.
+        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label, $count" },
     ) {
         if (leadingDot) {
             Box(
@@ -512,159 +651,24 @@ private fun BeadLabelPill(label: String, modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-private fun InProgressBadge() {
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-        ) {
-            Box(
-                Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.tertiary),
-            )
-            Text("In progress", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-@Composable
-private fun SectionDividerLabel(label: String, modifier: Modifier = Modifier) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 4.dp),
-    ) {
-        HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-        Text(
-            label.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.SemiBold,
-        )
-        HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-    }
-}
-
-private fun LazyListScope.beadsTabContent(
-    state: KanbanBoardState,
-    kind: BeadKindFilter,
-    bucket: BeadBucket,
-    wide: Boolean,
-    actions: BoardSectionActions,
-    submittingBeadId: String?,
-) {
-    val bucketOrder = if (wide) WideBeadBucketOrder else CompactBeadBucketOrder
-    val beadsById = state.projectBeads.associateBy { it.id }
-    val ticketCount = state.projectBeads.count { !it.isEpic && it.bucket != BeadBucket.Closed }
-    val epicCount = state.projectBeads.count { it.isEpic && it.bucket != BeadBucket.Closed }
-
-    item(key = "beads-bucket-chips") {
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            contentPadding = PaddingValues(vertical = 4.dp),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-        ) {
-            item(key = "bead-kind-split") {
-                BeadKindSplitDropdown(
-                    selected = kind,
-                    ticketCount = ticketCount,
-                    epicCount = epicCount,
-                    onSelect = actions.selectBeadKind,
-                )
-            }
-            items(bucketOrder, key = { it.name }) { b ->
-                ExpressiveFilterPill(
-                    label = beadBucketLabel(b),
-                    count = state.filteredBeads(b, kind, wide).size,
-                    selected = b == bucket,
-                    leadingDot = b == BeadBucket.InProgress,
-                    onClick = { actions.selectBeadBucket(b) },
-                )
-            }
-        }
-    }
-
-    val beads = state.filteredBeads(bucket, kind, wide)
-    if (beads.isEmpty()) {
-        item(key = "beads-empty-$kind-$bucket") {
-            Text(
-                if (state.projectBeads.isEmpty()) {
-                    "No project beads synced yet"
-                } else {
-                    "No ${beadBucketLabel(bucket).lowercase()} ${beadKindLabel(kind).lowercase()}"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-            )
-        }
-        return
-    }
-
-    val shown = beads.take(INLINE_CARD_LIMIT)
-    val showCompactDivider = !wide && bucket == BeadBucket.Ready
-    val inProgressItems = if (showCompactDivider) shown.filter { it.state == BeadState.InProgress } else emptyList()
-    val otherItems = if (showCompactDivider) shown.filter { it.state != BeadState.InProgress } else shown
-
-    if (inProgressItems.isNotEmpty()) {
-        items(inProgressItems, key = { "bead-${it.id}" }, contentType = { "bead" }) { bead ->
-            ProjectBeadTile(
-                bead = bead,
-                showChildList = kind == BeadKindFilter.Epics,
-                beadsById = beadsById,
-                submitting = submittingBeadId == bead.id,
-                onClick = { actions.openBead(bead) },
-                onOpenChild = actions.openBead,
-                onWorkInChat = { actions.workBeadInChat(bead) },
-                onRunInKanban = { actions.runBeadInKanban(bead) },
-                modifier = Modifier.padding(bottom = 8.dp).animateItem(),
-            )
-        }
-        if (otherItems.isNotEmpty()) {
-            item(key = "beads-ready-divider") {
-                SectionDividerLabel("Ready")
-            }
-        }
-    }
-
-    items(otherItems, key = { "bead-${it.id}" }, contentType = { "bead" }) { bead ->
-        ProjectBeadTile(
-            bead = bead,
-            showChildList = kind == BeadKindFilter.Epics,
-            beadsById = beadsById,
-            submitting = submittingBeadId == bead.id,
-            onClick = { actions.openBead(bead) },
-            onOpenChild = actions.openBead,
-            onWorkInChat = { actions.workBeadInChat(bead) },
-            onRunInKanban = { actions.runBeadInKanban(bead) },
-            modifier = Modifier.padding(bottom = 8.dp).animateItem(),
-        )
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProjectBeadTile(
     bead: ProjectBead,
-    submitting: Boolean,
     onClick: () -> Unit,
-    onWorkInChat: () -> Unit,
-    onRunInKanban: () -> Unit,
     modifier: Modifier = Modifier,
+    blocked: Boolean = bead.bucket == BeadBucket.Blocked,
     showChildList: Boolean = false,
     beadsById: Map<String, ProjectBead> = emptyMap(),
     onOpenChild: (ProjectBead) -> Unit = {},
+    /** Buttons stacked full width (narrow lanes) instead of side by side. */
+    stackActions: Boolean = false,
+    /** What the bead's card is doing, under its badges. */
+    status: (@Composable () -> Unit)? = null,
+    /** The row's buttons; each takes the modifier that sizes it. Null: no buttons. */
+    actions: (@Composable (button: Modifier) -> Unit)? = null,
 ) {
-    val isBlocked = bead.bucket == BeadBucket.Blocked
+    val isBlocked = blocked
     val childBeads = if (showChildList) {
         val prefix = "${bead.id}."
         val derivedIds = beadsById.keys.filter { it.startsWith(prefix) }
@@ -704,9 +708,6 @@ fun ProjectBeadTile(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (bead.state == BeadState.InProgress) {
-                    InProgressBadge()
-                }
                 PriorityBadge(bead.priority)
             }
             Text(bead.title, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -730,6 +731,7 @@ fun ProjectBeadTile(
                     }
                 }
             }
+            status?.invoke()
             if (childBeads.isNotEmpty()) {
                 var childrenExpanded by remember(bead.id) { mutableStateOf(false) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
@@ -807,132 +809,13 @@ fun ProjectBeadTile(
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = onWorkInChat,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.Chat, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Work in chat", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                }
-                if (bead.bucket != BeadBucket.Closed) {
-                    FilledTonalButton(
-                        onClick = onRunInKanban,
-                        enabled = !submitting,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        if (submitting) {
-                            LoadingIndicator(Modifier.size(16.dp))
-                        } else {
-                            Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(16.dp))
-                        }
-                        Spacer(Modifier.width(4.dp))
-                        Text("Run in Kanban", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                    }
+            if (actions != null) {
+                if (stackActions) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) { actions(Modifier.fillMaxWidth()) }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) { actions(Modifier.weight(1f)) }
                 }
             }
-        }
-    }
-}
-
-private fun LazyListScope.kanbanQueueContent(
-    state: KanbanBoardState,
-    queueTab: KanbanQueueTab,
-    wide: Boolean,
-    now: Long,
-    actions: BoardSectionActions,
-) {
-    if (wide) {
-        item(key = "kanban-queue-lanes") { InlineQueueLanes(state, now, actions) }
-        return
-    }
-    item(key = "kanban-queue-chips") {
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(vertical = 4.dp),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-        ) {
-            items(KanbanQueueOrder, key = { it.name }) { tab ->
-                ExpressiveFilterPill(
-                    label = kanbanQueueLabel(tab),
-                    count = state.queueCards(tab).size,
-                    selected = tab == queueTab,
-                    onClick = { actions.selectQueueTab(tab) },
-                )
-            }
-        }
-    }
-    val cards = state.queueCards(queueTab)
-    if (cards.isEmpty()) {
-        item(key = "kanban-empty-$queueTab") {
-            Text(
-                "Nothing ${kanbanQueueLabel(queueTab).lowercase()}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-            )
-        }
-        return
-    }
-    val shown = cards.take(INLINE_CARD_LIMIT)
-    items(shown, key = { "card-${it.id}" }, contentType = { "card" }) { task ->
-        KanbanCardTile(
-            task,
-            state.worker(task.id),
-            state.bead(task.id),
-            now,
-            onClick = { actions.openCard(task) },
-            onWatchLive = if (task.running) ({ actions.watchLive(task) }) else null,
-            modifier = Modifier.padding(bottom = 8.dp).animateItem(),
-        )
-    }
-    val more = cards.size - shown.size
-    if (more > 0) {
-        item(key = "board-more") {
-            TextButton(onClick = actions.openFullBoard) { Text("$more more in ${kanbanQueueLabel(queueTab)} · open the full board") }
-        }
-    }
-}
-
-/** Wide windows: the autonomous worker queue lanes side by side. */
-@Composable
-private fun InlineQueueLanes(state: KanbanBoardState, now: Long, actions: BoardSectionActions) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            listOf(KanbanQueueTab.Running, KanbanQueueTab.Queued, KanbanQueueTab.Review).forEach { tab ->
-                val cards = state.queueCards(tab)
-                Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.weight(1f)) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(kanbanQueueLabel(tab), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            CountBadge(cards.size)
-                        }
-                        if (cards.isEmpty()) {
-                            Text("Nothing here", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
-                        }
-                        cards.take(INLINE_CARD_LIMIT).forEach { task ->
-                            KanbanCardTile(
-                                task,
-                                state.worker(task.id),
-                                state.bead(task.id),
-                                now,
-                                onClick = { actions.openCard(task) },
-                                onWatchLive = if (task.running) ({ actions.watchLive(task) }) else null,
-                            )
-                        }
-                        if (cards.size > INLINE_CARD_LIMIT) {
-                            TextButton(onClick = actions.openFullBoard) { Text("${cards.size - INLINE_CARD_LIMIT} more") }
-                        }
-                    }
-                }
-            }
-        }
-        val done = state.queueCards(KanbanQueueTab.Done).size
-        TextButton(onClick = actions.openFullBoard, modifier = Modifier.padding(top = 4.dp)) {
-            Text(if (done > 0) "$done done · open the full board" else "Open the full board")
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.threads
 
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
@@ -30,7 +31,6 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -140,7 +140,12 @@ fun ThreadScreen(route: ThreadRoute, onBack: () -> Unit) {
                     }
                     is ThreadBody.Items -> items(b.items, key = { it.key }) { item ->
                         when (item) {
-                            is TranscriptItem.Message -> if (item.role == ChatRole.User) UserMessage(item, m) else AssistantMessage(item, showReasoning = true, modifier = m)
+                            is TranscriptItem.Message -> if (item.role == ChatRole.User) UserMessage(item, m) else AssistantMessage(
+                                item, showReasoning = true, modifier = m,
+                                recoveredEdits = if (com.ryderdavid.hermes.data.chat.FileMutationNotices.mayContain(item.text)) {
+                                    remember(b.items) { com.ryderdavid.hermes.data.chat.FileMutationNotices.recoveries(b.items) }[item.key].orEmpty()
+                                } else emptySet(),
+                            )
                             is TranscriptItem.Tools -> ToolGroup(item, m)
                             is TranscriptItem.Notice -> NoticeRow(item, m)
                             else -> Unit
@@ -241,7 +246,7 @@ private fun InputBar(placeholder: String, actionLabel: String, note: String?, dr
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (note != null) Text(note, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
-        OutlinedTextField(
+        HermesTextField(
             value = field,
             onValueChange = { field = it },
             placeholder = { Text(placeholder) },

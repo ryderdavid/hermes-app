@@ -10,9 +10,16 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import com.ryderdavid.hermes.data.chat.ChatBead
 import com.ryderdavid.hermes.ui.components.MarkConnection
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,5 +72,87 @@ class ChatTopBarInteractionTest {
         composeRule.onNodeWithText("fix/title-pill-ring · worktree title-pill-ring").assertIsDisplayed()
         composeRule.onNodeWithText("hermes-app-9yb (in progress) · Title pill popup").assertIsDisplayed()
         composeRule.onNodeWithText("hermes-app-old (closed)").assertIsDisplayed()
+    }
+
+    @Test
+    fun menuStaysAboveTheComposerAndScrolls() {
+        var floorPx by mutableStateOf(0)
+        var density = 1f
+        composeRule.setContent {
+            density = androidx.compose.ui.platform.LocalDensity.current.density
+            MaterialTheme {
+                SymmetricalChatTopBar(
+                    navigationIcon = { Text("<") },
+                    markId = "s1",
+                    title = "Fix title pill",
+                    meta = emptyList(),
+                    menu = menu(),
+                    busy = false,
+                    connection = MarkConnection.Ok,
+                    menuOpen = floorPx > 0,
+                    onMenuOpenChange = {},
+                    threadsCount = 0,
+                    threadsRunning = false,
+                    onOpenThreads = {},
+                    menuFloorPx = floorPx,
+                )
+            }
+        }
+        val pillBottomPx = (composeRule.onNodeWithContentDescription("Chat menu, Fix title pill")
+            .getBoundsInRoot().bottom.value * density).toInt()
+        val roomPx = 200
+        // The floor is the composer's top; the menu keeps 8dp clear of it.
+        floorPx = pillBottomPx + roomPx + (8 * density).toInt()
+        composeRule.waitForIdle()
+        val menuHeightPx = composeRule.onNodeWithTag(ChatMenuScrollTag).fetchSemanticsNode().size.height
+        // The scroll area may reach 8dp further: its bottom padding is the last group's shadow room,
+        // and the popup is lifted by the top padding, so the last group still ends above the floor.
+        val shadowRoomPx = (8 * density).toInt()
+        assertTrue("menu $menuHeightPx px > room $roomPx px", menuHeightPx in 1..(roomPx + shadowRoomPx))
+        composeRule.onNodeWithText("Insert server file").performScrollTo().assertIsDisplayed()
+        // Scrolled to the end, the last group's shadow still has room inside the scroll area.
+        composeRule.onNodeWithTag(ChatMenuScrollTag).performTouchInput { swipeUp() }
+        composeRule.onNodeWithTag(ChatMenuScrollTag).performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        assertShadowRoomBelowLastGroup()
+    }
+
+    private fun topBar(open: Boolean, floorPx: Int = 0) {
+        composeRule.setContent {
+            MaterialTheme {
+                SymmetricalChatTopBar(
+                    navigationIcon = { Text("<") },
+                    markId = "s1",
+                    title = "Fix title pill",
+                    meta = emptyList(),
+                    menu = menu(),
+                    busy = false,
+                    connection = MarkConnection.Ok,
+                    menuOpen = open,
+                    onMenuOpenChange = {},
+                    threadsCount = 0,
+                    threadsRunning = false,
+                    onOpenThreads = {},
+                    menuFloorPx = floorPx,
+                )
+            }
+        }
+    }
+
+    private fun assertShadowRoomBelowLastGroup() {
+        val area = composeRule.onNodeWithTag(ChatMenuScrollTag).getBoundsInRoot()
+        val last = composeRule.onNodeWithTag(ChatMenuActionsTag).getBoundsInRoot()
+        assertTrue("room below last group ${(area.bottom - last.bottom)}", area.bottom - last.bottom >= 8.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1000dp")
+    fun menuThatFitsLeavesRoomForGroupShadows() {
+        topBar(open = true)
+        composeRule.waitForIdle()
+        val area = composeRule.onNodeWithTag(ChatMenuScrollTag).getBoundsInRoot()
+        val first = composeRule.onNodeWithTag(ChatMenuDetailsTag).getBoundsInRoot()
+        assertTrue("room above first group ${(first.top - area.top)}", first.top - area.top >= 8.dp)
+        assertShadowRoomBelowLastGroup()
     }
 }

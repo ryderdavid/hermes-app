@@ -5,6 +5,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.testTag
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -15,6 +19,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +74,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +90,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.ryderdavid.hermes.data.chat.Attachment
@@ -154,10 +162,13 @@ fun Composer(
     // One tap on the folded pill both unfolds it and puts the cursor in the field:
     // the tap arms this flag, and the expanded field claims focus once it is composed.
     val fieldFocus = remember { FocusRequester() }
+    val pillPress = remember { MutableInteractionSource() }
     val keyboard = LocalSoftwareKeyboardController.current
     var focusOnUnfold by remember { mutableStateOf(false) }
     LaunchedEffect(isFolded, focusOnUnfold) {
         if (!isFolded && focusOnUnfold) {
+            // The expanded field enters through AnimatedContent: give it a frame to attach.
+            withFrameNanos { }
             fieldFocus.requestFocus()
             keyboard?.show()
             focusOnUnfold = false
@@ -193,7 +204,9 @@ fun Composer(
     }
     Surface(
         color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
-        shape = if (isFolded) CircleShape else MaterialTheme.shapes.extraLarge,
+        // One shape in both states: extraLarge's 28 dp clamps to a stadium on the 52 dp pill, so the
+        // outline stays continuous while the height springs between them.
+        shape = MaterialTheme.shapes.extraLarge,
         // Keep animateContentSize() off the outer Surface so its clipToBounds() never slices
         // the drop shadow into a rectangular box.
         shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
@@ -204,182 +217,208 @@ fun Composer(
             else com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        if (isFolded) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (launcher) Spacer(Modifier.size(10.dp)) else AttachMenu(onPickImages, onPickFiles)
-                val preview = text.text.replace('\n', ' ').trim()
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clickable(onClickLabel = "Expand composer") {
-                            focusOnUnfold = true
-                            onUnfold()
-                        }
-                        .padding(horizontal = 6.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Text(
-                        text = preview.ifEmpty { if (running) "Steer the agent…" else placeholder },
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = if (preview.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                voiceInput?.invoke()
-                FilledIconButton(
-                    onClick = { if (showStop) onStop() else onSend() },
-                    enabled = showStop || canSend,
-                    shapes = IconButtonDefaults.shapes(),
-                    colors = sendColors,
-                    modifier = Modifier.size(44.dp),
-                ) {
-                    AnimatedContent(sendState, transitionSpec = { scaleIn() togetherWith scaleOut() }, label = "send-folded") { sendIcon(it) }
-                }
-            }
-            return@Surface
-        }
-        Column(Modifier.animateContentSize().padding(top = 6.dp, bottom = 6.dp)) {
-            AnimatedVisibility(slashOpen && !launcher) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        "Slash commands (${filteredSlash.size})",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                    filteredSlash.take(5).forEach { (cmd, cat, desc) ->
-                        Surface(
-                            onClick = {
-                                val next = "$cmd "
-                                onTextChange(TextFieldValue(next, androidx.compose.ui.text.TextRange(next.length)))
-                                slashOpen = false
-                            },
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
-                            modifier = Modifier.fillMaxWidth(),
+        // The pill's press is drawn on this wrapper, not on the folded row: a tap unfolds the
+        // composer at once, and the sparkle keeps spreading across the opening composer instead
+        // of vanishing with the row. The Surface clips it to the current shape.
+        Box(Modifier.indication(pillPress, com.ryderdavid.hermes.ui.components.sparkleRipple())) {
+            // Fold and unfold: height on the expressive spatial spring, the two layouts cross-fading
+            // on the effects spring, bottom-anchored so the controls row stays put while the field
+            // grows above it. Interrupting turns around from the current size. Reduced motion snaps.
+            val reduced = com.ryderdavid.hermes.ui.components.reducedMotion()
+            val motion = MaterialTheme.motionScheme
+            AnimatedContent(
+                targetState = isFolded,
+                contentAlignment = Alignment.BottomCenter,
+                transitionSpec = {
+                    val fade = if (reduced) snap() else motion.defaultEffectsSpec<Float>()
+                    val size = if (reduced) snap() else motion.defaultSpatialSpec<IntSize>()
+                    (fadeIn(fade) togetherWith fadeOut(fade)) using SizeTransform(clip = true) { _, _ -> size }
+                },
+                label = "composer-fold",
+            ) { foldedNow ->
+                if (foldedNow) {
+                    Row(
+                        // The whole pill takes the tap; attach, mic and send keep their own taps.
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clickable(
+                                interactionSource = pillPress,
+                                indication = null,
+                                onClickLabel = "Expand composer",
+                            ) {
+                                focusOnUnfold = true
+                                onUnfold()
+                            }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (launcher) Spacer(Modifier.size(10.dp)) else AttachMenu(onPickImages, onPickFiles)
+                        val preview = text.text.replace('\n', ' ').trim()
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .padding(horizontal = 6.dp),
+                            contentAlignment = Alignment.CenterStart,
                         ) {
-                            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        cmd,
-                                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    Text(cat, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                            Text(
+                                text = preview.ifEmpty { if (running) "Steer the agent…" else placeholder },
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (preview.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        voiceInput?.invoke()
+                        FilledIconButton(
+                            onClick = { if (showStop) onStop() else onSend() },
+                            enabled = showStop || canSend,
+                            shapes = IconButtonDefaults.shapes(),
+                            colors = sendColors,
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            AnimatedContent(sendState, transitionSpec = { scaleIn() togetherWith scaleOut() }, label = "send-folded") { sendIcon(it) }
+                        }
+                    }
+                } else {
+                    Column(Modifier.animateContentSize().padding(top = 6.dp, bottom = 6.dp)) {
+                        AnimatedVisibility(slashOpen && !launcher) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
                                 Text(
-                                    desc,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    "Slash commands (${filteredSlash.size})",
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                 )
+                                filteredSlash.take(5).forEach { (cmd, cat, desc) ->
+                                    Surface(
+                                        onClick = {
+                                            val next = "$cmd "
+                                            onTextChange(TextFieldValue(next, androidx.compose.ui.text.TextRange(next.length)))
+                                            slashOpen = false
+                                        },
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    cmd,
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                                Text(cat, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Text(
+                                                desc,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        AnimatedVisibility(attachments.isNotEmpty() || attaching) {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(attachments, key = { it.dataUrl.hashCode() }) { a ->
+                                    InputChip(
+                                        selected = false,
+                                        onClick = { onRemoveAttachment(a) },
+                                        label = { Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp)) },
+                                        avatar = {
+                                            if (a.previewUri != null) {
+                                                AsyncImage(a.previewUri, null, contentScale = ContentScale.Crop, modifier = Modifier.size(24.dp).clip(MaterialTheme.shapes.small))
+                                            } else {
+                                                Icon(Icons.Rounded.Description, null, Modifier.size(18.dp))
+                                            }
+                                        },
+                                        trailingIcon = { Icon(Icons.Rounded.Close, "Remove ${a.name}", Modifier.size(18.dp)) },
+                                    )
+                                }
+                                if (attaching) item { LoadingIndicator(Modifier.size(32.dp)) }
+                            }
+                        }
+                        // The placeholder lives in the decoration box so it lines up with the
+                        // text, and the padding sits inside the field so the whole area takes taps.
+                        BasicTextField(
+                            value = text,
+                            onValueChange = onTextChange,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            maxLines = 8,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = if (sendOnEnter) ImeAction.Send else ImeAction.Default,
+                            ),
+                            keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(fieldFocus),
+                            decorationBox = { inner ->
+                                Box(
+                                    Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    if (text.text.isEmpty()) {
+                                        Text(
+                                            if (listening) "Listening…" else if (running) "Steer the agent…" else placeholder,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    inner()
+                                }
+                            },
+                        )
+                        Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (!launcher) AttachMenu(onPickImages, onPickFiles)
+                            if (onOpenStarters != null) {
+                                IconButton(onClick = onOpenStarters, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Bolt, "Starters") }
+                            }
+                            // A Row measures unweighted children first, in order, so a pill measured before
+                            // the mic and send buttons left them whatever was over: on a narrow pane (the
+                            // unfolded Fold's split view) send was squeezed into a sliver. The weighted box
+                            // is measured last, so the buttons keep their size and the pill gets the rest,
+                            // ellipsizing the model name when space runs short.
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(Modifier.weight(1f, fill = false)) {
+                                        ModelPill(modelLabel, modelProvider, compact = onOpenStarters != null || visualMode != null || autopilot != null, subscriptionUsage = subscriptionUsage, contextPercentLeft = contextPercentLeft, onOpenModels = onOpenModels)
+                                    }
+                                    if (visualMode != null && onToggleVisualMode != null) {
+                                        VisualModePill(enabled = visualMode, onClick = onToggleVisualMode)
+                                    }
+                                    if (autopilot != null && onToggleAutopilot != null) {
+                                        AutopilotPill(enabled = autopilot, onClick = onToggleAutopilot)
+                                    }
+                                }
+                            }
+                            voiceInput?.invoke()
+                            FilledIconButton(
+                                onClick = { if (showStop) onStop() else onSend() },
+                                enabled = showStop || canSend,
+                                shapes = IconButtonDefaults.shapes(),
+                                colors = sendColors,
+                                modifier = Modifier.size(48.dp),
+                            ) {
+                                AnimatedContent(sendState, transitionSpec = { scaleIn() togetherWith scaleOut() }, label = "send") { sendIcon(it) }
                             }
                         }
                     }
-                }
-            }
-            AnimatedVisibility(attachments.isNotEmpty() || attaching) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(attachments, key = { it.dataUrl.hashCode() }) { a ->
-                        InputChip(
-                            selected = false,
-                            onClick = { onRemoveAttachment(a) },
-                            label = { Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp)) },
-                            avatar = {
-                                if (a.previewUri != null) {
-                                    AsyncImage(a.previewUri, null, contentScale = ContentScale.Crop, modifier = Modifier.size(24.dp).clip(MaterialTheme.shapes.small))
-                                } else {
-                                    Icon(Icons.Rounded.Description, null, Modifier.size(18.dp))
-                                }
-                            },
-                            trailingIcon = { Icon(Icons.Rounded.Close, "Remove ${a.name}", Modifier.size(18.dp)) },
-                        )
-                    }
-                    if (attaching) item { LoadingIndicator(Modifier.size(32.dp)) }
-                }
-            }
-            // The placeholder lives in the decoration box so it lines up with the
-            // text, and the padding sits inside the field so the whole area takes taps.
-            BasicTextField(
-                value = text,
-                onValueChange = onTextChange,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                maxLines = 8,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences,
-                    imeAction = if (sendOnEnter) ImeAction.Send else ImeAction.Default,
-                ),
-                keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(fieldFocus),
-                decorationBox = { inner ->
-                    Box(
-                        Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (text.text.isEmpty()) {
-                            Text(
-                                if (listening) "Listening…" else if (running) "Steer the agent…" else placeholder,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        inner()
-                    }
-                },
-            )
-            Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!launcher) AttachMenu(onPickImages, onPickFiles)
-                if (onOpenStarters != null) {
-                    IconButton(onClick = onOpenStarters, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Bolt, "Starters") }
-                }
-                // A Row measures unweighted children first, in order, so a pill measured before
-                // the mic and send buttons left them whatever was over: on a narrow pane (the
-                // unfolded Fold's split view) send was squeezed into a sliver. The weighted box
-                // is measured last, so the buttons keep their size and the pill gets the rest,
-                // ellipsizing the model name when space runs short.
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Box(Modifier.weight(1f, fill = false)) {
-                            ModelPill(modelLabel, modelProvider, compact = onOpenStarters != null || visualMode != null || autopilot != null, subscriptionUsage = subscriptionUsage, contextPercentLeft = contextPercentLeft, onOpenModels = onOpenModels)
-                        }
-                        if (visualMode != null && onToggleVisualMode != null) {
-                            VisualModePill(enabled = visualMode, onClick = onToggleVisualMode)
-                        }
-                        if (autopilot != null && onToggleAutopilot != null) {
-                            AutopilotPill(enabled = autopilot, onClick = onToggleAutopilot)
-                        }
-                    }
-                }
-                voiceInput?.invoke()
-                FilledIconButton(
-                    onClick = { if (showStop) onStop() else onSend() },
-                    enabled = showStop || canSend,
-                    shapes = IconButtonDefaults.shapes(),
-                    colors = sendColors,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    AnimatedContent(sendState, transitionSpec = { scaleIn() togetherWith scaleOut() }, label = "send") { sendIcon(it) }
                 }
             }
         }

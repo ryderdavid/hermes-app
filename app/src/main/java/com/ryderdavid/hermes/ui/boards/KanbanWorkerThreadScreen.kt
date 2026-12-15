@@ -35,8 +35,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -69,6 +67,7 @@ import com.ryderdavid.hermes.data.workspace.Workspace
 import com.ryderdavid.hermes.ui.chat.MarkdownText
 import com.ryderdavid.hermes.ui.chat.ToolGroup
 import com.ryderdavid.hermes.ui.components.HermesSnackbarHost
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.LoadingState
 import com.ryderdavid.hermes.ui.components.MessageState
 import com.ryderdavid.hermes.ui.components.ReadableWidth
@@ -449,7 +448,7 @@ private fun SteerComposerBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
+                HermesTextField(
                     value = text,
                     onValueChange = { text = it },
                     enabled = running && !steering,
@@ -460,14 +459,9 @@ private fun SteerComposerBar(
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    shape = RoundedCornerShape(24.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
                     maxLines = 4,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = hermes.warning,
-                        unfocusedBorderColor = hermes.warning.copy(alpha = 0.55f),
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    ),
+                    accent = hermes.warning,
                     modifier = Modifier.weight(1f),
                 )
 

@@ -23,7 +23,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -45,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.ryderdavid.hermes.data.extensions.StarterEntry
 import com.ryderdavid.hermes.data.extensions.renderTemplate
 import com.ryderdavid.hermes.ui.components.GroupRow
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.ListGroup
 import com.ryderdavid.hermes.ui.components.TooltipIconButton
 import kotlinx.coroutines.launch
@@ -141,7 +141,7 @@ private fun StarterForm(entry: StarterEntry, onBack: (() -> Unit)?, onUse: (Stri
             }
         }
         fields.forEachIndexed { index, f ->
-            OutlinedTextField(
+            HermesTextField(
                 value = values[f.id].orEmpty(),
                 onValueChange = { values[f.id] = it.take(4000) },
                 label = { Text(f.label) },
@@ -149,7 +149,6 @@ private fun StarterForm(entry: StarterEntry, onBack: (() -> Unit)?, onUse: (Stri
                 singleLine = !f.multiline,
                 minLines = if (f.multiline) 2 else 1,
                 maxLines = if (f.multiline) 6 else 1,
-                shape = MaterialTheme.shapes.large,
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,
                     imeAction = if (f.multiline) ImeAction.Default else if (index == fields.lastIndex) ImeAction.Done else ImeAction.Next,

@@ -4,6 +4,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import com.ryderdavid.hermes.core.network.SocketState
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.MarkConnection
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
@@ -28,6 +29,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Box
@@ -67,7 +70,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
@@ -376,6 +378,8 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     var chatMenuOpen by remember { mutableStateOf(false) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     var composerAreaPx by remember { mutableIntStateOf(0) }
+    // The composer pill's top in window px: the chat menu ends above it.
+    var composerTopPx by remember { mutableIntStateOf(0) }
     val composerArea = with(density) { composerAreaPx.toDp() }
     // One composer for the chat and for workspaces opened from it (a canvas): the same draft,
     // attachments and model.
@@ -418,6 +422,8 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     // Extension cards (rich-ui, Atlas, mock-review): this chat's id, its composer, and which boards are linked already.
     val finishedReplies = state.items.filter { it is TranscriptItem.Message && it.role != Role.User && !it.streaming }
         .map { it as TranscriptItem.Message }
+    // Failed file edits (the verifier footer) that a later tool call wrote: the card marks them fixed.
+    val editRecoveries = remember(state.items) { com.ryderdavid.hermes.data.chat.FileMutationNotices.recoveries(state.items) }
     val linkedReviews = remember(finishedReplies.size, finishedReplies.lastOrNull()?.text) {
         com.ryderdavid.hermes.ui.pluginui.linkedReviewIds(finishedReplies.map { it.text })
     }
@@ -535,6 +541,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                                             branching = branchingKey == item.key,
                                             onBranch = if (vm.controller.canBranch && !state.running) { { branchFrom(item, null) } } else null,
                                             onReplyAction = if (!state.running) { { runReplyAction(item, it) } } else null,
+                                            recoveredEdits = editRecoveries[item.key].orEmpty(),
                                         )
                                         item.answeredBy?.takeIf { assistChoices.showRouteChip && it.route != null && !item.streaming }?.let { by ->
                                             RouteLine(
@@ -739,6 +746,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     else branchMapOpen = true
                 },
                 modifier = Modifier.padding(top = statusTop),
+                menuFloorPx = composerTopPx,
             )
             // Bottom fade: from mid-composer down to the app's bottom edge, solid behind the
             // system navigation buttons so they sit on the app's surface (floating-headers D3).
@@ -776,7 +784,8 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                             end = 12.dp,
                             top = 6.dp,
                             bottom = if (bottomBarInset > 0.dp) bottomBarInset + 8.dp else 10.dp,
-                        ),
+                        )
+                        .onGloballyPositioned { composerTopPx = it.boundsInWindow().top.toInt() },
                     contentAlignment = Alignment.Center,
                 ) {
                     chatComposer(Modifier, false)
@@ -913,7 +922,7 @@ fun RenameDialog(current: String, onDismiss: () -> Unit, onConfirm: (String) -> 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Rename chat") },
-        text = { OutlinedTextField(value, { value = it }, singleLine = true, shape = MaterialTheme.shapes.large) },
+        text = { HermesTextField(value, { value = it }, singleLine = true) },
         confirmButton = { TextButton(onClick = { onConfirm(value.trim()) }, enabled = value.isNotBlank()) { Text("Rename") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

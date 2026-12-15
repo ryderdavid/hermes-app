@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.spaces
 
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,7 +28,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -201,13 +201,12 @@ fun SpaceNameDialog(title: String, initial: String, state: ChatSpaceState, editi
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
+            HermesTextField(
                 name, { name = it },
                 label = { Text("Name") },
                 singleLine = true,
                 isError = error != null && name.isNotEmpty(),
                 supportingText = { if (error != null && name.isNotEmpty()) Text(error) },
-                shape = MaterialTheme.shapes.large,
             )
         },
         confirmButton = { TextButton(onClick = { onSave(name.trim()) }, enabled = error == null) { Text("Save") } },

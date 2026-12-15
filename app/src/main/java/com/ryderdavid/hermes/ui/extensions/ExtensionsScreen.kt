@@ -32,7 +32,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -62,6 +61,7 @@ import com.ryderdavid.hermes.data.extensions.ExtensionManifest
 import com.ryderdavid.hermes.data.extensions.ExtensionParser
 import com.ryderdavid.hermes.ui.components.GroupRow
 import com.ryderdavid.hermes.ui.components.HermesScaffold
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.LeadingIcon
 import com.ryderdavid.hermes.ui.components.ListGroup
 import com.ryderdavid.hermes.ui.components.MessageState
@@ -317,8 +317,8 @@ fun ExtensionScreen(id: String, onBack: () -> Unit) {
             onDismissRequest = { editing = null },
             title = { Text(v.label) },
             text = {
-                OutlinedTextField(
-                    value, { value = it.take(200) }, singleLine = true, shape = MaterialTheme.shapes.large,
+                HermesTextField(
+                    value, { value = it.take(200) }, singleLine = true,
                     supportingText = v.hint?.let { hint -> { Text(hint) } },
                 )
             },

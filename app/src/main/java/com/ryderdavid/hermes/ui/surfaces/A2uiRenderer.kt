@@ -40,7 +40,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -86,6 +85,7 @@ import com.ryderdavid.hermes.data.surfaces.a2ui.JsonPointer
 import com.ryderdavid.hermes.data.surfaces.a2ui.displayText
 import com.ryderdavid.hermes.data.surfaces.num
 import com.ryderdavid.hermes.data.surfaces.str
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -528,7 +528,7 @@ private fun A2TextField(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: 
     val variant = c.props["variant"].str()
     val error = failingCheck(c, s)
     var touched by remember(c.id, s.basePath) { mutableStateOf(false) }
-    OutlinedTextField(
+    HermesTextField(
         value = value,
         onValueChange = { text ->
             touched = true
@@ -646,7 +646,7 @@ private fun A2DateTime(ctx: A2uiCtx, c: A2uiComponent, s: A2uiScope, modifier: M
     val enableTime = (c.props["enableTime"] as? JsonPrimitive)?.content == "true"
     var picking by remember { mutableStateOf(0) } // 0 none, 1 date, 2 time
     val label = A2uiEval.stringOrNull(c.props["label"], s) ?: if (enableTime && !enableDate) "Time" else "Date"
-    OutlinedTextField(
+    HermesTextField(
         value = value,
         onValueChange = {},
         readOnly = true,
