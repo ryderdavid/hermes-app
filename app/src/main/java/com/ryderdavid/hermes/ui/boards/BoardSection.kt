@@ -468,8 +468,12 @@ internal fun workerStripColors(phase: WorkPhase, scheme: ColorScheme, hermes: He
     else -> null
 }
 
-/** Outlined tile buttons take the tile's ink only on error tiles; elsewhere they keep the primary label. */
-internal fun outlinedTileUsesContentColor(onErrorTile: Boolean): Boolean = onErrorTile
+/**
+ * An outlined tile button's label: the tile's ink on error tiles (primary would not hold 4.5:1 there), otherwise
+ * primary. Expressive's OutlinedButton defaults to onSurfaceVariant, which reads as disabled on a tile.
+ */
+internal fun outlinedTileLabelColor(scheme: ColorScheme, onErrorTile: Boolean, tileContent: Color): Color =
+    if (onErrorTile) tileContent else scheme.primary
 
 /** What the row's card is doing, on the colour of its state. A blocked row is already an error tile, so its line is plain. */
 @Composable
@@ -511,13 +515,15 @@ private fun TileAction(
         Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     when (style) {
-        // On a blocked (error container) tile the default primary label would not hold 4.5:1, so it follows the tile's
-        // content colour there. Elsewhere it keeps the primary label on an outlineVariant border, so it does not read as disabled.
-        TileActionStyle.Outlined -> if (outlinedTileUsesContentColor(onErrorTile)) {
-            OutlinedButton(onClick, modifier, enabled, contentPadding = padding, colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalContentColor.current), content = content)
-        } else {
-            OutlinedButton(onClick, modifier, enabled, contentPadding = padding, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), content = content)
-        }
+        // Error tiles: the label follows the tile's ink (primary would not hold 4.5:1 there). Elsewhere a primary label on an
+        // outlineVariant border, so the button does not read as disabled.
+        TileActionStyle.Outlined -> OutlinedButton(
+            onClick, modifier, enabled,
+            contentPadding = padding,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = outlinedTileLabelColor(MaterialTheme.colorScheme, onErrorTile, LocalContentColor.current)),
+            border = if (onErrorTile) ButtonDefaults.outlinedButtonBorder(enabled) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            content = content,
+        )
         TileActionStyle.Tonal -> FilledTonalButton(onClick, modifier, enabled, contentPadding = padding, content = content)
         TileActionStyle.Filled -> Button(onClick, modifier, enabled, contentPadding = padding, content = content)
     }

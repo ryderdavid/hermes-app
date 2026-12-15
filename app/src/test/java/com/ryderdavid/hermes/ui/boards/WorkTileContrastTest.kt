@@ -74,8 +74,13 @@ class WorkTileContrastTest {
     }
 
     @Test
-    fun outlinedTileLabelFollowsContentOnlyOnErrorTiles() {
-        assertTrue(outlinedTileUsesContentColor(onErrorTile = true))
-        assertTrue(!outlinedTileUsesContentColor(onErrorTile = false))
+    fun outlinedTileLabelIsPrimaryExceptOnErrorTiles() {
+        schemes.forEach { (name, scheme) ->
+            assertEquals(name, scheme.primary, outlinedTileLabelColor(scheme, onErrorTile = false, tileContent = scheme.onSurface))
+            assertEquals(name, scheme.onErrorContainer, outlinedTileLabelColor(scheme, onErrorTile = true, tileContent = scheme.onErrorContainer))
+            val card = workTileColors(scheme, blocked = false).first
+            val label = contrast(scheme.primary, card)
+            assertTrue("$name primary label vs card = $label", label >= 4.5)
+        }
     }
 }
