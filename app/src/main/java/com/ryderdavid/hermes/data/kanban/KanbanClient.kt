@@ -24,7 +24,7 @@ interface KanbanSource {
     suspend fun log(board: String, taskId: String, tailBytes: Int = DEFAULT_LOG_TAIL): KanbanLog
     suspend fun run(board: String, runId: Long): KanbanRun
     suspend fun activeWorkers(board: String): Map<String, KanbanWorker>
-    /** The new card's id. */
+    /** The new card's id. [goalMode], [skills] and [workspaceKind] are sent only when set (stock `CreateTaskBody`). */
     suspend fun createTask(
         board: String,
         title: String,
@@ -32,10 +32,17 @@ interface KanbanSource {
         assignee: String? = null,
         priority: Int = 0,
         parents: List<String> = emptyList(),
+        goalMode: Boolean = false,
+        skills: List<String> = emptyList(),
+        workspaceKind: String? = null,
     ): String
     /** A comment is how the owner steers a run: the worker reads the card's comments. */
     suspend fun comment(board: String, taskId: String, body: String)
     suspend fun terminateRun(board: String, runId: Long, reason: String?)
+    /** `PATCH /tasks/{id}` with a status: `ready` re-opens a blocked card, `blocked` parks it with [blockReason]. */
+    suspend fun setStatus(board: String, taskId: String, status: String, blockReason: String? = null) {
+        throw UnsupportedOperationException("setStatus")
+    }
 
     companion object {
         const val DEFAULT_LOG_TAIL = 64 * 1024
@@ -82,6 +89,9 @@ class KanbanClient(private val http: DashboardRequester) : KanbanSource {
         assignee: String?,
         priority: Int,
         parents: List<String>,
+        goalMode: Boolean,
+        skills: List<String>,
+        workspaceKind: String?,
     ): String {
         val reply = post(
             "tasks",
@@ -94,10 +104,25 @@ class KanbanClient(private val http: DashboardRequester) : KanbanSource {
                 if (parents.isNotEmpty()) {
                     put("parents", kotlinx.serialization.json.JsonArray(parents.map { kotlinx.serialization.json.JsonPrimitive(it) }))
                 }
+                if (goalMode) put("goal_mode", true)
+                if (skills.isNotEmpty()) {
+                    put("skills", kotlinx.serialization.json.JsonArray(skills.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+                }
+                workspaceKind?.takeIf { it.isNotBlank() }?.let { put("workspace_kind", it) }
             },
         )
         val task = reply["task"] as? JsonObject ?: throw KanbanFormatException("the card was not created")
         return KanbanTask.parse(task).id
+    }
+
+    override suspend fun setStatus(board: String, taskId: String, status: String, blockReason: String?) {
+        http.request(
+            "PATCH", "$BASE/tasks/${seg(taskId)}", mapOf("board" to board),
+            buildJsonObject {
+                put("status", status)
+                blockReason?.let { put("block_reason", it) }
+            },
+        )
     }
 
     override suspend fun comment(board: String, taskId: String, body: String) {

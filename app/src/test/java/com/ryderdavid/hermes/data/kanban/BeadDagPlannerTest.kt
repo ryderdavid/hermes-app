@@ -42,6 +42,9 @@ class BeadDagPlannerTest {
             assignee: String?,
             priority: Int,
             parents: List<String>,
+            goalMode: Boolean,
+            skills: List<String>,
+            workspaceKind: String?,
         ): String {
             val id = "t_${seq++}"
             created += CreatedTask(id, board, title, body, assignee, priority, parents)
