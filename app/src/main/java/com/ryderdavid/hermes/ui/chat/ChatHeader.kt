@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.AltRoute
 import com.ryderdavid.hermes.ui.components.HermesIcons
+import com.ryderdavid.hermes.ui.components.HeaderEdge
 import com.ryderdavid.hermes.ui.components.headerToastSide
 import com.ryderdavid.hermes.ui.components.headerToastTitle
 import androidx.compose.material.icons.rounded.Check
@@ -305,7 +306,7 @@ fun SymmetricalChatTopBar(
             color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
             shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
             border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
-            modifier = Modifier.size(44.dp).graphicsLayer { alpha = sideAlpha }.headerToastSide(toast),
+            modifier = Modifier.size(44.dp).graphicsLayer { alpha = sideAlpha }.headerToastSide(toast, HeaderEdge.Start),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 navigationIcon()
@@ -360,7 +361,7 @@ fun SymmetricalChatTopBar(
         }
 
         // Right: 44dp circular Threads button (always visible, even at 0 threads)
-        Box(modifier = Modifier.size(44.dp).graphicsLayer { alpha = sideAlpha }.headerToastSide(toast), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(44.dp).graphicsLayer { alpha = sideAlpha }.headerToastSide(toast, HeaderEdge.End), contentAlignment = Alignment.Center) {
             Surface(
                 onClick = onOpenThreads,
                 shape = CircleShape,

@@ -83,7 +83,10 @@ class HeaderToastTest {
         // The header row: 8dp below the (zero) status bar, 52dp tall, 12dp side margins.
         assertTrue("toast top ${toast.top}", toast.top >= 7.5.dp)
         assertTrue("toast bottom ${toast.bottom}", toast.bottom <= 60.5.dp)
-        assertTrue("toast starts after Back: ${toast.left} vs ${back.right}", toast.left >= back.right)
+        // The whole header morphs into the notice: it covers Back and reaches both row edges.
+        assertTrue("left ${toast.left}", near(toast.left, 12.dp))
+        assertTrue("right ${toast.right}", near(toast.right, 388.dp))
+        assertTrue("toast covers Back: ${toast.left} vs ${back.left}", toast.left <= back.left)
         assertTrue("message inside the pill", text.top >= toast.top && text.bottom <= toast.bottom && text.left >= toast.left && text.right <= toast.right)
 
         composeRule.onNodeWithContentDescription("Dismiss").performClick()
@@ -137,10 +140,43 @@ class HeaderToastTest {
         show("Copied to clipboard")
         composeRule.waitForIdle()
         val toast = composeRule.onNodeWithTag(HeaderToastTag).getBoundsInRoot()
-        // 12dp margin + 44dp Back + 8dp gap on each side.
-        assertTrue("left ${toast.left}", near(toast.left, 64.dp))
-        assertTrue("right ${toast.right}", near(toast.right, 336.dp))
+        // Back and Threads morph into it: the bar spans the 12dp-inset row.
+        assertTrue("left ${toast.left}", near(toast.left, 12.dp))
+        assertTrue("right ${toast.right}", near(toast.right, 388.dp))
         composeRule.onNodeWithContentDescription("Dismiss").assertExists()
+    }
+
+    @Test
+    fun barMorphsBackIntoTheHeaderBeforeItGoes() {
+        settingsScreen()
+        composeRule.mainClock.autoAdvance = false
+        show("Notification settings saved")
+        composeRule.mainClock.advanceTimeBy(3_000)
+        composeRule.onNodeWithTag(HeaderToastTag).assertExists()
+
+        composeRule.onNodeWithContentDescription("Dismiss").performClick()
+        composeRule.mainClock.advanceTimeBy(48)
+        // Content fading, then the bar retracting: still drawn although the notice is already dismissed.
+        assertNull(host.currentSnackbarData)
+        composeRule.onNodeWithTag(HeaderToastTag).assertExists()
+
+        composeRule.mainClock.advanceTimeBy(3_000)
+        composeRule.onNodeWithTag(HeaderToastTag).assertDoesNotExist()
+        composeRule.onNodeWithText("Notifications").assertIsDisplayed()
+    }
+
+    @Test
+    fun barStartsAtTheTitleSlotAndStretchesToTheRowEdges() {
+        settingsScreen()
+        composeRule.mainClock.autoAdvance = false
+        show("Notification settings saved")
+        composeRule.mainClock.advanceTimeBy(32)
+        val early = composeRule.onNodeWithTag(HeaderToastTag).getBoundsInRoot()
+        composeRule.mainClock.advanceTimeBy(3_000)
+        val formed = composeRule.onNodeWithTag(HeaderToastTag).getBoundsInRoot()
+        assertTrue("starts inside the row: ${early.left} vs ${formed.left}", early.left > formed.left + 4.dp)
+        assertTrue("formed left ${formed.left}", near(formed.left, 12.dp))
+        assertTrue("formed right ${formed.right}", near(formed.right, 388.dp))
     }
 
     @Test

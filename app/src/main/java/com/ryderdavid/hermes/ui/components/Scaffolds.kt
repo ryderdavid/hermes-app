@@ -517,7 +517,7 @@ fun FloatingHeaderRow(
                             Modifier
                                 .padding(start = 1.dp)
                                 .onSizeChanged { navWidth = with(density) { it.width.toDp() } + 1.dp }
-                                .headerToastSide(toast),
+                                .headerToastSide(toast, HeaderEdge.Start),
                         ) { navigationIcon() }
                     }
                     RevealWidth(reveal, Modifier.graphicsLayer { alpha = textAlpha }) {
@@ -529,7 +529,7 @@ fun FloatingHeaderRow(
         Box(
             Modifier
                 .onSizeChanged { trailingWidth = with(density) { it.width.toDp() } }
-                .headerToastSide(toast),
+                .headerToastSide(toast, HeaderEdge.End),
         ) {
             if (trailing != null) trailing() else ActionsPill(actions)
         }
