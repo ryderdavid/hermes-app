@@ -142,7 +142,7 @@ class BubbleBarDockTest {
         val chat = ChatRoute(sessionId = "s1")
         val project = ProjectRoute(id = "p1", name = "hermes-app")
         val board = ProjectBoardRoute(projectId = "p1", projectName = "hermes-app")
-        assertTrue(shouldShowShellComposer(HomeRoute, HomeRoute))
+        assertFalse(shouldShowShellComposer(HomeRoute, HomeRoute)) // Home has its own composer (d41fb11)
         assertTrue(shouldShowShellComposer(ChatsRoute, ChatsRoute))
         assertTrue(shouldShowShellComposer(project, ProjectsRoute))
         assertFalse(shouldShowShellComposer(chat, ChatsRoute))
