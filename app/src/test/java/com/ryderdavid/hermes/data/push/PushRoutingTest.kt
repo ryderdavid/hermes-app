@@ -27,6 +27,19 @@ class PushRoutingTest {
         assertEquals("s-1", ChatPushIntents.extras(push)[TurnNotifier.EXTRA_SESSION_ID])
     }
 
+    @Test fun aReplyEndingWithAQuestionGoesToTheNeedsYouChannel() {
+        val push = chat(notice("kind" to "reply", "key" to "session:s-1", "session_id" to "s-1", "body" to "Two options above. Which should I build?"))
+        assertEquals(PushChannel.Attention, push.channel)
+        assertEquals(NotificationKind.TurnDone, push.notificationKind)
+        assertEquals(TurnNotifier.CHANNEL_ATTENTION, ChatPushIntents.channel(push))
+        assertEquals("s-1", ChatPushIntents.extras(push)[TurnNotifier.EXTRA_SESSION_ID])
+    }
+
+    @Test fun aReplyWithoutReadableTextStaysOnReplies() {
+        assertEquals(PushChannel.Replies, chat(notice("kind" to "reply", "session_id" to "s-1", "body" to "")).channel)
+        assertEquals(PushChannel.Replies, chat(notice("kind" to "reply", "session_id" to "s-1", "body" to "Done.")).channel)
+    }
+
     @Test fun anApprovalOpensItsChatOnTheNeedsYouChannel() {
         val push = chat(notice("kind" to "approval", "key" to "prompt:r-9", "session_id" to "s-2", "request_id" to "r-9"))
         assertEquals(NotificationKind.Approval, push.notificationKind)
