@@ -39,9 +39,10 @@ class AutopilotTrackerTest {
         override suspend fun activeWorkers(board: String) = emptyMap<String, KanbanWorker>()
         override suspend fun createTask(
             board: String, title: String, body: String?, assignee: String?, priority: Int, parents: List<String>,
-            goalMode: Boolean, skills: List<String>, workspaceKind: String?,
+            goalMode: Boolean, skills: List<String>, workspaceKind: String?, workspacePath: String?
         ): String {
-            created = mapOf("board" to board, "title" to title, "body" to body, "goalMode" to goalMode, "skills" to skills)
+            created = mapOf("board" to board, "title" to title, "body" to body, "goalMode" to goalMode, "skills" to skills,
+                "assignee" to assignee, "workspaceKind" to workspaceKind, "workspacePath" to workspacePath)
             return "t_new"
         }
         override suspend fun comment(board: String, taskId: String, body: String) { calls += "comment $taskId $body" }
@@ -58,8 +59,13 @@ class AutopilotTrackerTest {
         val source = FakeSource()
         val store = MemoryAutopilotLinkStore()
         val t = tracker(source, store, this)
-        val link = t.start("sess-1", "hermes-android", "hermes-app", "Bead id in the header\nTapping opens it")
+        val link = t.start("sess-1", "hermes-android", "hermes-app", "Bead id in the header\nTapping opens it", "/Users/me/Code/hermes-app")
         assertEquals("t_new", link.taskId)
+        // Assigned and in the project's folder, or no worker ever starts it.
+        assertEquals(Autopilot.WORKER, source.created["assignee"])
+        assertEquals("dir", source.created["workspaceKind"])
+        assertEquals("/Users/me/Code/hermes-app", source.created["workspacePath"])
+        assertTrue("dev_offer_app_build" !in (source.created["body"] as String))
         assertEquals("hermes-android", source.created["board"])
         assertEquals("Bead id in the header", source.created["title"])
         assertEquals(true, source.created["goalMode"])

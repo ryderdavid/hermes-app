@@ -99,7 +99,7 @@ class AutopilotTest {
 
     @Test fun theCardPinsTheProcessSkills() {
         assertEquals(
-            listOf("superpowers:brainstorming", "openspec:openspec-propose", "dev-loop:app-worker"),
+            listOf("superpowers:brainstorming", "openspec:openspec-propose", "merge-queue:project-worker"),
             Autopilot.SKILLS,
         )
     }

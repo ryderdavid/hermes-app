@@ -78,7 +78,7 @@ class KanbanWorkerThreadControllerTest {
         override suspend fun log(board: String, taskId: String, tailBytes: Int) = KanbanLog.NONE
         override suspend fun run(board: String, runId: Long) = detail.runs.first()
         override suspend fun activeWorkers(board: String) = emptyMap<String, KanbanWorker>()
-        override suspend fun createTask(board: String, title: String, body: String?, assignee: String?, priority: Int, parents: List<String>, goalMode: Boolean, skills: List<String>, workspaceKind: String?) = "t_new"
+        override suspend fun createTask(board: String, title: String, body: String?, assignee: String?, priority: Int, parents: List<String>, goalMode: Boolean, skills: List<String>, workspaceKind: String?, workspacePath: String?) = "t_new"
         override suspend fun comment(board: String, taskId: String, body: String) {
             comments += body
         }

@@ -590,7 +590,9 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
                     beadStack = emptyList()
                     // The bead is now queued: show it where it went. Wide windows already show Active as a lane.
                     if (!wide) chosenStage = WorkStage.Active
-                    val msg = if (sub.count == 1) {
+                    val msg = if (sub.count == 0 && sub.reused.isNotEmpty()) {
+                        "${bead.id} already has a worker card"
+                    } else if (sub.count == 1) {
                         "Queued ${bead.id} on ${sub.boardSlug}"
                     } else {
                         "Queued ${sub.count} linked tasks for ${bead.id} on ${sub.boardSlug}"

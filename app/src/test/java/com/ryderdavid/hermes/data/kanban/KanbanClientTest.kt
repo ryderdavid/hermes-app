@@ -148,15 +148,17 @@ class KanbanClientTest {
         server.enqueue(taskReply())
         client.createTask(
             "hermes-android", "Bead id in the header", "[autopilot] ...",
-            goalMode = true, skills = listOf("superpowers:brainstorming", "dev-loop:app-worker"), workspaceKind = "worktree",
+            goalMode = true, skills = listOf("superpowers:brainstorming", "dev-loop:app-worker"), workspaceKind = "dir",
+            workspacePath = "/Users/me/Code/hermes-app",
         )
         val body = HermesJson.parseToJsonElement(server.takeRequest().body.readUtf8()).obj!!
         assertEquals("true", body["goal_mode"]!!.jsonPrimitive.content)
+        assertEquals("/Users/me/Code/hermes-app", body.str("workspace_path"))
         assertEquals(
             listOf("superpowers:brainstorming", "dev-loop:app-worker"),
             (body["skills"] as kotlinx.serialization.json.JsonArray).map { it.jsonPrimitive.content },
         )
-        assertEquals("worktree", body.str("workspace_kind"))
+        assertEquals("dir", body.str("workspace_kind"))
     }
 
     @Test fun aPlainCardSendsNoGoalFields() = runBlocking {
@@ -166,6 +168,7 @@ class KanbanClientTest {
         assertNull(body["goal_mode"])
         assertNull(body["skills"])
         assertNull(body["workspace_kind"])
+        assertNull(body["workspace_path"])
     }
 
     @Test fun setStatusPatchesTheCard() = runBlocking {

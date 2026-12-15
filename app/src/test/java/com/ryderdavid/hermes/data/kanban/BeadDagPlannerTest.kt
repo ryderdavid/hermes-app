@@ -18,6 +18,9 @@ class BeadDagPlannerTest {
         val assignee: String?,
         val priority: Int,
         val parents: List<String>,
+        val skills: List<String> = emptyList(),
+        val workspaceKind: String? = null,
+        val workspacePath: String? = null,
     )
 
     private class RecordingKanbanSource : KanbanSource {
@@ -42,10 +45,10 @@ class BeadDagPlannerTest {
             parents: List<String>,
             goalMode: Boolean,
             skills: List<String>,
-            workspaceKind: String?,
+            workspaceKind: String?, workspacePath: String?
         ): String {
             val id = "t_${seq++}"
-            created += CreatedTask(id, board, title, body, assignee, priority, parents)
+            created += CreatedTask(id, board, title, body, assignee, priority, parents, skills, workspaceKind, workspacePath)
             return id
         }
     }
@@ -114,6 +117,34 @@ class BeadDagPlannerTest {
         assertEquals("[b-2] Wire UI", second.title)
         assertEquals(listOf("t_1"), second.parents)
         assertTrue(second.body!!.contains("Connect switcher"))
+    }
+
+    @Test
+    fun handedOverCardsStartInTheProjectFolderWithTheWorkerSkill() = runTest {
+        val plan = BeadDagPlanner.plan("b-1", listOf(ProjectBead(id = "b-1", title = "Fix it", priority = 2)))
+        val source = RecordingKanbanSource()
+        BeadDagPlanner.submit(source, "voicebar", plan, folder = "/Users/me/Code/BubbleKeyboard")
+        val card = source.created.single()
+        assertEquals(WorkerCards.ASSIGNEE, card.assignee)
+        assertEquals(listOf(WorkerCards.SKILL), card.skills)
+        assertEquals("dir", card.workspaceKind)
+        assertEquals("/Users/me/Code/BubbleKeyboard", card.workspacePath)
+    }
+
+    @Test
+    fun aBeadWithAnOpenCardKeepsItAndItsDependentsWaitOnIt() = runTest {
+        val dep = ProjectBead(id = "b-1", title = "Base", priority = 1)
+        val root = ProjectBead(id = "b-2", title = "On top", priority = 2, dependencies = listOf("b-1"))
+        val plan = BeadDagPlanner.plan("b-2", listOf(root, dep))
+        val source = RecordingKanbanSource()
+        val existing = WorkerCards.openCardsByBead(listOf(
+            KanbanTask("t_old", "[b-1] Base", "running"),
+            KanbanTask("t_done", "[b-2] On top", "done"),
+        ))
+        val result = BeadDagPlanner.submit(source, "hermes-android", plan, existing = existing)
+        assertEquals(mapOf("b-1" to "t_old"), result.reused)
+        assertEquals("[b-2] On top", source.created.single().title)
+        assertEquals(listOf("t_old"), source.created.single().parents)
     }
 
     @Test

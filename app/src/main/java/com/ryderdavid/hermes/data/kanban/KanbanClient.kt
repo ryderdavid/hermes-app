@@ -46,6 +46,8 @@ interface KanbanSource {
         goalMode: Boolean = false,
         skills: List<String> = emptyList(),
         workspaceKind: String? = null,
+        /** With [workspaceKind] `dir`: the folder the worker runs in (the project's folder). */
+        workspacePath: String? = null,
     ): String
     /** A comment is how the owner steers a run: the worker reads the card's comments. */
     suspend fun comment(board: String, taskId: String, body: String)
@@ -106,6 +108,7 @@ class KanbanClient(private val http: DashboardRequester) : KanbanSource {
         goalMode: Boolean,
         skills: List<String>,
         workspaceKind: String?,
+        workspacePath: String?,
     ): String {
         val reply = post(
             "tasks",
@@ -123,6 +126,7 @@ class KanbanClient(private val http: DashboardRequester) : KanbanSource {
                     put("skills", kotlinx.serialization.json.JsonArray(skills.map { kotlinx.serialization.json.JsonPrimitive(it) }))
                 }
                 workspaceKind?.takeIf { it.isNotBlank() }?.let { put("workspace_kind", it) }
+                workspacePath?.takeIf { it.isNotBlank() }?.let { put("workspace_path", it) }
             },
         )
         val task = reply["task"] as? JsonObject ?: throw KanbanFormatException("the card was not created")
