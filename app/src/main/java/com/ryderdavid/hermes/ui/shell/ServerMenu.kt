@@ -51,7 +51,7 @@ fun ServerMenuButton(onNavigate: (NavKey) -> Unit) {
     val connections by container.connections.connections.collectAsStateWithLifecycle(initialValue = emptyList())
     val socketState by workspace.socketState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val toastHost = com.ryderdavid.hermes.ui.components.LocalHeaderToastHost.current
     var open by remember { mutableStateOf(false) }
     val healthy = socketState == SocketState.Ready
     Box {
@@ -111,11 +111,9 @@ fun ServerMenuButton(onNavigate: (NavKey) -> Unit) {
                                     com.ryderdavid.hermes.core.network.Http.client.newCall(req).execute().use { it.isSuccessful }
                                 }.getOrDefault(false)
                             }
-                            android.widget.Toast.makeText(
-                                context,
+                            toastHost?.showSnackbar(
                                 if (ok) "Restarting Hermes gateway…" else "Host ops helper not reachable on :9141",
-                                android.widget.Toast.LENGTH_SHORT,
-                            ).show()
+                            )
                         }
                     },
                     shape = MenuDefaults.middleItemShape,

@@ -66,7 +66,12 @@ import com.ryderdavid.hermes.data.kanban.WorkerThreadItem
 import com.ryderdavid.hermes.data.workspace.Workspace
 import com.ryderdavid.hermes.ui.chat.MarkdownText
 import com.ryderdavid.hermes.ui.chat.ToolGroup
-import com.ryderdavid.hermes.ui.components.HermesSnackbarHost
+import com.ryderdavid.hermes.ui.components.HeaderToast
+import com.ryderdavid.hermes.ui.components.HeaderToastOverlay
+import com.ryderdavid.hermes.ui.components.LocalHeaderToastHost
+import com.ryderdavid.hermes.ui.components.headerToastSide
+import com.ryderdavid.hermes.ui.components.headerToastTitle
+import com.ryderdavid.hermes.ui.components.rememberHeaderToast
 import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.LoadingState
 import com.ryderdavid.hermes.ui.components.MessageState
@@ -134,6 +139,9 @@ fun KanbanWorkerThreadScreen(
         }
     }
 
+    // Notifications take over the header's title pill (toast-in-title-pill).
+    val toast = rememberHeaderToast(snackbar)
+    androidx.compose.runtime.CompositionLocalProvider(LocalHeaderToastHost provides snackbar) {
     Scaffold(
         topBar = {
             WorkerThreadTopBar(
@@ -144,6 +152,7 @@ fun KanbanWorkerThreadScreen(
                 stopping = state.stopping,
                 onBack = onBack,
                 onStop = { confirmStop = true },
+                toast = toast,
             )
         },
         bottomBar = {
@@ -154,7 +163,6 @@ fun KanbanWorkerThreadScreen(
                 onSteer = { text -> controller.steer(text) },
             )
         },
-        snackbarHost = { HermesSnackbarHost(snackbar) },
     ) { padding ->
         when {
             state.loading && state.detail == null -> LoadingState(Modifier.padding(padding))
@@ -172,6 +180,7 @@ fun KanbanWorkerThreadScreen(
                 modifier = Modifier.padding(padding),
             )
         }
+    }
     }
 
     if (confirmStop) {
@@ -206,12 +215,16 @@ private fun WorkerThreadTopBar(
     stopping: Boolean,
     onBack: () -> Unit,
     onStop: () -> Unit,
+    toast: HeaderToast? = null,
 ) {
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
             .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -221,7 +234,7 @@ private fun WorkerThreadTopBar(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ),
-            modifier = Modifier.size(44.dp),
+            modifier = Modifier.size(44.dp).headerToastSide(toast),
         ) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
         }
@@ -233,7 +246,7 @@ private fun WorkerThreadTopBar(
             modifier = Modifier.weight(1f),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp).headerToastTitle(toast),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
@@ -268,7 +281,7 @@ private fun WorkerThreadTopBar(
                 disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
             ),
-            modifier = Modifier.size(44.dp),
+            modifier = Modifier.size(44.dp).headerToastSide(toast),
         ) {
             if (stopping) {
                 LoadingIndicator(Modifier.size(18.dp))
@@ -276,6 +289,11 @@ private fun WorkerThreadTopBar(
                 Icon(Icons.Rounded.StopCircle, contentDescription = "Stop worker")
             }
         }
+    }
+    if (toast != null) {
+        // The title pill's slot: between the 44dp Back and Stop buttons and their 8dp gaps.
+        HeaderToastOverlay(toast, plainStart = 52.dp, plainEnd = 52.dp, modifier = Modifier.matchParentSize())
+    }
     }
 }
 
