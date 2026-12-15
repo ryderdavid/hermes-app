@@ -123,6 +123,25 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
     val vm = viewModel(key = "home-${workspace.connection.id}") { HomeViewModel(workspace) }
     val state by vm.state.collectAsStateWithLifecycle()
     val attention by workspace.attention.collectAsStateWithLifecycle()
+    val needsYou by workspace.needsYou.collectAsStateWithLifecycle()
+    val questionChats = remember(needsYou) {
+        needsYou.sessionIds.mapNotNull { id -> (needsYou.reason(id) as? com.ryderdavid.hermes.data.needsyou.NeedsYouReason.Question)?.let { id to it.text } }
+    }
+    val questionTitles by androidx.compose.runtime.produceState(emptyMap<String, String>(), questionChats.map { it.first }) {
+        val titles = HashMap(value)
+        for ((id, _) in questionChats) {
+            if (id in titles) continue
+            val session = try {
+                workspace.api.session(id)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: continue
+            titles[id] = session.displayTitle
+            value = HashMap(titles)
+        }
+    }
     // Build offers waiting for the owner (dev-loop plugin; empty where the server has none).
     val offerCards by workspace.devLoop.cards.collectAsStateWithLifecycle()
     val offerDevice = com.ryderdavid.hermes.ui.devloop.rememberOfferDevice()
@@ -245,10 +264,10 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     // cards the chat shows, so an answer given here is the answer given there.
                     val waiting = attention.map { it.chatKey }.distinct().mapNotNull { workspace.chatByKey(it) }
                     val workersWaiting = workers.filter { (c, t) -> t.needsYouCount > 0 && c !in waiting }
-                    if (waiting.isNotEmpty() || workersWaiting.isNotEmpty() || offerCards.isNotEmpty()) {
+                    if (waiting.isNotEmpty() || workersWaiting.isNotEmpty() || offerCards.isNotEmpty() || questionChats.isNotEmpty()) {
                         item(key = "attention") {
                             Column(column, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                SectionTitle("Needs you", count = attention.size + workersWaiting.sumOf { it.second.needsYouCount } + offerCards.size)
+                                SectionTitle("Needs you", count = attention.size + workersWaiting.sumOf { it.second.needsYouCount } + offerCards.size + questionChats.size)
                                 offerCards.forEach { card ->
                                     com.ryderdavid.hermes.ui.devloop.OfferApprovalCard(card, workspace.devLoop, offerDevice)
                                 }
@@ -258,6 +277,14 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                                         title = s.displayTitle ?: "New chat",
                                         detail = if (t.needsYouCount == 1) "A worker has a question" else "${t.needsYouCount} workers have questions",
                                         onOpen = { onNavigate(ChatRoute(sessionId = s.sessionId, chatKey = c.key)) },
+                                    )
+                                }
+                                // Chats whose last reply ended with a question (needs-you plugin).
+                                questionChats.forEach { (id, question) ->
+                                    WorkerNeedsYou(
+                                        title = questionTitles[id] ?: "Chat",
+                                        detail = question,
+                                        onOpen = { onNavigate(ChatRoute(sessionId = id)) },
                                     )
                                 }
                                 waiting.forEach { c ->
