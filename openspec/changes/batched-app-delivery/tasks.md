@@ -21,8 +21,8 @@ Review focus (each pinned by a test in its task):
 
 ## 1b. Plugin follow-up: pending lists only what the phone lacks
 
-- [ ] 1b.1 Test + fix `Pending.view()`: skip a first-parent merge whose second parent is an ancestor of the base offer's commit (already on the phone)
-- [ ] 1b.2 Test + fix `Pending.view()`: skip commits that change nothing under `app/`, `push-fcm/`, `gradle/`, `*.gradle.kts`, `gradle.properties` (spec/beads-only commits are not app changes and must not raise a card)
+- [x] 1b.1 Test + fix `Pending.view()`: skip a first-parent merge whose second parent is an ancestor of the base offer's commit (already on the phone)
+- [x] 1b.2 Test + fix `Pending.view()`: skip commits that change nothing under `app/`, `push-fcm/`, `gradle/`, `*.gradle.kts`, `gradle.properties` (spec/beads-only commits are not app changes and must not raise a card)
 
 ## 2. Plugin: merge tool (`devloop/merges.py`)
 
