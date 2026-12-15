@@ -335,6 +335,8 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     val compact = !currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     val atBottom by remember { derivedStateOf { listState.firstVisibleItemIndex <= 1 } }
     val threads = com.ryderdavid.hermes.ui.threads.rememberChatThreads(vm.controller, state.title, onNavigate, snackbar, sendPrompt = vm::send)
+    val kanbanTaskIds = threads?.state?.kanban?.map { it.taskId }.orEmpty()
+    LaunchedEffect(kanbanTaskIds) { vm.setKanbanTasks(kanbanTaskIds) }
     val reversed = remember(state.items, threads?.state) {
         com.ryderdavid.hermes.ui.threads.decorateTranscript(state.items, threads?.state).asReversed()
     }
@@ -356,6 +358,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     val surface = MaterialTheme.colorScheme.surface
     val socketState by vm.socketState.collectAsStateWithLifecycle()
     val folderPath by vm.folderPath.collectAsStateWithLifecycle()
+    val work by vm.work.collectAsStateWithLifecycle()
     val offerCards by workspace.devLoop.cards.collectAsStateWithLifecycle()
     val offerDevice = com.ryderdavid.hermes.ui.devloop.rememberOfferDevice()
     var chatMenuOpen by remember { mutableStateOf(false) }
@@ -376,6 +379,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
             modelLabel = com.ryderdavid.hermes.data.models.ModelPicker.pillLabel(state.model, defaultName).let { if (autoRouteOn) "Auto · ${it ?: "Default"}" else it },
             modelProvider = com.ryderdavid.hermes.data.models.ModelPicker.pillProvider(state.model, defaultModel),
             subscriptionUsage = subscriptionUsage?.forProvider(com.ryderdavid.hermes.data.models.ModelPicker.pillProvider(state.model, defaultModel)),
+            contextPercentLeft = contextPercentLeft(state.contextUsed, state.contextMax),
             onSend = {
                 haptics.confirm()
                 vm.send(text.text)
@@ -618,11 +622,18 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                 SocketState.Connecting, SocketState.Idle -> ConnectionWord.Connecting
                 SocketState.Ready -> if (state.connecting) ConnectionWord.Connecting else null
             }
-            val elapsed = rememberElapsed(state.running, state.turnStartedAt)
-            val meta = chatHeaderMeta(connectionWord, state.running, elapsed, folderLabel(folderPath), state.model?.label, state.contextUsed, state.contextMax)
+            val tree = work.worktree
+            val meta = chatHeaderMeta(
+                connectionWord,
+                folder = folderLabel(folderPath),
+                branch = tree?.let { MetaSegment.Branch(it.label, worktree = !it.isMain) },
+                beads = work.activeBeadIds,
+            )
             val menu = ChatMenuModel(
                 title = chatTitle,
                 folderPath = folderPath,
+                branchLine = tree?.let { if (it.isMain) it.label else "${it.label} · worktree ${it.name}" },
+                beads = work.beads,
                 model = state.model?.label,
                 contextLine = state.contextUsed?.let { used ->
                     state.contextMax?.takeIf { it > 0 }?.let { max -> "${used / 1000}k of ${max / 1000}k tokens used · ${100 - (used * 100 / max)}% left" }

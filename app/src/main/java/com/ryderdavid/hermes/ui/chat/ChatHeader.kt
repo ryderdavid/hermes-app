@@ -27,6 +27,8 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.AltRoute
+import androidx.compose.material.icons.rounded.Token
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.DropdownMenuGroup
@@ -39,6 +41,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,7 +71,7 @@ import com.ryderdavid.hermes.ui.components.ChatMark
 import com.ryderdavid.hermes.ui.components.MarkConnection
 import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 
-/** Chat name (14sp) over the folder · model · context line; tapping it opens the chat menu. */
+/** Chat name (14sp) over the folder · branch · beads line; tapping it opens the chat menu. */
 @Composable
 fun ChatHeaderTitle(title: String, meta: List<MetaSegment>, onOpenMenu: () -> Unit) {
     Column(
@@ -73,8 +85,9 @@ fun ChatHeaderTitle(title: String, meta: List<MetaSegment>, onOpenMenu: () -> Un
 }
 
 /**
- * The second line. The folder is the only segment that shrinks (ellipsis); if it would get
- * narrower than [MinFolder], the model is dropped to give it room. Status and context always show.
+ * The second line: folder · branch · beads. Folder and branch are the segments that shrink
+ * (ellipsis), the branch keeping at least [MinBranch]; if even that does not fit, the beads
+ * segment is dropped (the chat menu still lists the beads). Connection words always show.
  */
 @Composable
 fun ChatMetaLine(meta: List<MetaSegment>, modifier: Modifier = Modifier) {
@@ -84,29 +97,34 @@ fun ChatMetaLine(meta: List<MetaSegment>, modifier: Modifier = Modifier) {
         modifier = modifier.semantics { contentDescription = meta.joinToString(", ") { it.spoken() } },
     ) { measurables, constraints ->
         val gapPx = gap.roundToPx()
-        val minFolder = MinFolder.roundToPx()
         val folderIx = meta.indexOfFirst { it is MetaSegment.Folder }
-        val modelIx = meta.indexOfFirst { it is MetaSegment.Model }
+        val branchIx = meta.indexOfFirst { it is MetaSegment.Branch }
+        val beadsIx = meta.indexOfFirst { it is MetaSegment.Beads }
         val natural = measurables.map { it.maxIntrinsicWidth(constraints.maxHeight) }
-        fun fixedWidth(skipModel: Boolean) = natural.indices.filter { it != folderIx && !(skipModel && it == modelIx) }.sumOf { natural[it] }
-        fun count(skipModel: Boolean) = meta.indices.count { !(skipModel && it == modelIx) }
-        var dropModel = false
-        if (folderIx >= 0 && modelIx >= 0) {
-            val room = constraints.maxWidth - fixedWidth(false) - gapPx * (count(false) - 1)
-            if (room < minOf(minFolder, natural[folderIx])) dropModel = true
-        } else if (folderIx < 0 && modelIx >= 0) {
-            dropModel = fixedWidth(false) + gapPx * (count(false) - 1) > constraints.maxWidth
-        }
-        val folderRoom = (constraints.maxWidth - fixedWidth(dropModel) - gapPx * (count(dropModel) - 1)).coerceAtLeast(0)
+        val shrinkers = setOf(folderIx, branchIx)
+        fun fixed(dropBeads: Boolean) = natural.indices.filter { it !in shrinkers && !(dropBeads && it == beadsIx) }.sumOf { natural[it] }
+        fun shown(dropBeads: Boolean) = meta.indices.count { !(dropBeads && it == beadsIx) }
+        fun minShrink() = (if (folderIx >= 0) minOf(natural[folderIx], MinFolder.roundToPx()) else 0) +
+            (if (branchIx >= 0) minOf(natural[branchIx], MinBranch.roundToPx()) else 0)
+        val dropBeads = beadsIx >= 0 &&
+            fixed(false) + minShrink() + gapPx * (shown(false) - 1) > constraints.maxWidth
+        val room = (constraints.maxWidth - fixed(dropBeads) - gapPx * (shown(dropBeads) - 1)).coerceAtLeast(0)
+        val (folderW, branchW) = shareMetaRoom(
+            room,
+            folderNatural = if (folderIx >= 0) natural[folderIx] else 0,
+            branchNatural = if (branchIx >= 0) natural[branchIx] else 0,
+            minFolder = MinFolder.roundToPx(),
+        )
         val placeables = measurables.mapIndexed { i, m ->
             when {
-                dropModel && i == modelIx -> null
-                i == folderIx -> m.measure(constraints.copy(minWidth = 0, maxWidth = minOf(folderRoom, natural[i])))
+                dropBeads && i == beadsIx -> null
+                i == folderIx -> m.measure(constraints.copy(minWidth = 0, maxWidth = folderW))
+                i == branchIx -> m.measure(constraints.copy(minWidth = 0, maxWidth = branchW))
                 else -> m.measure(constraints.copy(minWidth = 0))
             }
         }
         val height = placeables.maxOfOrNull { it?.height ?: 0 } ?: 0
-        layout(constraints.maxWidth.coerceAtMost(placeables.sumOf { it?.width ?: 0 } + gapPx * (count(dropModel) - 1)).coerceAtLeast(0), height) {
+        layout(constraints.maxWidth.coerceAtMost(placeables.sumOf { it?.width ?: 0 } + gapPx * (shown(dropBeads) - 1)).coerceAtLeast(0), height) {
             var x = 0
             placeables.forEach { p ->
                 if (p != null) {
@@ -118,13 +136,13 @@ fun ChatMetaLine(meta: List<MetaSegment>, modifier: Modifier = Modifier) {
     }
 }
 
-private val MinFolder = 56.dp
+private val MinFolder = 48.dp
+private val MinBranch = 56.dp
 
 private fun MetaSegment.spoken(): String = when (this) {
     is MetaSegment.Folder -> "folder $name"
-    is MetaSegment.Working -> "working, $elapsed"
-    is MetaSegment.Model -> "model $label"
-    is MetaSegment.ContextLeft -> "$percentLeft percent of context left"
+    is MetaSegment.Branch -> if (worktree) "worktree branch $name" else "branch $name"
+    is MetaSegment.Beads -> if (ids.size == 1) "bead ${ids.first()}" else "${ids.size} beads, ${ids.joinToString()}"
     is MetaSegment.Connection -> word.name.lowercase()
 }
 
@@ -135,27 +153,9 @@ private fun Segment(seg: MetaSegment) {
     val style = MaterialTheme.typography.bodySmall
     when (seg) {
         is MetaSegment.Folder -> IconText(Icons.Rounded.Folder, seg.name, muted, shrink = true)
-        is MetaSegment.Model -> IconText(Icons.Rounded.AutoAwesome, seg.label, muted)
-        is MetaSegment.Working -> Text("Working · ${seg.elapsed}", style = style, color = MaterialTheme.colorScheme.primary, maxLines = 1)
-        is MetaSegment.ContextLeft -> Row(verticalAlignment = Alignment.CenterVertically) {
-            val color = if (seg.warm) warn else MaterialTheme.colorScheme.primary
-            val track = MaterialTheme.colorScheme.outlineVariant
-            Canvas(Modifier.size(12.dp)) {
-                val w = 2.dp.toPx()
-                val inset = Offset(w / 2, w / 2)
-                val arc = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
-                drawArc(track, 0f, 360f, false, inset, arc, style = Stroke(w))
-                drawArc(color, -90f, 360f * (100 - seg.percentLeft) / 100f, false, inset, arc, style = Stroke(w, cap = StrokeCap.Round))
-            }
-            Spacer(Modifier.size(4.dp))
-            Text(
-                "${seg.percentLeft}% left",
-                style = style,
-                color = if (seg.warm) warn else muted,
-                fontWeight = if (seg.warm) FontWeight.SemiBold else null,
-                maxLines = 1,
-            )
-        }
+        // A linked worktree takes the primary colour: the chat works off the main tree.
+        is MetaSegment.Branch -> IconText(Icons.Rounded.AltRoute, seg.name, if (seg.worktree) MaterialTheme.colorScheme.primary else muted, shrink = true)
+        is MetaSegment.Beads -> IconText(Icons.Rounded.Token, seg.label, MaterialTheme.colorScheme.tertiary)
         is MetaSegment.Connection -> Text(
             when (seg.word) {
                 ConnectionWord.Connecting -> "Connecting"
@@ -196,6 +196,10 @@ class ChatMenuModel(
     val onInsertFile: () -> Unit,
     /** Draws a mind map of the chat; null when the gateway cannot. */
     val onMapChat: (() -> Unit)? = null,
+    /** "fix/x · worktree .worktrees/x" or the main tree's branch; null outside git. */
+    val branchLine: String? = null,
+    /** Beads the chat claimed, closed ones included. */
+    val beads: List<com.ryderdavid.hermes.data.chat.ChatBead> = emptyList(),
 )
 
 /**
@@ -247,7 +251,33 @@ fun SymmetricalChatTopBar(
     onOpenThreads: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pillBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+    // The menu is placed against the window as it is when it opens. With the keyboard up that
+    // window is too short for it below the pill, so Material's positioner falls back to the top
+    // margin and covers the pill. Close the keyboard first; open once its insets are gone.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val imeBottom = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density)
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    var pendingOpen by remember { mutableStateOf(false) }
+    var anchorBottomPx by remember { mutableIntStateOf(0) }
+    LaunchedEffect(pendingOpen, imeBottom) {
+        if (!pendingOpen) return@LaunchedEffect
+        // A floating keyboard may never report zero insets: open anyway after its hide animation.
+        if (imeBottom > 0) kotlinx.coroutines.delay(KeyboardHideFallbackMs)
+        pendingOpen = false
+        onMenuOpenChange(true)
+    }
+    val onPillTap: () -> Unit = {
+        when (titlePillTap(menuOpen, imeVisible = imeBottom > 0)) {
+            TitlePillTap.Close -> onMenuOpenChange(false)
+            TitlePillTap.Open -> onMenuOpenChange(true)
+            TitlePillTap.HideKeyboardThenOpen -> {
+                pendingOpen = true
+                focus.clearFocus()
+                keyboard?.hide()
+            }
+        }
+    }
     val chevronRotation by animateFloatAsState(
         targetValue = titlePillChevronRotation(menuOpen),
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 440f),
@@ -280,13 +310,14 @@ fun SymmetricalChatTopBar(
         ) {
             Box {
                 Surface(
-                    onClick = { onMenuOpenChange(!menuOpen) },
+                    onClick = onPillTap,
                     shape = CircleShape,
                     color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
                     shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
                     border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
                     modifier = Modifier
                         .heightIn(min = 44.dp)
+                        .onGloballyPositioned { anchorBottomPx = it.boundsInWindow().bottom.toInt() }
                         .semantics { contentDescription = "Chat menu, $title" },
                 ) {
                     Row(
@@ -320,7 +351,7 @@ fun SymmetricalChatTopBar(
                         )
                     }
                 }
-                ChatSplitMenuPopup(menu = menu, open = menuOpen, onOpenChange = onMenuOpenChange)
+                ChatSplitMenuPopup(menu = menu, open = menuOpen, onOpenChange = onMenuOpenChange, anchorBottomPx = anchorBottomPx)
             }
         }
 
@@ -379,21 +410,44 @@ private fun ChatSplitMenuPopup(
     menu: ChatMenuModel,
     open: Boolean,
     onOpenChange: (Boolean) -> Unit,
+    anchorBottomPx: Int = 0,
 ) {
+    // Cap the menu to the room below the anchor, so the positioner can always place it below
+    // (it only falls back to covering the anchor when the menu does not fit there).
+    val view = androidx.compose.ui.platform.LocalView.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val maxHeight = remember(open, anchorBottomPx) {
+        val frame = android.graphics.Rect().also { view.getWindowVisibleDisplayFrame(it) }
+        with(density) { menuMaxHeightPx(frame.bottom, anchorBottomPx, MenuEdgeMargin.roundToPx()).toDp() }
+    }
     DropdownMenuPopup(expanded = open, onDismissRequest = { onOpenChange(false) }) {
+        Column(Modifier.heightIn(max = maxHeight).verticalScroll(rememberScrollState())) {
+            ChatMenuContent(menu, onOpenChange)
+        }
+    }
+}
+
+/** Material's dropdown keeps this much clear of the window edges. */
+private val MenuEdgeMargin = 48.dp
+private const val KeyboardHideFallbackMs = 600L
+
+@Composable
+private fun ChatMenuContent(menu: ChatMenuModel, onOpenChange: (Boolean) -> Unit) {
         DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 2)) {
             Column(Modifier.widthIn(max = 320.dp).padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Text(menu.title, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 listOfNotNull(
                     menu.folderPath?.let { Icons.Rounded.Folder to it },
+                    menu.branchLine?.let { Icons.Rounded.AltRoute to it },
                     menu.model?.let { Icons.Rounded.AutoAwesome to it },
                     menu.contextLine?.let { Icons.Rounded.EditNote to it },
-                ).forEach { (icon, text) ->
-                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.size(10.dp))
-                        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                ).forEach { (icon, text) -> MenuDetailRow(icon, text) }
+                menu.beads.forEach { bead ->
+                    MenuDetailRow(
+                        Icons.Rounded.Token,
+                        bead.id + (bead.status?.let { " (${it.replace('_', ' ')})" } ?: "") + (bead.title?.let { " · $it" } ?: ""),
+                        dim = bead.closed,
+                    )
                 }
             }
         }
@@ -416,5 +470,14 @@ private fun ChatSplitMenuPopup(
                 )
             }
         }
+}
+
+@Composable
+private fun MenuDetailRow(icon: ImageVector, text: String, dim: Boolean = false) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant.let { if (dim) it.copy(alpha = 0.6f) else it }
+    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(18.dp), tint = color)
+        Spacer(Modifier.size(10.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
