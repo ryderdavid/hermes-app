@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
@@ -354,13 +355,21 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
      * Changes this chat's model: stock's `session.mutate` operation `model` (as the desktop picker's
      * `pickerModelMutation`). A pick during a turn is recorded for the next one (`deferred`).
      */
-    override suspend fun setModel(provider: String?, model: String) {
+    override suspend fun setModel(provider: String?, model: String) = setModel(provider, model, null)
+
+    override suspend fun setModel(provider: String?, model: String, confirm: JsonElement?) {
         val r = mutate("model", buildJsonObject {
             put("model", model)
             if (!provider.isNullOrBlank() && provider != "custom") put("provider", provider)
+            if (confirm != null) put("confirm", confirm)
         })
         if (r.str("status") == "confirmation_required" || r.bool("confirm_required") == true) {
-            throw RpcException(-1, r.str("confirm_message") ?: "The gateway asked to confirm the model change")
+            val message = r.str("confirm_message", "warning") ?: "Hermes asks you to confirm this model change."
+            // A confirmed send refused again means the chat changed first: report it, never re-ask.
+            if (confirm != null) throw RpcException(-1, "$message\n\nModel not switched: the chat changed before the confirmation landed. Pick the model again.")
+            val warnings = r["warnings"] as? kotlinx.serialization.json.JsonArray
+            val title = warnings?.singleOrNull()?.obj?.str("title") ?: "Switch model?"
+            throw ModelSwitchNeedsConfirmation(title, message, r["confirm"])
         }
     }
 
