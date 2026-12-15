@@ -6,8 +6,8 @@
 - [x] 1.5 Device check on the test phone at a short display size (wm size 1080x1700) and full size: menu below the pill, above the composer, scrolls
 
 ## 2. Shadows not cut by the scroll area (hermes-app-9ac)
-- [ ] 2.1 Failing test: the scroll area leaves at least 8dp above the first group and below the last group
-- [ ] 2.2 Pad the scrolled content by 8dp vertically; offset the popup up by 8dp; grow the cap by 8dp
-- [ ] 2.3 Material Expressive conformance check (menu elevation token unchanged)
-- [ ] 2.4 Checks: unit tests, assembleDebug, lintDebug, contract check
-- [ ] 2.5 Device check: pixel column below the last group shows a soft gradient at 1080x1700 (scrolled to end) and 2340 (fits)
+- [x] 2.1 Failing test: the scroll area leaves at least 8dp above the first group and below the last group
+- [x] 2.2 Pad the scrolled content by 8dp vertically; offset the popup up by 8dp; grow the cap by 8dp
+- [x] 2.3 Material Expressive conformance check (menu elevation token unchanged)
+- [x] 2.4 Checks: unit tests, assembleDebug, lintDebug, contract check
+- [x] 2.5 Device check: pixel column below the last group shows a soft gradient at 1080x1700 (scrolled to end) and 2340 (fits)
