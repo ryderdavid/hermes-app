@@ -26,6 +26,22 @@ sealed interface PluginFetch<out T> {
 /** An Atlas canvas as its card shows it. */
 data class AtlasCanvasInfo(val id: String, val title: String, val revision: Int)
 
+/** Summary row from `GET /api/plugins/atlas-intelligent-ui/canvases`. */
+data class AtlasCanvasSummary(
+    val id: String,
+    val title: String,
+    val revision: Int,
+    val updatedAt: String?,
+)
+
+/** Summary row from `GET /api/plugins/hermes-rich-ui/views`. */
+data class RichViewSummary(
+    val id: String,
+    val title: String,
+    val subtitle: String?,
+    val updatedAt: String?,
+)
+
 /** A saved, unsent edit of a canvas (`GET …/draft`). */
 data class AtlasDraft(val baseRevision: Int, val canvas: JsonObject)
 
@@ -54,6 +70,12 @@ class PluginUiApi(private val dashboard: DashboardApi, private val cacheScope: S
             RichUi.parse(json).also { Cache.put(key, it) }
         }
     }
+
+    suspend fun richViews(): PluginFetch<List<RichViewSummary>> =
+        fetch { dashboard.request("GET", "plugins/hermes-rich-ui/views", scoped = false) }.map(RichViews::parse)
+
+    suspend fun atlasCanvases(): PluginFetch<List<AtlasCanvasSummary>> =
+        fetch { dashboard.request("GET", "plugins/atlas-intelligent-ui/canvases", scoped = false) }.map(Atlas::parseList)
 
     suspend fun atlasCanvas(canvasId: String): PluginFetch<AtlasCanvasInfo> =
         fetch { dashboard.request("GET", "plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}", scoped = false) }.map { json ->
@@ -139,6 +161,28 @@ class PluginUiApi(private val dashboard: DashboardApi, private val cacheScope: S
 
 /** Pure readings of the Atlas answers. */
 object Atlas {
+    fun parseList(json: JsonElement): List<AtlasCanvasSummary> {
+        val arr = when (json) {
+            is JsonArray -> json
+            is JsonObject -> (json["canvases"] as? JsonArray) ?: (json["items"] as? JsonArray)
+            else -> null
+        }.orEmpty()
+        return arr.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val id = o.text("id") ?: return@mapNotNull null
+            val title = o.text("title")?.takeIf { it.isNotBlank() }
+                ?: ((o["canvas"] as? JsonObject)?.text("title")?.takeIf { it.isNotBlank() })
+                ?: "Canvas"
+            val rev = (o["revision"] as? JsonPrimitive)?.doubleOrNull?.toInt() ?: 1
+            AtlasCanvasSummary(
+                id = id,
+                title = title,
+                revision = rev,
+                updatedAt = o.text("updated_at") ?: o.text("updatedAt"),
+            )
+        }
+    }
+
     fun info(json: JsonObject, fallbackId: String): AtlasCanvasInfo {
         val canvas = json["canvas"] as? JsonObject
         val title = (canvas?.get("title") as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: "Canvas"
@@ -160,6 +204,22 @@ object Atlas {
     fun draftBody(canvas: JsonObject, baseRevision: Int): JsonObject = buildJsonObject {
         put("canvas", JsonObject(canvas.filterKeys { it != "summary" }))
         put("base_revision", baseRevision)
+    }
+}
+
+object RichViews {
+    fun parse(json: JsonElement): List<RichViewSummary> {
+        val arr = ((json as? JsonObject)?.get("views") as? JsonArray).orEmpty()
+        return arr.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val id = o.text("id") ?: o.text("card_id") ?: return@mapNotNull null
+            RichViewSummary(
+                id = id,
+                title = o.text("title")?.takeIf { it.isNotBlank() } ?: "Rich Card",
+                subtitle = o.text("subtitle") ?: o.text("summary"),
+                updatedAt = o.text("updated_at") ?: o.text("created_at"),
+            )
+        }
     }
 }
 

@@ -117,6 +117,7 @@ fun HermesNavDisplay(backStack: NavBackStack<NavKey>) {
             entry<HomeRoute>(metadata = placeholder) { HomeScreen(onNavigate = push) }
             entry<ChatsRoute>(metadata = placeholder) { ChatsScreen(onNavigate = push) }
             entry<ProjectsRoute>(metadata = placeholder) { ProjectsScreen(onNavigate = push) }
+            entry<com.ryderdavid.hermes.ui.navigation.ArtifactsRoute>(metadata = placeholder) { com.ryderdavid.hermes.ui.artifacts.ArtifactsScreen(onNavigate = push) }
             entry<MoreRoute> { MoreScreen(onNavigate = push) }
             entry<ProjectRoute>(metadata = placeholder) { r -> ProjectScreen(r.id, r.name, onNavigate = push, onBack = back) }
             entry<SearchRoute>(metadata = placeholder) { SearchScreen(onNavigate = push, onBack = back) }

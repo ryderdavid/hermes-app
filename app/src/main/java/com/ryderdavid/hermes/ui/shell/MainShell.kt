@@ -31,11 +31,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +89,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.window.core.layout.WindowSizeClass
 import com.ryderdavid.hermes.data.workspace.Workspace
 import com.ryderdavid.hermes.ui.components.FluentIcons
+import com.ryderdavid.hermes.ui.navigation.ArtifactsRoute
 import com.ryderdavid.hermes.ui.navigation.ChatRoute
 import com.ryderdavid.hermes.ui.navigation.ChatsRoute
 import com.ryderdavid.hermes.ui.navigation.HomeRoute
@@ -110,6 +115,7 @@ private val destinations = listOf(
     Destination(HomeRoute, "Home", FluentIcons.HomeRegular, FluentIcons.HomeFilled),
     Destination(ChatsRoute, "Chats", FluentIcons.ChatRegular, FluentIcons.ChatFilled),
     Destination(ProjectsRoute, "Projects", FluentIcons.FolderRegular, FluentIcons.FolderFilled),
+    Destination(ArtifactsRoute, "Artifacts", Icons.Outlined.GridView, Icons.Rounded.GridView),
     Destination(MoreRoute, "More", FluentIcons.MoreRegular, FluentIcons.MoreFilled),
 )
 
@@ -376,7 +382,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .padding(bottom = if (imeVisible) 0.dp else navInset)
+                            .padding(bottom = if (imeVisible || showNavRow) 0.dp else navInset)
                             .onSizeChanged { dockPx = it.height },
                     ) {
                         if (showShellComposer) {
@@ -467,53 +473,23 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                             }
                         }
                         if (showNavRow) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            NavigationBar(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .onSizeChanged { navRowPx = it.height }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    .onSizeChanged { navRowPx = it.height },
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                tonalElevation = 0.dp,
                             ) {
-                                androidx.compose.material3.Surface(
-                                    shape = CircleShape,
-                                    color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
-                                    shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
-                                    border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(spec.barHeightDp.dp),
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceEvenly,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(horizontal = 6.dp),
-                                    ) {
-                                        destinations.forEach { d ->
-                                            val selected = d.route == current
-                                            androidx.compose.material3.Surface(
-                                                onClick = { onSelect(d) },
-                                                shape = CircleShape,
-                                                color = if (selected) {
-                                                    MaterialTheme.colorScheme.secondaryContainer
-                                                } else {
-                                                    Color.Transparent
-                                                },
-                                                contentColor = if (selected) {
-                                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(46.dp)
-                                                    .semantics { contentDescription = d.label },
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) { icon(d) }
-                                            }
-                                        }
-                                    }
+                                destinations.forEach { d ->
+                                    val selected = d.route == current
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { onSelect(d) },
+                                        icon = { icon(d) },
+                                        label = { Text(d.label, maxLines = 1) },
+                                        alwaysShowLabel = true,
+                                        modifier = Modifier.semantics { contentDescription = d.label },
+                                    )
                                 }
                             }
                         }

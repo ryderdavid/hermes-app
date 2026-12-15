@@ -321,23 +321,6 @@ fun Composer(
             )
             Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!launcher) AttachMenu(onPickImages, onPickFiles)
-                if (!launcher) {
-                    IconButton(
-                        onClick = {
-                            slashOpen = !slashOpen
-                            if (slashOpen && !text.text.startsWith("/")) {
-                                onTextChange(TextFieldValue("/", androidx.compose.ui.text.TextRange(1)))
-                            }
-                        },
-                        shapes = IconButtonDefaults.shapes(),
-                    ) {
-                        Text(
-                            "/",
-                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
-                            color = if (slashOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
                 if (onOpenStarters != null) {
                     IconButton(onClick = onOpenStarters, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Bolt, "Starters") }
                 }

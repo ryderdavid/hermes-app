@@ -2,6 +2,7 @@ package com.ryderdavid.hermes.ui.shell
 
 import com.ryderdavid.hermes.ui.chat.chatListBottomPaddingDp
 import com.ryderdavid.hermes.ui.components.headerScrimAlphaStops
+import com.ryderdavid.hermes.ui.navigation.ArtifactsRoute
 import com.ryderdavid.hermes.ui.navigation.ChatRoute
 import com.ryderdavid.hermes.ui.navigation.ChatsRoute
 import com.ryderdavid.hermes.ui.navigation.HomeRoute
@@ -67,6 +68,7 @@ class BubbleBarDockTest {
         assertEquals(AdjacentFabKind.NewChat, adjacentFabKind(HomeRoute))
         assertEquals(AdjacentFabKind.NewChat, adjacentFabKind(ChatsRoute))
         assertEquals(AdjacentFabKind.NewProject, adjacentFabKind(ProjectsRoute))
+        assertEquals(AdjacentFabKind.None, adjacentFabKind(ArtifactsRoute))
         assertEquals(AdjacentFabKind.None, adjacentFabKind(MoreRoute))
     }
 

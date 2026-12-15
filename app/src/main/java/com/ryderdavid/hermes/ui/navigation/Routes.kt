@@ -9,6 +9,7 @@ sealed interface TopLevel : NavKey
 @Serializable data object HomeRoute : TopLevel
 @Serializable data object ChatsRoute : TopLevel
 @Serializable data object ProjectsRoute : TopLevel
+@Serializable data object ArtifactsRoute : TopLevel
 @Serializable data object MoreRoute : TopLevel
 
 /** A chat: an existing session, or a new draft (sessionId null) with optional prefilled text. */
