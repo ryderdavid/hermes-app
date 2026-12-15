@@ -3,6 +3,9 @@ package com.ryderdavid.hermes.ui.chat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -93,50 +96,65 @@ fun ToolGroup(item: TranscriptItem.Tools, modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxWidth().animateContentSize()) {
         if (showAll) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                item.tools.forEachIndexed { index, tool ->
-                    ToolRow(tool, segmentShape(index, item.tools.size, outer = 20, inner = 4)) { detail = tool }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                item.tools.forEach { tool ->
+                    ToolRow(tool) { detail = tool }
                 }
             }
             if (expanded && item.tools.size > 1) {
                 Text(
                     "Hide",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clip(MaterialTheme.shapes.small).clickable { expanded = false }.padding(8.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clip(MaterialTheme.shapes.small).clickable { expanded = false }.padding(vertical = 4.dp, horizontal = 2.dp),
                 )
             }
         } else {
-            val completed = item.tools.filter { it.state != ToolState.Running }
             val active = item.tools.filter { it.state == ToolState.Running }
-            if (completed.isNotEmpty()) {
-                val completedFailed = completed.count { it.state == ToolState.Failed }
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.extraLarge,
-                    modifier = Modifier.clip(MaterialTheme.shapes.extraLarge).clickable { expanded = true },
-                ) {
-                    Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Build, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
-                        Spacer(Modifier.size(10.dp))
-                        Text(
-                            "Used ${completed.size} tool${if (completed.size == 1) "" else "s"}" +
-                                if (completedFailed > 0) " · $completedFailed failed" else "",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.size(4.dp))
-                        Icon(Icons.Rounded.ExpandMore, "Show tools", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+            val failed = item.tools.count { it.state == ToolState.Failed }
+            val isRunning = active.isNotEmpty()
+            val summaryIcon = if (isRunning) toolIcon(active.first()) else Icons.Rounded.Build
+            val summaryText = if (isRunning) {
+                val distinctHeadlines = active.map { it.headline }.distinct()
+                if (distinctHeadlines.size == 1 && active.size > 1) {
+                    "${distinctHeadlines.first()} (${active.size})…"
+                } else if (active.size == 1) {
+                    "${active.first().headline}…"
+                } else {
+                    "Running ${active.size} tools…"
                 }
+            } else {
+                "Used ${item.tools.size} tools" + if (failed > 0) " · $failed failed" else ""
             }
-            if (active.isNotEmpty()) {
-                if (completed.isNotEmpty()) Spacer(Modifier.size(6.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    active.forEachIndexed { index, tool ->
-                        ToolRow(tool, segmentShape(index, active.size, outer = 20, inner = 4)) { detail = tool }
-                    }
-                }
+            Row(
+                modifier = Modifier
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable { expanded = true }
+                    .padding(vertical = 6.dp, horizontal = 2.dp)
+                    .toolShimmer(isRunning),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    summaryIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = if (failed > 0 && !isRunning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    summaryText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (isRunning) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.size(4.dp))
+                Icon(
+                    Icons.Rounded.ExpandMore,
+                    contentDescription = "Show tools",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -144,36 +162,84 @@ fun ToolGroup(item: TranscriptItem.Tools, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ToolRow(tool: ToolActivity, shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = shape,
-        modifier = Modifier.fillMaxWidth().clip(shape).clickable(onClick = onClick),
+private fun Modifier.toolShimmer(active: Boolean): Modifier {
+    if (!active) return this
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "toolShimmer")
+    val progress by transition.animateFloat(
+        initialValue = -0.6f,
+        targetValue = 1.6f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(
+                durationMillis = 1600,
+                easing = androidx.compose.animation.core.LinearEasing,
+            ),
+        ),
+        label = "shimmerProgress",
+    )
+    return this
+        .graphicsLayer(
+            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen,
+        )
+        .drawWithContent {
+            drawContent()
+            val band = size.width.coerceAtLeast(1f)
+            val center = progress * band
+            val half = band * 0.38f
+            val brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                colorStops = arrayOf(
+                    0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.42f),
+                    0.5f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 1f),
+                    1f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.42f),
+                ),
+                start = androidx.compose.ui.geometry.Offset(center - half, 0f),
+                end = androidx.compose.ui.geometry.Offset(center + half, 0f),
+            )
+            drawRect(brush = brush, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        }
+}
+
+@Composable
+private fun ToolRow(tool: ToolActivity, onClick: () -> Unit) {
+    val running = tool.state == ToolState.Running
+    val failed = tool.state == ToolState.Failed
+    val tint = when {
+        failed -> MaterialTheme.colorScheme.error
+        running -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp, horizontal = 2.dp)
+            .toolShimmer(running),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(toolIcon(tool), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.secondary)
-            Spacer(Modifier.size(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(tool.headline, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val detail = tool.error ?: tool.preview?.takeIf { tool.state == ToolState.Running }
-                if (!detail.isNullOrBlank()) {
-                    Text(
-                        detail.lineSequence().firstOrNull().orEmpty(),
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = if (tool.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+        Icon(toolIcon(tool), contentDescription = null, modifier = Modifier.size(16.dp), tint = tint)
+        Spacer(Modifier.size(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (running) "${tool.headline}…" else tool.headline,
+                style = MaterialTheme.typography.bodyMedium,
+                color = tint,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val detail = tool.error ?: tool.preview?.takeIf { running }
+            if (!detail.isNullOrBlank()) {
+                Text(
+                    detail.lineSequence().firstOrNull().orEmpty(),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = if (tool.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            Spacer(Modifier.size(8.dp))
-            AnimatedContent(tool.state, label = "toolState") { state ->
-                when (state) {
-                    ToolState.Running -> LoadingIndicator(Modifier.size(24.dp))
-                    ToolState.Done -> Icon(Icons.Rounded.CheckCircle, "Done", Modifier.size(20.dp), tint = LocalHermesColors.current.success)
-                    ToolState.Failed -> Icon(Icons.Rounded.Error, "Failed", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
-                }
-            }
+        }
+        if (failed) {
+            Spacer(Modifier.size(6.dp))
+            Icon(Icons.Rounded.Error, "Failed", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
         }
     }
 }
