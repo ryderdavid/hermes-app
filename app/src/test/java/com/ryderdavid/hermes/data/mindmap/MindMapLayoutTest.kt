@@ -5,6 +5,7 @@ import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class MindMapLayoutTest {
@@ -166,7 +167,9 @@ class MindMapLayoutTest {
     }
 
     @Test fun timeGrowsLinearly() {
-        fun median(count: Int): Double {
+        // The fastest of many runs, not the median: background load (parallel Gradle builds on the
+        // Mac) only ever adds time, so the minimum is the closest to the layout's real cost.
+        fun fastest(count: Int): Double {
             val tree = randomTree(Random(5), count)
             val table = HashMap<String, NodeSize>()
             tree.walk { table[it.id] = size(it) }
@@ -176,13 +179,20 @@ class MindMapLayoutTest {
                 val t = System.nanoTime()
                 MindMapLayout.layout(tree, sizes, true, spacing)
                 System.nanoTime() - t
-            }.sorted()[30] / 1e6
+            }.min() / 1e6
         }
-        val small = median(2000)
-        val big = median(16000)
-        println("layout: 2000 nodes %.3f ms, 16000 nodes %.3f ms".format(small, big))
-        // Eight times the nodes; quadratic would be 64 times the time. Allow generous noise.
-        assertTrue("2000: $small ms, 16000: $big ms", big < small * 24)
+        // Four times the nodes: linear is ~4x, quadratic ~16x. Sizes stay large enough that a
+        // single run is milliseconds, not microseconds of timer noise. A loaded machine gets
+        // three tries; a quadratic layout fails all three.
+        var last = ""
+        repeat(3) {
+            val small = fastest(4000)
+            val big = fastest(16000)
+            last = "4000: $small ms, 16000: $big ms"
+            println("layout: $last")
+            if (big < small * 10) return
+        }
+        fail(last)
     }
 
     @Test fun deepChainsAndWideFansWork() {

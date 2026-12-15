@@ -1,5 +1,17 @@
 package com.ryderdavid.hermes.ui.chats
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.ryderdavid.hermes.data.needsyou.NeedsYouReason
 import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -137,6 +149,27 @@ class ChatsViewModel(private val workspace: Workspace) : ViewModel() {
         }
     }
 
+    /** Chats under Needs you that are not in the loaded pages, fetched one by one. */
+    private val _extras = MutableStateFlow<Map<String, Session>>(emptyMap())
+    val extras: StateFlow<Map<String, Session>> = _extras.asStateFlow()
+
+    fun ensureSessions(ids: Set<String>) {
+        val missing = ids - _extras.value.keys
+        if (missing.isEmpty()) return
+        viewModelScope.launch {
+            for (id in missing) {
+                val s = try {
+                    workspace.api.session(id)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                } ?: continue
+                _extras.update { it + (id to s) }
+            }
+        }
+    }
+
     fun delete(s: Session) {
         _state.update { st -> st.copy(data = st.data?.filterNot { it.id == s.id }) }
         viewModelScope.launch {
@@ -145,7 +178,61 @@ class ChatsViewModel(private val workspace: Workspace) : ViewModel() {
     }
 }
 
-private enum class ChatFilter(val label: String) { All("All"), Active("Active"), Pinned("Pinned") }
+enum class ChatFilter(val label: String) { All("All"), NeedsYou("Needs you"), Active("Active"), Pinned("Pinned") }
+
+/**
+ * The Chats filter chips (M3 filter chips; a selected chip leads with a check). Needs you carries
+ * an amber count capsule (warning tones) while anything waits on the owner.
+ */
+@Composable
+fun ChatFilterRow(
+    selected: ChatFilter,
+    needsYouCount: Int,
+    onSelect: (ChatFilter) -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: @Composable () -> Unit = {},
+) {
+    val hermesColors = LocalHermesColors.current
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier) {
+        ChatFilter.entries.forEach { f ->
+            val isSelected = selected == f
+            FilterChip(
+                selected = isSelected,
+                onClick = { onSelect(f) },
+                label = { Text(f.label) },
+                leadingIcon = if (isSelected) { { Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) } } else null,
+                trailingIcon = if (f == ChatFilter.NeedsYou && needsYouCount > 0) {
+                    {
+                        Surface(
+                            color = if (isSelected) hermesColors.warning else hermesColors.warningContainer,
+                            contentColor = if (isSelected) {
+                                if (MaterialTheme.colorScheme.surface.luminance() >= 0.5f) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0xFF2A1800)
+                            } else hermesColors.onWarningContainer,
+                            shape = CircleShape,
+                            modifier = Modifier.semantics { contentDescription = "Needs you, $needsYouCount" },
+                        ) {
+                            Text(
+                                needsYouCount.toString(),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                modifier = Modifier.widthIn(min = 18.dp).padding(horizontal = 5.dp, vertical = 1.dp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                    }
+                } else null,
+            )
+        }
+        trailing()
+    }
+}
+
+/** The Needs you filter with nothing waiting. */
+@Composable
+fun NeedsYouEmpty() {
+    Box(Modifier.fillMaxWidth().heightIn(min = 360.dp)) {
+        MessageState(Icons.Rounded.DoneAll, "Nothing needs you", body = "Chats that ask you something show up here.")
+    }
+}
 
 @Composable
 fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
@@ -159,6 +246,18 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
     val sourcesPref = com.ryderdavid.hermes.data.spaces.SessionSourcesPreference.get(androidx.compose.ui.platform.LocalContext.current)
     val excludedSources by remember(workspace.connection.id) { sourcesPref.excluded(workspace.connection.id) }.collectAsStateWithLifecycle(emptySet())
     var moving by remember { mutableStateOf<Session?>(null) }
+    val needsYou by workspace.needsYou.collectAsStateWithLifecycle()
+    val extras by vm.extras.collectAsStateWithLifecycle()
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    // Waiting chats older than the loaded pages still belong under Needs you.
+    LaunchedEffect(filter, needsYou.sessionIds, state.data) {
+        if (filter == ChatFilter.NeedsYou) {
+            val loaded = state.data.orEmpty().mapTo(HashSet()) { it.id }
+            vm.ensureSessions(needsYou.sessionIds - loaded)
+        }
+    }
 
     val hasFloatingBar = com.ryderdavid.hermes.ui.components.LocalHasFloatingBottomBar.current
     HermesScaffold(
@@ -169,6 +268,7 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
             TooltipIconButton(FluentIcons.Search, "Search", { onNavigate(SearchRoute) })
             ServerMenuButton(onNavigate)
         },
+        snackbarHostState = snackbar,
         floatingActionButton = {
             if (!hasFloatingBar) {
                 FloatingActionButton(
@@ -181,9 +281,11 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
     ) { padding ->
         val activity by workspace.activity.collectAsStateWithLifecycle()
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { sessions ->
-            val visible = spaces.sessionsFor(sessions.withoutExcludedSources(excludedSources), spaceScope)
+            val all = if (filter == ChatFilter.NeedsYou) (sessions + extras.values).distinctBy { it.id } else sessions
+            val visible = spaces.sessionsFor(all.withoutExcludedSources(excludedSources), spaceScope)
             val filtered = when (filter) {
                 ChatFilter.All -> visible
+                ChatFilter.NeedsYou -> visible.filter { needsYou.has(it.id) }
                 ChatFilter.Active -> visible.filter { activity.isLive(it.id, recentlyActive = it.isActive()) }
                 ChatFilter.Pinned -> visible.filter { it.pinned }
             }
@@ -196,10 +298,23 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
                 contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 96.dp).belowHeader(),
             ) {
                 item(key = "filters") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-                        ChatFilter.entries.forEach { f ->
-                            FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label) })
-                        }
+                    // The list pads its sides 16dp; the chip row runs edge to edge and scrolls,
+                    // with its own 16dp content inset (scroll-under rule in android-compose-m3e).
+                    val bleed = 16.dp
+                    ChatFilterRow(
+                        selected = filter,
+                        needsYouCount = needsYou.count,
+                        onSelect = { filter = it },
+                        modifier = Modifier
+                            .padding(bottom = 8.dp)
+                            .layout { measurable, constraints ->
+                                val extra = bleed.roundToPx()
+                                val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth + 2 * extra))
+                                layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
+                            }
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = bleed),
+                    ) {
                         if (spaces.spaces.isNotEmpty()) {
                             FilterChip(
                                 selected = spaceScope != com.ryderdavid.hermes.data.spaces.ChatSpaceScope.All,
@@ -212,12 +327,31 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
                 }
                 if (filtered.isEmpty()) {
                     item(key = "empty") {
-                        Box(Modifier.fillMaxWidth().heightIn(min = 360.dp)) {
+                        if (filter == ChatFilter.NeedsYou) NeedsYouEmpty()
+                        else Box(Modifier.fillMaxWidth().heightIn(min = 360.dp)) {
                             MessageState(FluentIcons.ChatRegular, "No chats here", body = "Start one with the + button.")
                         }
                     }
                 }
-                sessionGroups(filtered, onOpen = { onNavigate(ChatRoute(sessionId = it.id)) }, onRename = vm::rename, onDelete = vm::delete, onMoveToSpace = { moving = it })
+                sessionGroups(
+                    filtered,
+                    onOpen = { onNavigate(ChatRoute(sessionId = it.id)) },
+                    onRename = vm::rename,
+                    onDelete = vm::delete,
+                    onMoveToSpace = { moving = it },
+                    showQuestion = filter == ChatFilter.NeedsYou,
+                    onMarkHandled = { s ->
+                        scope.launch {
+                            try {
+                                workspace.markHandled(s.id)
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                snackbar.showSnackbar("Couldn't mark it handled. ${e.friendlyMessage()}")
+                            }
+                        }
+                    },
+                )
                 if (vm.canLoadMore && filter == ChatFilter.All && filtered.isNotEmpty()) {
                     item(key = "more") { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(36.dp)) } }
                 }
@@ -234,6 +368,8 @@ fun LazyListScope.sessionGroups(
     onRename: ((Session, String) -> Unit)? = null,
     onDelete: ((Session) -> Unit)? = null,
     onMoveToSpace: ((Session) -> Unit)? = null,
+    showQuestion: Boolean = false,
+    onMarkHandled: ((Session) -> Unit)? = null,
 ) {
     val groups = sessions.sortedWith(compareByDescending<Session> { it.pinned }.thenByDescending { it.sortTime })
         .groupBy { if (it.pinned) "Pinned" else dayBucket(it.sortTime) }
@@ -247,11 +383,24 @@ fun LazyListScope.sessionGroups(
             )
         }
         itemsIndexed(list, key = { _, s -> s.id }) { index, s ->
-            SessionRow(s, segmentShape(index, list.size), onOpen, onRename, onDelete, Modifier.padding(bottom = 2.dp).animateItem(), onMoveToSpace)
+            SessionRow(
+                s, segmentShape(index, list.size), onOpen, onRename, onDelete, Modifier.padding(bottom = 2.dp).animateItem(), onMoveToSpace,
+                showQuestion = showQuestion, onMarkHandled = onMarkHandled,
+            )
         }
     }
 }
 
+/** What a chat row shows on its right and in its mark. */
+@Immutable
+data class SessionRowStatus(
+    val needsYou: NeedsYouReason? = null,
+    val running: Boolean = false,
+    /** Live without the solid Live pill: the fallback recent-activity rule. */
+    val live: Boolean = false,
+)
+
+/** A chat row, its status read from the workspace. */
 @Composable
 fun SessionRow(
     s: Session,
@@ -261,12 +410,46 @@ fun SessionRow(
     onDelete: ((Session) -> Unit)?,
     modifier: Modifier = Modifier,
     onMoveToSpace: ((Session) -> Unit)? = null,
+    showQuestion: Boolean = false,
+    onMarkHandled: ((Session) -> Unit)? = null,
+) {
+    val workspace = LocalWorkspace.current
+    val activity by workspace.activity.collectAsStateWithLifecycle()
+    val needsYou by workspace.needsYou.collectAsStateWithLifecycle()
+    val reason = needsYou.reason(s.id)
+    val status = SessionRowStatus(
+        needsYou = reason,
+        running = reason == null && activity.isWorking(s.id),
+        live = activity.isLive(s.id, recentlyActive = s.isActive()),
+    )
+    SessionRowContent(
+        s, shape, status, showQuestion, onOpen, onRename, onDelete, modifier, onMoveToSpace,
+        onMarkHandled = if (reason is NeedsYouReason.Question && onMarkHandled != null) { { onMarkHandled(s) } } else null,
+    )
+}
+
+@Composable
+fun SessionRowContent(
+    s: Session,
+    shape: androidx.compose.ui.graphics.Shape,
+    status: SessionRowStatus,
+    showQuestion: Boolean,
+    onOpen: (Session) -> Unit,
+    onRename: ((Session, String) -> Unit)?,
+    onDelete: ((Session) -> Unit)?,
+    modifier: Modifier = Modifier,
+    onMoveToSpace: ((Session) -> Unit)? = null,
+    /** Shown in the long-press menu only for a question reply (prompts are answered in the chat). */
+    onMarkHandled: (() -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     // The chat open beside the list wears the selection tone.
     val open = com.ryderdavid.hermes.ui.util.LocalPanes.current.openChat == s.id
+    val needsYou = status.needsYou != null
+    val running = !needsYou && status.running
+    val hasMenu = onRename != null || onDelete != null || onMoveToSpace != null || onMarkHandled != null
     Box(modifier) {
         Surface(
             color = if (open) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
@@ -274,19 +457,14 @@ fun SessionRow(
             shape = shape,
             modifier = Modifier.fillMaxWidth().clip(shape).combinedClickable(
                 onClick = { onOpen(s) },
-                onLongClick = if (onRename != null || onDelete != null) { { menu = true } } else null,
+                onLongClick = if (hasMenu) { { menu = true } } else null,
             ),
         ) {
             Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                val workspace = com.ryderdavid.hermes.ui.util.LocalWorkspace.current
-                val activity by workspace.activity.collectAsStateWithLifecycle()
-                val attention by workspace.attention.collectAsStateWithLifecycle()
-                val needsYou = activity.isWaiting(s.id) || attention.any { it.chatKey == s.id || it.sessionId == s.id }
-                val running = !needsYou && activity.isWorking(s.id)
                 com.ryderdavid.hermes.ui.components.ChatMark(
                     id = s.id,
                     title = s.displayTitle,
-                    busy = running && !needsYou,
+                    busy = running,
                     needsAttention = needsYou,
                     size = 40.dp,
                 )
@@ -299,10 +477,26 @@ fun SessionRow(
                         }
                         Text(s.displayTitle, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    val rawSub = s.preview?.takeIf { it.isNotBlank() && it != s.title } ?: s.model
-                    val sub = rawSub?.replace(Regex("""^\s*#{1,6}\s+"""), "")?.replace(Regex("""[*`]+"""), "")?.trim()
-                    if (!sub.isNullOrBlank()) {
-                        Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val asked = when (val r = status.needsYou) {
+                        is NeedsYouReason.Question -> r.text
+                        is NeedsYouReason.Prompt -> r.text
+                        else -> null
+                    }?.takeIf { showQuestion && it.isNotBlank() }
+                    if (asked != null) {
+                        Row(verticalAlignment = Alignment.Top) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.HelpOutline, null,
+                                Modifier.padding(top = 3.dp).size(14.dp), tint = LocalHermesColors.current.warning,
+                            )
+                            Spacer(Modifier.size(4.dp))
+                            Text(asked, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    } else {
+                        val rawSub = s.preview?.takeIf { it.isNotBlank() && it != s.title } ?: s.model
+                        val sub = rawSub?.replace(Regex("""^\s*#{1,6}\s+"""), "")?.replace(Regex("""[*`]+"""), "")?.trim()
+                        if (!sub.isNullOrBlank()) {
+                            Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
                 Spacer(Modifier.size(12.dp))
@@ -339,7 +533,7 @@ fun SessionRow(
                         }
                         else -> {
                             Text(relativeTime(s.sortTime), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (activity.isLive(s.id, recentlyActive = s.isActive())) {
+                            if (status.live) {
                                 Spacer(Modifier.size(6.dp))
                                 Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.small) {
                                     Text("Live", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
@@ -351,19 +545,19 @@ fun SessionRow(
             }
         }
         DropdownMenuPopup(expanded = menu, onDismissRequest = { menu = false }) {
+            val items = buildList<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> {
+                if (onMarkHandled != null) add(Triple("Mark as handled", Icons.Rounded.DoneAll) { menu = false; onMarkHandled() })
+                if (onRename != null) add(Triple("Rename", Icons.Rounded.DriveFileRenameOutline) { menu = false; renaming = true })
+                if (onMoveToSpace != null) add(Triple("Move to space", Icons.Rounded.Workspaces) { menu = false; onMoveToSpace(s) })
+                if (onDelete != null) add(Triple("Delete", Icons.Rounded.DeleteOutline) { menu = false; deleting = true })
+            }
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                if (onRename != null) DropdownMenuItem(
-                    text = { Text("Rename") }, leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) },
-                    onClick = { menu = false; renaming = true }, shape = MenuDefaults.leadingItemShape,
-                )
-                if (onMoveToSpace != null) DropdownMenuItem(
-                    text = { Text("Move to space") }, leadingIcon = { Icon(Icons.Rounded.Workspaces, null) },
-                    onClick = { menu = false; onMoveToSpace(s) }, shape = MenuDefaults.itemShape(1, 3).shape,
-                )
-                if (onDelete != null) DropdownMenuItem(
-                    text = { Text("Delete") }, leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) },
-                    onClick = { menu = false; deleting = true }, shape = MenuDefaults.trailingItemShape,
-                )
+                items.forEachIndexed { i, (label, icon, action) ->
+                    DropdownMenuItem(
+                        text = { Text(label) }, leadingIcon = { Icon(icon, null) },
+                        onClick = action, shape = MenuDefaults.itemShape(i, items.size).shape,
+                    )
+                }
             }
         }
     }

@@ -37,7 +37,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SyncProblem
-import androidx.compose.material.icons.rounded.Token
+import com.ryderdavid.hermes.ui.components.HermesIcons
 import androidx.compose.material.icons.rounded.ViewKanban
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
@@ -70,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -94,6 +95,13 @@ const val INLINE_CARD_LIMIT = 12
 
 /** Whether the Work list shows individual tickets or epics with child rows. */
 enum class BeadKindFilter { Tickets, Epics }
+
+/** Test tags for the Work section header row and bead tiles. */
+object WorkTestTags {
+    const val BeadKindSplit = "work-bead-kind-split"
+    const val StagePill = "work-stage-pill"
+    const val BeadTicketIcon = "bead-ticket-icon"
+}
 
 fun beadKindLabel(kind: BeadKindFilter) = when (kind) {
     BeadKindFilter.Tickets -> "Tickets"
@@ -546,7 +554,7 @@ private fun ExpressiveFilterPill(
         ),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
         // 48dp floor (material-expressive-design: accessibility floors); the pill drew at 43dp.
-        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label, $count" },
+        modifier = Modifier.heightIn(min = 48.dp).testTag(WorkTestTags.StagePill).semantics { contentDescription = "$label, $count" },
     ) {
         if (leadingDot) {
             Box(
@@ -573,15 +581,18 @@ private fun BeadKindSplitDropdown(
     var expanded by remember { mutableStateOf(false) }
     Box {
         SplitButtonLayout(
+            // Same 48dp floor as the stage pills beside it, so the Work header row is one height.
+            modifier = Modifier.testTag(WorkTestTags.BeadKindSplit),
             leadingButton = {
                 SplitButtonDefaults.LeadingButton(
                     onClick = {
                         onSelect(if (selected == BeadKindFilter.Tickets) BeadKindFilter.Epics else BeadKindFilter.Tickets)
                     },
+                    modifier = Modifier.heightIn(min = 48.dp),
                     contentPadding = PaddingValues(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
                 ) {
                     Icon(
-                        if (selected == BeadKindFilter.Epics) Icons.Rounded.AccountTree else Icons.Rounded.Token,
+                        if (selected == BeadKindFilter.Epics) Icons.Rounded.AccountTree else HermesIcons.Bead,
                         null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -593,6 +604,7 @@ private fun BeadKindSplitDropdown(
                 SplitButtonDefaults.TrailingButton(
                     checked = expanded,
                     onCheckedChange = { expanded = it },
+                    modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Icon(
                         Icons.Rounded.KeyboardArrowDown,
@@ -609,7 +621,7 @@ private fun BeadKindSplitDropdown(
         ) {
             DropdownMenuItem(
                 text = { Text("Tickets ($ticketCount)") },
-                leadingIcon = { Icon(Icons.Rounded.Token, null, Modifier.size(18.dp)) },
+                leadingIcon = { Icon(HermesIcons.Bead, null, Modifier.size(18.dp)) },
                 trailingIcon = if (selected == BeadKindFilter.Tickets) {
                     { Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) }
                 } else null,
@@ -695,10 +707,10 @@ fun ProjectBeadTile(
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(
-                    if (bead.isEpic) Icons.Rounded.AccountTree else Icons.Rounded.Token,
+                    if (bead.isEpic) Icons.Rounded.AccountTree else HermesIcons.Bead,
                     null,
                     tint = if (bead.isEpic) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(16.dp).then(if (bead.isEpic) Modifier else Modifier.testTag(WorkTestTags.BeadTicketIcon)),
                 )
                 Text(
                     bead.id,

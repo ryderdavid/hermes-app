@@ -28,7 +28,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.AltRoute
-import androidx.compose.material.icons.rounded.Token
+import com.ryderdavid.hermes.ui.components.HermesIcons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.DropdownMenuGroup
@@ -477,7 +477,7 @@ private fun ChatMenuContent(menu: ChatMenuModel, onOpenChange: (Boolean) -> Unit
                 ).forEach { (icon, text) -> MenuDetailRow(icon, text) }
                 menu.beads.forEach { bead ->
                     MenuDetailRow(
-                        Icons.Rounded.Token,
+                        HermesIcons.Bead,
                         bead.id + (bead.status?.let { " (${it.replace('_', ' ')})" } ?: "") + (bead.title?.let { " · $it" } ?: ""),
                         dim = bead.closed,
                     )
