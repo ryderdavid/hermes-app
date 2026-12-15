@@ -8,12 +8,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -201,6 +199,8 @@ fun KanbanWorkerThreadScreen(
                 toast = toast,
             )
         },
+        // The chat's own background.
+        containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding()) {
@@ -226,10 +226,10 @@ fun KanbanWorkerThreadScreen(
                     modifier = Modifier.nestedScroll(foldOnScroll),
                 )
             }
-            // The chat's bottom fade, from mid-composer down to the edge.
-            val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            val fadeHeight = composerArea * 0.6f + 16.dp
-            val solidFrom = if (fadeHeight.value > 0f) (1f - navInset / fadeHeight).coerceIn(0.4f, 1f) else 1f
+            // The chat's bottom fade, raised to cover the steer hint so the transcript never
+            // shows through its text: it fades in above the hint and is solid behind it.
+            val fadeHeight = composerArea + 20.dp
+            val solidFrom = if (fadeHeight.value > 0f) (28.dp / fadeHeight).coerceIn(0.05f, 0.6f) else 0.6f
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -238,7 +238,6 @@ fun KanbanWorkerThreadScreen(
                     .background(
                         Brush.verticalGradient(
                             0f to surface.copy(alpha = 0f),
-                            0.55f * solidFrom to surface.copy(alpha = 0.85f),
                             solidFrom to surface,
                             1f to surface,
                         ),
@@ -427,11 +426,11 @@ private fun WorkerThreadTranscript(
     }
     val reversed = visible.asReversed()
     val listState = rememberLazyListState()
-    // Newest at the bottom; follow it when the newest item changes, as the chat does.
-    LaunchedEffect(visible.lastOrNull()?.key, state.showWorking) {
-        if (listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
+    // Newest at the bottom; follow it as it grows, unless the reader scrolled up.
+    LaunchedEffect(visible.lastOrNull()?.key, visible.size, state.showWorking) {
+        if (listState.firstVisibleItemIndex <= 2) listState.scrollToItem(0)
     }
-    if (visible.isEmpty() && !state.showWorking) {
+    if (visible.isEmpty() && !state.running) {
         Box(modifier.fillMaxSize().padding(bottom = bottomPadding), contentAlignment = Alignment.Center) {
             when {
                 state.sessionId != null && !state.historyLoaded -> LoadingState()
@@ -455,13 +454,19 @@ private fun WorkerThreadTranscript(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier.fillMaxSize(),
     ) {
-        if (state.showWorking) {
+        // One stable slot at the bottom while the worker runs, so the list's scroll anchor never
+        // jumps; it holds the chat's working line unless reply text is streaming.
+        if (state.running) {
             item(key = "status") {
-                WorkingLine(
-                    status = state.statusLine ?: if (state.sessionId != null && !state.historyLoaded) "Loading worker activity…" else null,
-                    startedAt = state.detail?.activeRun?.startedAt?.let { it * 1000 },
-                    modifier = Modifier.widthIn(max = 840.dp),
-                )
+                if (state.showWorking) {
+                    WorkingLine(
+                        status = state.statusLine ?: if (state.sessionId != null && !state.historyLoaded) "Loading worker activity…" else null,
+                        startedAt = state.detail?.activeRun?.startedAt?.let { it * 1000 },
+                        modifier = Modifier.widthIn(max = 840.dp),
+                    )
+                } else {
+                    Spacer(Modifier.height(0.dp))
+                }
             }
         }
         items(reversed, key = { it.key }, contentType = { it::class }) { item ->

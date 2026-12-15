@@ -13,6 +13,6 @@
 
 ## 3. Verify
 
-- [ ] 3.1 `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug`, contract check
-- [ ] 3.2 Debug build installs and launches on test phone RFCX40K712T; live view side by side with a chat
+- [x] 3.1 `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug`, contract check
+- [x] 3.2 Debug build installs and launches on test phone RFCX40K712T; live view side by side with a chat
 - [ ] 3.3 On the Fold8: Watch live on a running card looks like a chat and shows the worker's earlier messages (owner, from the pending build)
