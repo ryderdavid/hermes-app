@@ -11,4 +11,4 @@
 
 ## 3. Verify
 - [x] 3.1 Checks pass (unit tests, assembleDebug, lint, contract check)
-- [ ] 3.2 Test phone: worker chats hidden by default, Clean up count, archive + Undo, Archived chip restores
+- [x] 3.2 Test phone: worker chats hidden by default, Clean up count, archive + Undo, Archived chip restores
