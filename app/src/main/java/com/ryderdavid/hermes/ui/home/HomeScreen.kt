@@ -654,7 +654,7 @@ private fun SectionTitle(text: String, count: Int = 0) {
     }
 }
 
-/** One chat that waits on the person: which chat (tap to open it), then its request cards. */
+/** One chat that waits on the person: its request cards, each naming the chat in its header (tap it to open the chat). */
 @Composable
 private fun NeedsYou(
     title: String,
@@ -663,24 +663,9 @@ private fun NeedsYou(
     onAnswer: (TranscriptItem.Request, RequestAnswer, String) -> Unit,
     onOpen: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            Modifier
-                .clip(MaterialTheme.shapes.small)
-                .clickable(onClickLabel = "Open the chat", role = Role.Button, onClick = onOpen)
-                .heightIn(min = 40.dp)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-            )
-            Spacer(Modifier.size(4.dp))
-            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         requests.forEach { item ->
-            RequestCard(item, canAnswer, { answer, label -> onAnswer(item, answer, label) })
+            RequestCard(item, canAnswer, { answer, label -> onAnswer(item, answer, label) }, context = title, onOpenContext = onOpen)
         }
     }
 }
