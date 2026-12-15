@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.collectLatest
 import com.ryderdavid.hermes.data.kanban.requester
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import com.ryderdavid.hermes.core.network.SocketState
 import kotlinx.coroutines.flow.update
@@ -133,6 +135,9 @@ class ChatViewModel(
      */
     private val olderTools = MutableStateFlow<List<com.ryderdavid.hermes.core.model.ToolActivity>>(emptyList())
 
+    /** Completes once the project's board lookup has finished (found or not). */
+    private val boardLookup = kotlinx.coroutines.CompletableDeferred<Unit>()
+
     init {
         viewModelScope.launch {
             chat.map { it.sessionId }.distinctUntilChanged().collect { sid ->
@@ -168,10 +173,56 @@ class ChatViewModel(
         // A new project chat: find the project's own board, for the Autopilot pill.
         controller.projectId?.let { pid ->
             viewModelScope.launch {
-                val project = attempt { workspace.projects() }?.firstOrNull { it.id == pid } ?: return@launch
-                val boards = attempt { com.ryderdavid.hermes.data.kanban.KanbanClient(workspace.dashboard).boards() } ?: return@launch
-                val slug = com.ryderdavid.hermes.data.autopilot.Autopilot.boardFor(pid, project.primaryPath, boards) ?: return@launch
-                _autopilotBoard.value = AutopilotTarget(slug, boards.boards.firstOrNull { it.slug == slug }?.name ?: slug, project.name)
+                try {
+                    _autopilotBoard.value = autopilotTargetFor(workspace, pid)
+                } finally {
+                    boardLookup.complete(Unit)
+                }
+            }
+        } ?: boardLookup.complete(Unit)
+    }
+
+    /**
+     * A prompt handed over by the screen that opened this chat. Sent with Autopilot on from the
+     * project page's message box, it becomes the chat's autopilot card once the chat has a session
+     * and the project's board is known; otherwise (or when no card can be made) it is the chat's
+     * first turn.
+     */
+    fun kickoff(k: com.ryderdavid.hermes.data.extensions.Kickoffs.Kickoff) {
+        if (!k.send) { k.model?.let(controller::setModelWhenOpen); return }
+        if (!k.autopilot) { controller.sendWhenOpen(k.prompt, k.model, attachments = k.attachments); return }
+        viewModelScope.launch {
+            kotlinx.coroutines.withTimeoutOrNull(KickoffWaitMs) { boardLookup.await() }
+            val sid = kotlinx.coroutines.withTimeoutOrNull(KickoffWaitMs) {
+                chat.map { it.sessionId }.filterNotNull().first()
+            }
+            val target = _autopilotBoard.value
+            val route = com.ryderdavid.hermes.data.autopilot.Autopilot.kickoffRoute(
+                autopilot = true,
+                board = target?.slug,
+                sessionId = sid,
+                prompt = k.prompt,
+            )
+            if (route != com.ryderdavid.hermes.data.autopilot.AutopilotRoute.CreateCard || sid == null || target == null) {
+                controller.sendWhenOpen(k.prompt, k.model, attachments = k.attachments)
+                return@launch
+            }
+            // A worker card takes no attachments: keep them in the box rather than drop them.
+            if (k.attachments.isNotEmpty()) _composer.update { it.copy(attachments = it.attachments + k.attachments) }
+            startAutopilotCard(sid, target, k.prompt)
+        }
+    }
+
+    private fun startAutopilotCard(sid: String, target: AutopilotTarget, text: String) {
+        controller.updateDraft("")
+        autopilotAction {
+            try {
+                val link = workspace.autopilot.start(sid, target.slug, target.project, text)
+                controller.rename(link.title)
+                _autopilotArmed.value = false
+            } catch (e: Exception) {
+                if (controller.draft.value.text.isEmpty()) controller.updateDraft(text)
+                throw e
             }
         }
     }
@@ -277,17 +328,7 @@ class ChatViewModel(
             }
             route == com.ryderdavid.hermes.data.autopilot.AutopilotRoute.CreateCard -> {
                 val target = _autopilotBoard.value ?: return
-                controller.updateDraft("")
-                autopilotAction {
-                    try {
-                        val link = workspace.autopilot.start(sid, target.slug, target.project, text)
-                        controller.rename(link.title)
-                        _autopilotArmed.value = false
-                    } catch (e: Exception) {
-                        if (controller.draft.value.text.isEmpty()) controller.updateDraft(text)
-                        throw e
-                    }
-                }
+                startAutopilotCard(sid, target, text)
             }
             else -> {
                 controller.updateDraft("")
@@ -398,3 +439,6 @@ private const val OlderHistoryPages = 5
 
 /** While a turn runs, the work context (claims, worktree) is re-read this often. */
 private const val WorkContextRunningRefreshMs = 10_000L
+
+/** How long an autopilot kickoff waits for the board lookup and for the new chat's session. */
+private const val KickoffWaitMs = 20_000L

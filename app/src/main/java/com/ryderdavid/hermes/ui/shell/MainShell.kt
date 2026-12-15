@@ -286,6 +286,14 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
     var quickModel by remember { mutableStateOf<ModelOption?>(null) }
     var quickModels by remember { mutableStateOf(ModelsState()) }
     var showQuickModels by remember { mutableStateOf(false) }
+    // The project page's box starts a new chat in that project: it offers the Autopilot pill when
+    // the project has its own board (project-chat-autopilot, hermes-app-5nz).
+    val quickProjectId = (top as? ProjectRoute)?.id
+    val quickAutopilotTarget by androidx.compose.runtime.produceState<com.ryderdavid.hermes.ui.chat.AutopilotTarget?>(null, quickProjectId) {
+        value = null
+        value = quickProjectId?.let { com.ryderdavid.hermes.ui.chat.autopilotTargetFor(workspace, it) }
+    }
+    var quickAutopilot by remember(quickProjectId) { mutableStateOf(false) }
     val defaultModel by workspace.defaultModel.collectAsStateWithLifecycle()
     val subscriptionUsage by workspace.subscriptionUsage.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -441,17 +449,20 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                                         if (prompt.isNotEmpty() || quickAttachments.isNotEmpty()) {
                                             val attachmentsToSend = quickAttachments
                                             val modelToUse = quickModel
+                                            val autopilotToUse = quickAutopilot && quickAutopilotTarget != null
                                             quickDraft = TextFieldValue()
                                             quickAttachments = emptyList()
+                                            quickAutopilot = false
                                             quickComposerFolded = true
                                             focusManager.clearFocus()
                                             backStack.add(
                                                 ChatRoute(
-                                                    projectId = (top as? ProjectRoute)?.id,
+                                                    projectId = quickProjectId,
                                                     kickoff = Kickoffs.put(
                                                         prompt = prompt,
                                                         model = modelToUse,
                                                         attachments = attachmentsToSend,
+                                                        autopilot = autopilotToUse,
                                                     ),
                                                 ),
                                             )
@@ -482,6 +493,9 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                                     listening = false,
                                     folded = quickComposerFolded && quickDraft.text.isEmpty() && quickAttachments.isEmpty(),
                                     onUnfold = { quickComposerFolded = false },
+                                    autopilot = if (quickAutopilotTarget != null) quickAutopilot else null,
+                                    onToggleAutopilot = { quickAutopilot = !quickAutopilot },
+                                    autopilotBoard = quickAutopilotTarget?.name,
                                 )
                             }
                         } else if (stackedFab == AdjacentFabKind.NewProject) {

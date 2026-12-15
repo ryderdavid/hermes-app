@@ -37,6 +37,29 @@ class AutopilotTest {
         assertEquals(AutopilotRoute.Chat, Autopilot.route(armed = true, linkedTask = null, hasMessages = false, board = null))
     }
 
+    // ── Kickoff from the project page's message box (hermes-app-5nz) ────────
+
+    @Test fun anAutopilotKickoffCreatesACard() {
+        assertEquals(AutopilotRoute.CreateCard, Autopilot.kickoffRoute(autopilot = true, board = "b", sessionId = "s", prompt = "Fix the pill"))
+    }
+
+    @Test fun aKickoffWithoutAutopilotIsAChatTurn() {
+        assertEquals(AutopilotRoute.Chat, Autopilot.kickoffRoute(autopilot = false, board = "b", sessionId = "s", prompt = "Fix the pill"))
+    }
+
+    @Test fun anAutopilotKickoffFallsBackToAChatTurnWhenNoCardCanBeMade() {
+        // No board of the project's own, no session yet, or nothing to say: the message is never lost.
+        assertEquals(AutopilotRoute.Chat, Autopilot.kickoffRoute(autopilot = true, board = null, sessionId = "s", prompt = "Fix the pill"))
+        assertEquals(AutopilotRoute.Chat, Autopilot.kickoffRoute(autopilot = true, board = "b", sessionId = null, prompt = "Fix the pill"))
+        assertEquals(AutopilotRoute.Chat, Autopilot.kickoffRoute(autopilot = true, board = "b", sessionId = "s", prompt = "  "))
+    }
+
+    @Test fun aKickoffCarriesAutopilot() {
+        val token = com.ryderdavid.hermes.data.extensions.Kickoffs.put("Fix the pill", autopilot = true)
+        assertTrue(com.ryderdavid.hermes.data.extensions.Kickoffs.take(token)!!.autopilot)
+        assertFalse(com.ryderdavid.hermes.data.extensions.Kickoffs.take(com.ryderdavid.hermes.data.extensions.Kickoffs.put("x"))!!.autopilot)
+    }
+
     @Test fun thePillShowsOnlyInANewProjectChatWithABoard() {
         assertTrue(Autopilot.offered(projectId = "p", board = "b", hasMessages = false, linkedTask = null))
         assertFalse(Autopilot.offered(projectId = null, board = "b", hasMessages = false, linkedTask = null))

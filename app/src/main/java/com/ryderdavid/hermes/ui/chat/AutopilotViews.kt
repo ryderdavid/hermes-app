@@ -57,6 +57,26 @@ import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 /** The board a new project chat's Autopilot sends to: its slug, display name, and the project's name. */
 data class AutopilotTarget(val slug: String, val name: String, val project: String?)
 
+/**
+ * [projectId]'s own board ([Autopilot.boardFor]) as an Autopilot target; null when it has none or
+ * the lookup fails. Used by a new project chat and by the project page's message box.
+ */
+suspend fun autopilotTargetFor(workspace: com.ryderdavid.hermes.data.workspace.Workspace, projectId: String): AutopilotTarget? = try {
+    val project = workspace.projects()?.firstOrNull { it.id == projectId }
+    if (project == null) {
+        null
+    } else {
+        val boards = com.ryderdavid.hermes.data.kanban.KanbanClient(workspace.dashboard).boards()
+        Autopilot.boardFor(projectId, project.primaryPath, boards)?.let { s ->
+            AutopilotTarget(s, boards.boards.firstOrNull { it.slug == s }?.name ?: s, project.name)
+        }
+    }
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (e: Exception) {
+    null
+}
+
 /** What a Needs you row says for an autopilot chat (Home, Chats). */
 fun autopilotNeedLine(phase: AutopilotPhase?): String = when (phase) {
     is AutopilotPhase.ReadyToTest -> "Ready to test" + (phase.version?.let { ": $it" } ?: "")
