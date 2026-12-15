@@ -1,5 +1,8 @@
 package com.ryderdavid.hermes.ui.chat
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import com.ryderdavid.hermes.core.network.SocketState
 import com.ryderdavid.hermes.ui.components.MarkConnection
 import androidx.compose.foundation.layout.asPaddingValues
@@ -749,6 +752,21 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
             onManage = { onNavigate(com.ryderdavid.hermes.ui.navigation.ExtensionsRoute) },
             onDismiss = { startersOpen = false },
             initial = starterForm,
+        )
+    }
+    state.modelConfirmation?.let { c ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = vm::cancelModelSwitch,
+            title = { Text(c.title) },
+            text = {
+                androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    Text("Switch this chat to ${c.option.label}?", style = MaterialTheme.typography.bodyLarge)
+                    Text(c.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()))
+                }
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = vm::confirmModelSwitch) { Text("Switch anyway") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = vm::cancelModelSwitch) { Text("Keep current model") } },
         )
     }
     if (showModels) {

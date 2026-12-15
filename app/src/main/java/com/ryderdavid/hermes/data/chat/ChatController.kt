@@ -29,6 +29,8 @@ data class ChatState(
     val contextUsed: Long? = null,
     val contextMax: Long? = null,
     val model: ModelOption? = null,
+    /** A model pick Hermes asked the owner to confirm before switching; the chat still runs [model]. */
+    val modelConfirmation: ModelConfirmation? = null,
     val canAnswerRequests: Boolean = true,
     /** A turn sent from here is being settled after a dropped socket, an unanswered send or a restart. */
     val recovering: Boolean = false,
@@ -44,6 +46,9 @@ data class ChatState(
     val pendingRequests: List<TranscriptItem.Request>
         get() = items.filterIsInstance<TranscriptItem.Request>().filter { it.answered == null }
 }
+
+/** Hermes's question before switching this chat to [option]. */
+data class ModelConfirmation(val option: ModelOption, val title: String, val message: String)
 
 /** What a finished turn reports, for notifications. */
 data class TurnOutcome(val chatKey: String, val sessionId: String?, val title: String?, val preview: String?, val error: String?)
@@ -205,9 +210,10 @@ class ChatController(
     ) {
         scope.launch {
             kotlinx.coroutines.withTimeoutOrNull(20_000) { opened.await() }
-            // The model is set before the first message, so the first reply already uses it.
-            if (model != null) applyModel(model)
-            if (!_state.value.running) send(text, attachments = attachments, judge = judge)
+            // The model is set before the first message, so the first reply already uses it. When Hermes
+            // asks to confirm the switch, the message waits for that answer (either way it is sent).
+            val firstSend: suspend () -> Unit = { if (!_state.value.running) send(text, attachments = attachments, judge = judge) }
+            if (model == null || applyModel(model, then = firstSend)) firstSend()
         }
     }
 
@@ -225,10 +231,51 @@ class ChatController(
         }
     }
 
-    private suspend fun applyModel(model: ModelOption) {
-        _state.update { it.copy(model = model) }
-        runCatching { transport.setModel(model.provider, model.id) }
-            .onFailure { e -> _state.update { it.copy(error = e.friendlyMessage()) } }
+    /** Work waiting on the owner's answer to [ChatState.modelConfirmation] (a kickoff's first message). */
+    private var afterModelConfirmation: (suspend () -> Unit)? = null
+    private var modelConfirmToken: kotlinx.serialization.json.JsonElement? = null
+
+    /**
+     * Switches this chat to [model]. The pill shows the pick only while Hermes has it: a refused or
+     * failed switch puts back the model the chat still runs, and a switch Hermes wants confirmed
+     * becomes [ChatState.modelConfirmation] (then [then] runs once the owner answers).
+     * Returns true when the switch is settled now (applied or failed), false when it awaits an answer.
+     */
+    private suspend fun applyModel(model: ModelOption, then: (suspend () -> Unit)? = null, confirm: kotlinx.serialization.json.JsonElement? = null): Boolean {
+        val previous = _state.value.model
+        _state.update { it.copy(model = model, modelConfirmation = null) }
+        try {
+            transport.setModel(model.provider, model.id, confirm)
+        } catch (e: ModelSwitchNeedsConfirmation) {
+            modelConfirmToken = e.token
+            afterModelConfirmation = then
+            _state.update { it.copy(model = previous, modelConfirmation = ModelConfirmation(model, e.title, e.message)) }
+            return false
+        } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            _state.update { it.copy(model = previous, error = e.friendlyMessage()) }
+        }
+        return true
+    }
+
+    /** The owner confirmed the guarded switch: re-send it with Hermes's token. */
+    fun confirmModelSwitch() {
+        val pending = _state.value.modelConfirmation ?: return
+        val token = modelConfirmToken
+        val then = afterModelConfirmation
+        modelConfirmToken = null; afterModelConfirmation = null
+        scope.launch {
+            applyModel(pending.option, confirm = token)
+            then?.invoke()
+        }
+    }
+
+    /** The owner declined: the chat keeps its model; a waiting first message is sent on it. */
+    fun cancelModelSwitch() {
+        val then = afterModelConfirmation
+        modelConfirmToken = null; afterModelConfirmation = null
+        _state.update { it.copy(modelConfirmation = null) }
+        then?.let { scope.launch { it() } }
     }
 
     private suspend fun connect() {
@@ -480,11 +527,7 @@ class ChatController(
     }
 
     fun setModel(option: ModelOption) {
-        _state.update { it.copy(model = option) }
-        scope.launch {
-            runCatching { transport.setModel(option.provider, option.id) }
-                .onFailure { e -> _state.update { it.copy(error = e.friendlyMessage()) } }
-        }
+        scope.launch { applyModel(option) }
     }
 
     fun rename(title: String) {

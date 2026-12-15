@@ -97,6 +97,8 @@ class ChatViewModel(
     }
 
     fun selectModel(option: ModelOption) = controller.setModel(option)
+    fun confirmModelSwitch() = controller.confirmModelSwitch()
+    fun cancelModelSwitch() = controller.cancelModelSwitch()
 
     fun attach(context: Context, uris: List<Uri>) {
         if (uris.isEmpty()) return

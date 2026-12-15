@@ -70,6 +70,11 @@ interface ChatTransport {
     suspend fun steer(text: String): Boolean = false
     suspend fun answer(request: PendingRequest, answer: RequestAnswer)
     suspend fun setModel(provider: String?, model: String)
+    /**
+     * As [setModel], re-sent with the gateway's [confirm] token after the owner confirmed a guarded
+     * switch (stock `session.mutate` answers `status: confirmation_required` and writes nothing).
+     */
+    suspend fun setModel(provider: String?, model: String, confirm: kotlinx.serialization.json.JsonElement?) = setModel(provider, model)
     fun events(): kotlinx.coroutines.flow.Flow<ChatEvent>
     /** A session-scoped gateway call (`session_id` added); null when the transport has none (SSE). */
     suspend fun rpc(method: String, params: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonElement? = null
@@ -86,3 +91,13 @@ interface ChatTransport {
     /** Whether a turn can outlive its connection and be resumed (the socket gateway); see TurnRecovery. */
     val supportsRecovery: Boolean get() = false
 }
+
+/**
+ * The gateway will not switch this chat's model until the owner confirms (an expensive model, or a
+ * large cached context that the switch re-sends). Nothing changed on the server.
+ */
+class ModelSwitchNeedsConfirmation(
+    val title: String,
+    override val message: String,
+    val token: kotlinx.serialization.json.JsonElement?,
+) : Exception(message)
