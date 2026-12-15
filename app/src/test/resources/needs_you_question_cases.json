@@ -1,0 +1,102 @@
+[
+ {
+  "name": "plain question",
+  "text": "I can do it either way. Which one do you want?",
+  "question": "Which one do you want?"
+ },
+ {
+  "name": "statement",
+  "text": "Done. The build passed and the APK is installed.",
+  "question": null
+ },
+ {
+  "name": "question earlier only",
+  "text": "Should I also add tests? I went ahead and added them. Everything passes.",
+  "question": null
+ },
+ {
+  "name": "bold question",
+  "text": "Two options above.\n\n**Which should I build?**",
+  "question": "Which should I build?"
+ },
+ {
+  "name": "italic question",
+  "text": "Ready when you are. _Shall I merge it?_",
+  "question": "Shall I merge it?"
+ },
+ {
+  "name": "trailing whitespace",
+  "text": "Want me to continue?   \n\n",
+  "question": "Want me to continue?"
+ },
+ {
+  "name": "question then code block",
+  "text": "Here is the patch. Does this look right?\n\n```kotlin\nval x = 1\n```",
+  "question": "Does this look right?"
+ },
+ {
+  "name": "code block then statement",
+  "text": "```\nfoo?\n```\nApplied.",
+  "question": null
+ },
+ {
+  "name": "question inside code only",
+  "text": "Output:\n\n```\nContinue? [y/N]\n```",
+  "question": null
+ },
+ {
+  "name": "quoted question",
+  "text": "You asked me earlier. \"Should I keep going?\"",
+  "question": "Should I keep going?"
+ },
+ {
+  "name": "parenthesised question",
+  "text": "I stopped before deploying (want me to deploy?)",
+  "question": "I stopped before deploying (want me to deploy?)"
+ },
+ {
+  "name": "empty",
+  "text": "",
+  "question": null
+ },
+ {
+  "name": "only whitespace",
+  "text": "  \n ",
+  "question": null
+ },
+ {
+  "name": "url with query ends line",
+  "text": "See https://example.com/page?id=3",
+  "question": null
+ },
+ {
+  "name": "multiline last paragraph question",
+  "text": "Summary of the work.\n\nIf that sounds right, say so and I'll run with it. Or should I change the plan?",
+  "question": "Or should I change the plan?"
+ },
+ {
+  "name": "list item question last",
+  "text": "Open questions:\n- Should the chip show a count?",
+  "question": "Should the chip show a count?"
+ },
+ {
+  "name": "exclamation end",
+  "text": "Is it done? Yes it is!",
+  "question": null
+ },
+ {
+  "name": "question with trailing emoji-free closing bracket",
+  "text": "Pick one [A or B?]",
+  "question": "Pick one [A or B?]"
+ },
+ {
+  "name": "heading question",
+  "text": "## Which approach?",
+  "question": "Which approach?"
+ },
+ {
+  "name": "fullwidth question mark",
+  "text": "要继续吗？",
+  "question": "要继续吗？"
+ }
+]

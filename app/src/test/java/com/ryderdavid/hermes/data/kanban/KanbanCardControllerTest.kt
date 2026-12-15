@@ -23,6 +23,9 @@ class KanbanCardControllerTest {
         var logText = "Session: s\n"
         val comments = mutableListOf<String>()
         val stopped = mutableListOf<Pair<Long, String?>>()
+        /** Every write, in order: "comment:<body>" or "update:<status>/<model>/<provider>". */
+        val calls = mutableListOf<String>()
+        var failComment = false
         override suspend fun boards() = error("unused")
         override suspend fun board(board: String) = error("unused")
         override suspend fun task(board: String, taskId: String) = detail
@@ -32,9 +35,14 @@ class KanbanCardControllerTest {
         }
         override suspend fun run(board: String, runId: Long) = error("unused")
         override suspend fun activeWorkers(board: String) = emptyMap<String, KanbanWorker>()
-        override suspend fun createTask(board: String, title: String, body: String?, assignee: String?, priority: Int, parents: List<String>) = "t"
+        override suspend fun createTask(board: String, title: String, body: String?, assignee: String?, priority: Int, parents: List<String>, goalMode: Boolean, skills: List<String>, workspaceKind: String?) = "t"
         override suspend fun comment(board: String, taskId: String, body: String) {
+            if (failComment) throw java.io.IOException("offline")
             comments += body
+            calls += "comment:$body"
+        }
+        override suspend fun updateTask(board: String, taskId: String, update: KanbanTaskUpdate) {
+            calls += "update:${update.status}/${update.modelOverride}/${update.providerOverride}"
         }
         override suspend fun terminateRun(board: String, runId: Long, reason: String?) {
             stopped += runId to reason
@@ -90,5 +98,42 @@ class KanbanCardControllerTest {
         assertEquals(CardBeadLookup.Absent, c.state.value.bead)
         assertEquals("done", c.state.value.detail?.task?.status)
         assertFalse(c.stop())
+    }
+
+    @Test fun sendAndResumePostsTheNoteBeforeUnblocking() = runTest {
+        val source = FakeSource(detail("task-done.json"))
+        val c = controller(this, source, MutableSharedFlow())
+        c.refresh()
+        assertTrue(c.resume("  use the blue one  "))
+        assertEquals(listOf("comment:use the blue one", "update:ready/null/null"), source.calls)
+    }
+
+    @Test fun resumeWithoutANoteOnlyUnblocks() = runTest {
+        val source = FakeSource(detail("task-done.json"))
+        val c = controller(this, source, MutableSharedFlow())
+        assertTrue(c.resume("   "))
+        assertEquals(listOf("update:ready/null/null"), source.calls)
+    }
+
+    @Test fun aNoteThatFailsToPostLeavesTheCardBlocked() = runTest {
+        val source = FakeSource(detail("task-done.json")).apply { failComment = true }
+        val c = controller(this, source, MutableSharedFlow())
+        assertFalse(c.resume("hello"))
+        assertEquals(emptyList<String>(), source.calls)
+        assertTrue(c.state.value.actionError!!.startsWith("Couldn't post the note"))
+        assertFalse(c.state.value.acting)
+    }
+
+    @Test fun retryRetryOnOpusMarkDoneAndCloseSendOnePatchEach() = runTest {
+        val source = FakeSource(detail("task-done.json"))
+        val c = controller(this, source, MutableSharedFlow())
+        assertTrue(c.retry())
+        assertTrue(c.retry(BlockedAction.RetryOnOpus.model, BlockedAction.RetryOnOpus.provider))
+        assertTrue(c.markDone())
+        assertTrue(c.closeCard())
+        assertEquals(
+            listOf("update:ready/null/null", "update:ready/claude-opus-5-5/anthropic", "update:done/null/null", "update:archived/null/null"),
+            source.calls,
+        )
     }
 }
