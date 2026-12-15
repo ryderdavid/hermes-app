@@ -613,7 +613,7 @@ private fun ChatMenuMorphPopup(
                             ).forEach { (icon, text) -> MenuDetailRow(icon, text) }
                             menu.beads.forEach { bead ->
                                 MenuDetailRow(
-                                    Icons.Rounded.Token,
+                                    HermesIcons.Bead,
                                     bead.id + (bead.status?.let { " (${it.replace('_', ' ')})" } ?: "") + (bead.title?.let { " · $it" } ?: ""),
                                     dim = bead.closed,
                                 )
