@@ -609,11 +609,11 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
             refresh = boardVm::refresh,
             selectBeadKind = { beadKind = it },
             selectStage = { chosenStage = it },
-            openCard = { task -> controller.state.value.target?.let { onNavigate(KanbanCardRoute(it.slug, task.id, task.title)) } },
+            openCard = { task -> controller.state.value.target?.let { onNavigate(KanbanCardRoute(task.board ?: it.slug, task.id, task.title)) } },
             watchLive = { task ->
                 controller.state.value.target?.let { board ->
                     val sessionId = controller.state.value.worker(task.id)?.sessionId
-                    onNavigate(com.ryderdavid.hermes.ui.navigation.KanbanWorkerThreadRoute(board.slug, task.id, task.title, sessionId))
+                    onNavigate(com.ryderdavid.hermes.ui.navigation.KanbanWorkerThreadRoute(task.board ?: board.slug, task.id, task.title, sessionId))
                 }
             },
             openBead = { bead -> beadStack = listOf(bead.id) },
