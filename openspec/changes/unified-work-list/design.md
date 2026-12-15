@@ -38,9 +38,12 @@ detail sheet's content, or any server API.
 
 Components: `ToggleButton` with `ToggleButtonShapes` (stage pills), `SplitButtonLayout` (kind),
 `Surface(shape = shapes.large)` tiles, `Button`, `FilledTonalButton`, `OutlinedButton`,
-`LoadingIndicator`. Tokens: colour roles only (`primaryContainer` running, `secondaryContainer`
-queued, `errorContainer` blocked, `LocalHermesColors.warningContainer` needs review,
-`tertiaryContainer` in a chat); type `titleSmall` / `labelMedium` / `labelSmall` / `bodySmall`.
+`LoadingIndicator`. Tokens: colour roles only. Tiles sit on `surfaceContainerLow` (blocked on
+`errorContainer`) so tone-90 strips and pills stand out; live strips are solid (`primary`/`onPrimary`
+running, `tertiary`/`onTertiary` in a chat, >= 3:1 against the tile, like the chat list's solid
+"Live"); `surfaceContainerHighest` queued, `LocalHermesColors.warningContainer` needs review.
+Outlined tile buttons keep the primary label on an `outlineVariant` border, taking the tile's ink
+only on blocked tiles; type `titleSmall` / `labelMedium` / `labelSmall` / `bodySmall`.
 Motion: `animateItem()` (spring) on rows; the existing `PulsingLiveDot` is reused unchanged.
 Touch targets: tiles are at least 48dp tall; stage pills were 43dp and are raised to a 48dp
 minimum here; action buttons keep the Material minimum interactive size.

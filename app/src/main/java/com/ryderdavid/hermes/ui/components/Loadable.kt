@@ -1,16 +1,20 @@
 package com.ryderdavid.hermes.ui.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ryderdavid.hermes.core.network.friendlyMessage
@@ -99,14 +103,30 @@ fun <T> LoadContent(
                 onRefresh = onRefresh,
                 state = pull,
                 modifier = modifier.fillMaxSize(),
-                indicator = {
-                    PullToRefreshDefaults.LoadingIndicator(
-                        state = pull,
-                        isRefreshing = state.refreshing,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
-                },
+                indicator = { HeaderRefreshIndicator(pull, state.refreshing) },
             ) { content(data) }
         }
     }
 }
+
+/**
+ * The expressive pull-to-refresh indicator for a [PullToRefreshBox] whose content runs under
+ * the floating header: its slot starts at [LocalHeaderInset], so it slides out from under the
+ * header and rests fully below the top-edge fade ([headerFadeBottom]). With no floating header
+ * the inset is 0 and it sits at the top of the box, as before. A box that already starts below
+ * the header (the full project board) keeps the plain indicator so the offset is not doubled.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BoxScope.HeaderRefreshIndicator(state: PullToRefreshState, isRefreshing: Boolean) {
+    Box(Modifier.align(Alignment.TopCenter).padding(top = LocalHeaderInset.current)) {
+        PullToRefreshDefaults.LoadingIndicator(
+            state = state,
+            isRefreshing = isRefreshing,
+            modifier = Modifier.testTag(RefreshIndicatorTag),
+        )
+    }
+}
+
+/** Test tag on the pull-to-refresh loading indicator. */
+const val RefreshIndicatorTag = "refresh-indicator"

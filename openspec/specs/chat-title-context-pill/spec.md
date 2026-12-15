@@ -1,24 +1,39 @@
 # chat-title-context-pill Specification
 
 ## Purpose
-The chat's title pill says where the chat works (project folder and git branch or worktree), opens its menu below the pill even when the keyboard is up, and the menu lists the beads the chat claimed; the composer's model pill shows context left as a ring and subscription use as a cap dot.
+The chat's title pill says where the chat works (project folder and git branch or worktree), grows into its menu (even when the keyboard is up), and the menu lists the beads the chat claimed; the composer's model pill shows context left as a ring and subscription use as a cap dot.
 
 ## Requirements
 
-### Requirement: Chat menu opens below the title pill
-The chat menu SHALL open below the title pill and SHALL NOT cover it, including when the keyboard was open at the tap. The chat menu SHALL end at least 8dp above the composer and SHALL scroll when its content does not fit in that room.
+### Requirement: Chat menu grows out of the title pill
+The chat menu's details card SHALL start at the title pill's bounds and shape, keep the pill's row as its header, and grow to the menu's size, while the actions card slides out below it; closing SHALL reverse the motion back into the pill. The motion SHALL use the app's expressive spatial spring, and with reduced motion the menu SHALL appear and disappear at once, including when the keyboard was open at the tap.
+
+#### Scenario: Open
+- **WHEN** the owner taps the title pill
+- **THEN** the details card starts exactly where the pill is, grows into the details card with the pill's row as its header, and the actions card slides out below it
+
+#### Scenario: Close
+- **WHEN** the owner taps the details card's header, taps outside the menu, presses Back or picks an action
+- **THEN** the actions card slides back under the details card and the details card shrinks back into the pill
+
+#### Scenario: Reduced motion
+- **WHEN** animations are off and the owner taps the title pill
+- **THEN** the menu shows at its full size at once, and closes at once
 
 #### Scenario: Keyboard open
 - **WHEN** the owner taps the title pill while the keyboard is open
-- **THEN** the keyboard closes and the menu opens below the pill, with the whole pill visible
+- **THEN** the keyboard closes and the menu grows out of the pill, with the pill's row visible as the details card's header
+
+### Requirement: Chat menu fits above the composer
+The chat menu SHALL end at least 8dp above the composer and SHALL scroll when its content does not fit between the title pill's top and that limit.
 
 #### Scenario: Short window
-- **WHEN** the menu is taller than the room below the pill
+- **WHEN** the menu is taller than the room between the pill's top and the window's bottom margin
 - **THEN** the menu is limited to that room and scrolls
 
 #### Scenario: Menu taller than the room above the composer
 - **WHEN** the owner opens the chat menu on a screen where its details and actions do not fit between the title pill and the composer
-- **THEN** the menu opens below the pill, ends at least 8dp above the composer, and scrolls to reach the last action
+- **THEN** the menu grows out of the pill, ends at least 8dp above the composer, and scrolls to reach the last action
 
 ### Requirement: Title pill shows where the chat works
 The title pill's second line SHALL show the project folder and the git branch or worktree name, and SHALL NOT show bead ids, the model, the context share, or a working timer. The chat menu SHALL list the beads the chat has claimed.

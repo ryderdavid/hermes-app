@@ -65,9 +65,9 @@ profile, which overrides the "Conservative (default)" wording in the Beads block
 Once the app's checks pass, agents may do the following without asking:
 
 - commit, and push branches;
-- merge into `main`, the default branch, when the work calls for it. Use
-  merge commits. Do not squash and do not rebase away history, so any change can be
-  rolled back;
+- land work on `main`, the default branch, when the work calls for it, through the
+  merge queue (see "Landing on main" below). It makes merge commits; do not squash and
+  do not rebase away history, so any change can be rolled back;
 - tag and publish a release, following the release steps in this file.
 
 Tag every build that goes onto a device or into production, so there is
@@ -134,10 +134,38 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 - Debug installs as `com.ryderdavid.hermes_you.compose.dev`, release as
   `com.ryderdavid.hermes_you.compose`, beside the Flutter app.
 
+## Landing on main
+
+The merge queue (Hermes plugin `merge-queue`, `~/Code/HomeAgentic/hermes-merge-queue`) is the
+only thing that merges into `main`. Every agent, Kanban card or interactive session, lands a
+finished branch the same way:
+
+1. Work on a branch in a worktree under `.worktrees/` (`dev/…`, `feat/…`, `fix/…`), commit
+   everything, run the checks.
+2. Queue it: Kanban app cards call `dev_merge_app_change` (dev-loop); anyone else calls
+   `merge_enqueue(branch=…, summary=…)` or runs
+   `hermes merge-queue enqueue <branch> --summary "<what changed>"`.
+3. Wait for a final state: `merge_status(id)` or `hermes merge-queue status <id>`.
+   `hermes merge-queue list` shows the whole line.
+
+One entry at a time, the queue merges the branch onto the current `main` in its own worktree
+(`.worktrees/merge-queue`), runs the full checks and the contract check on that exact commit,
+fast-forwards `main` to it and pushes `main`. So:
+
+- Never `git merge` into `main` by hand, and never fast-forward `main` to a branch.
+- Never merge `main` into your branch to keep up while you wait. Do it only after the queue
+  reports `conflict`: then merge `main` once, resolve the files it names, run the checks,
+  commit, and queue again.
+- A `failed` result with `checks failed` means `main` plus your branch does not pass;
+  `~/.hermes/plugin-data/merge-queue/logs/<id>.log` has the full output.
+
 ## Releases
 
-Before saying whether an app change is released or waiting, run `hermes release status`: it is
-the one answer (latest release tag, commits waiting for a release, branches not merged).
+To see what is released and what is waiting: the latest tag (`git describe --tags --abbrev=0 main`)
+is the last release; `git log --first-parent <that tag>..main` is what landed since; the app's
+pending build card shows the app changes the phone does not have yet; `hermes merge-queue list`
+shows what is still waiting to land. (`hermes release status` came from the retired Hermes fork
+and is not a command on stock Hermes.)
 
 Version N is `versionName = "3.0.0-compose.N"`, `versionCode = N` in `app/build.gradle.kts`.
 Run every command from the repository root. The steps, in order:
@@ -175,7 +203,7 @@ Run every command from the repository root. The steps, in order:
   step 6 is still to do after them.
 - The main checkout (`~/Code/hermes-app`) stays on `main` with no changed files;
   the release commands refuse otherwise. Work in a worktree under `.worktrees/` (git-ignored) and land it on `main`
-  with a merge commit (`git merge --no-ff <branch>`) once the checks pass. `hermes release land`
+  through the merge queue ("Landing on main" above) once the checks pass. `hermes release land`
   and `hermes selfbuild submit` (which checks a branch, builds it for dev and shows it in
   Improvements; it reaches main on Promote) serve this repository only once the self-build
   settings name it, as above.

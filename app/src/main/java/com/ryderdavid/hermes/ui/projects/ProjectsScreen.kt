@@ -20,7 +20,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import com.ryderdavid.hermes.ui.components.HeaderRefreshIndicator
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -72,6 +72,19 @@ import androidx.compose.ui.draw.clip
 import com.ryderdavid.hermes.data.files.createProjectWithFolder
 import com.ryderdavid.hermes.data.files.projectFolder
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.rounded.Archive
+import androidx.lifecycle.viewModelScope
+import com.ryderdavid.hermes.core.network.friendlyMessage
+import com.ryderdavid.hermes.data.projects.cleanupCandidates
+import com.ryderdavid.hermes.data.projects.cleanupPrompt
+import com.ryderdavid.hermes.data.projects.visibleProjectChats
+import com.ryderdavid.hermes.ui.chats.showArchivedUndo
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -393,9 +406,84 @@ private fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, String?, 
     }
 }
 
-class ProjectViewModel(workspace: Workspace, id: String) : LoadViewModel<List<Session>>({
-    workspace.projectSessions(id)
-})
+/** How many recently active sessions the project page reads (the gateway groups after the cut). */
+private const val PROJECT_SESSION_WINDOW = 500
+
+/**
+ * A project's chats (spec: project-chat-cleanup): the project tree's list, plus on demand its
+ * automated and archived chats from the dashboard, with archive, restore and Clean up.
+ */
+class ProjectViewModel(private val workspace: Workspace, private val id: String) : LoadViewModel<List<Session>>({
+    workspace.projectSessions(id, PROJECT_SESSION_WINDOW)
+}) {
+    /** Chats archived here that the next reload has not dropped yet. */
+    private val _gone = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
+    val gone: kotlinx.coroutines.flow.StateFlow<Set<String>> = _gone
+    private val _automated = kotlinx.coroutines.flow.MutableStateFlow<Load<List<Session>>?>(null)
+    val automated: kotlinx.coroutines.flow.StateFlow<Load<List<Session>>?> = _automated
+    private val _archived = kotlinx.coroutines.flow.MutableStateFlow<Load<List<Session>>?>(null)
+    val archived: kotlinx.coroutines.flow.StateFlow<Load<List<Session>>?> = _archived
+    private var path: String? = null
+    private var pathKnown = false
+
+    private suspend fun projectPath(): String? {
+        if (!pathKnown) {
+            path = runCatching { workspace.projects()?.firstOrNull { it.id == id }?.primaryPath }.getOrNull()
+            pathKnown = true
+        }
+        return path
+    }
+
+    private fun loadInto(target: kotlinx.coroutines.flow.MutableStateFlow<Load<List<Session>>?>, archived: String, sources: Set<String>) {
+        target.value = Load(target.value?.data, loading = target.value?.data == null, refreshing = target.value?.data != null)
+        viewModelScope.launch {
+            try {
+                val p = projectPath()
+                // No server-side cwd_prefix: chats the gateway assigned by project id often run in
+                // another folder (the home folder), so membership is decided here.
+                val rows = workspace.dashboard.sessionsWhere(archived, sources)
+                target.value = Load(rows.filter { com.ryderdavid.hermes.data.projects.belongsToProject(it, id, p) }, loading = false)
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                target.value = Load(target.value?.data, loading = false, error = e.friendlyMessage())
+            }
+        }
+    }
+
+    fun loadAutomated() = loadInto(_automated, "exclude", com.ryderdavid.hermes.data.projects.AUTOMATED_SOURCES)
+    fun loadArchived() = loadInto(_archived, "only", emptySet())
+
+    /** Deletes [s] from the server (after the row's confirmation). */
+    fun delete(s: Session) {
+        _gone.value = _gone.value + s.id
+        viewModelScope.launch {
+            runCatching { workspace.api.delete(s.id) }.onFailure { _gone.value = _gone.value - s.id }
+            _archived.value?.let { a -> _archived.value = a.copy(data = a.data?.filterNot { it.id == s.id }) }
+        }
+    }
+
+    /** Archives [chats]; returns those the server took. */
+    suspend fun archive(chats: List<Session>): List<Session> {
+        _gone.value = _gone.value + chats.map { it.id }
+        val done = chats.filter { s -> runCatching { workspace.api.setArchived(s.id, true) }.isSuccess }
+        val failed = chats.map { it.id }.toSet() - done.map { it.id }.toSet()
+        if (failed.isNotEmpty()) _gone.value = _gone.value - failed
+        if (_archived.value != null) loadArchived()
+        return done
+    }
+
+    /** Unarchives [chats] (Undo or Restore); returns how many the server took. */
+    suspend fun restore(chats: List<Session>): Int {
+        val ids = chats.map { it.id }.toSet()
+        _archived.value?.let { a -> _archived.value = a.copy(data = a.data?.filterNot { it.id in ids }) }
+        val ok = chats.count { s -> runCatching { workspace.api.setArchived(s.id, false) }.isSuccess }
+        _gone.value = _gone.value - ids
+        refresh()
+        if (_automated.value != null) loadAutomated()
+        if (_archived.value != null) loadArchived()
+        return ok
+    }
+}
 
 /** Chats the project page shows before "Show all". */
 private const val CHATS_SHOWN = 4
@@ -440,6 +528,35 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     var submittingBeadId by remember { mutableStateOf<String?>(null) }
     var openingChatBeadId by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    // Chat list tidying (spec: project-chat-cleanup).
+    var showAutomated by rememberSaveable { mutableStateOf(false) }
+    var showArchived by rememberSaveable { mutableStateOf(false) }
+    var overflow by remember { mutableStateOf(false) }
+    var cleanupPreview by remember { mutableStateOf<List<Session>?>(null) }
+    val gone by vm.gone.collectAsStateWithLifecycle()
+    val automatedState by vm.automated.collectAsStateWithLifecycle()
+    val archivedState by vm.archived.collectAsStateWithLifecycle()
+    LaunchedEffect(showAutomated) { if (showAutomated) vm.loadAutomated() }
+    LaunchedEffect(showArchived) { if (showArchived) vm.loadArchived() }
+    val listed: List<Session>? = state.data?.let { base ->
+        val extra = if (showAutomated) automatedState?.data.orEmpty() else emptyList()
+        visibleProjectChats((base + extra).distinctBy { it.id }, showAutomated).filterNot { it.id in gone }
+    }
+    val archiveChats: (List<Session>, String) -> Unit = { chats, message ->
+        coroutines.launch {
+            val done = vm.archive(chats)
+            when {
+                done.isEmpty() -> snackbar.showSnackbar("Couldn't archive")
+                snackbar.showArchivedUndo(message) -> vm.restore(done)
+            }
+        }
+    }
+    val restoreChat: (Session) -> Unit = { s ->
+        coroutines.launch {
+            val ok = vm.restore(listOf(s)) == 1
+            snackbar.showSnackbar(if (ok) "Chat restored" else "Couldn't restore “${s.displayTitle}”")
+        }
+    }
     val openBoard = { onNavigate(ProjectBoardRoute(id, name)) }
     val beadChats = remember(workspace) { com.ryderdavid.hermes.data.chat.BeadChatResolver.forWorkspace(workspace) }
     // Reopen the chat already working on the bead; else a new chat with the prompt (work-in-chat-reopens-bead-chat).
@@ -519,6 +636,25 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
                 }
             })
             TooltipIconButton(Icons.Rounded.OpenInFull, "Full board", openBoard)
+            Box {
+                TooltipIconButton(Icons.Rounded.MoreVert, "More", { overflow = true })
+                DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Clean up") },
+                        leadingIcon = { Icon(Icons.Rounded.CleaningServices, null) },
+                        enabled = listed != null,
+                        onClick = {
+                            overflow = false
+                            val activity = workspace.activity.value
+                            cleanupPreview = cleanupCandidates(
+                                listed.orEmpty(),
+                                nowSeconds = System.currentTimeMillis() / 1000.0,
+                                isRunning = { activity.isWorking(it.id) || activity.isWaiting(it.id) },
+                            )
+                        },
+                    )
+                }
+            }
         },
         floatingActionButton = {
             if (!com.ryderdavid.hermes.ui.components.LocalHasFloatingBottomBar.current) {
@@ -534,15 +670,28 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
                 onRefresh = { vm.refresh(); boardVm.refresh() },
                 state = pull,
                 modifier = Modifier.fillMaxSize(),
-                indicator = { PullToRefreshDefaults.LoadingIndicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter)) },
+                indicator = { HeaderRefreshIndicator(pull, refreshing) },
             ) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 136.dp).belowHeader()) {
                     chatsSection(
                         state,
+                        listed,
                         showAllChats,
                         { showAllChats = !showAllChats },
                         vm::refresh,
                         reconnecting = if (chatsWaiting) workspace.serverName to tryNow else null,
+                        filters = ChatListFilters(
+                            showAutomated = showAutomated,
+                            onToggleAutomated = { showAutomated = !showAutomated; if (showAutomated) showArchived = false },
+                            automatedLoading = showAutomated && automatedState?.loading == true,
+                            showArchived = showArchived,
+                            onToggleArchived = { showArchived = !showArchived; if (showArchived) showAutomated = false },
+                            archived = archivedState,
+                            onRetryArchived = vm::loadArchived,
+                        ),
+                        onArchive = { archiveChats(listOf(it), "Chat archived") },
+                        onRestore = restoreChat,
+                        onDelete = vm::delete,
                     ) { onNavigate(ChatRoute(sessionId = it.id)) }
                     boardSection(
                         state = boardState,
@@ -558,6 +707,34 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
                 }
             }
         }
+    }
+
+    cleanupPreview?.let { picked ->
+        AlertDialog(
+            onDismissRequest = { cleanupPreview = null },
+            icon = { Icon(Icons.Rounded.CleaningServices, null) },
+            title = { Text("Clean up chats") },
+            text = {
+                Text(
+                    if (picked.isEmpty()) {
+                        "No chats here have been idle more than ${com.ryderdavid.hermes.data.projects.CLEANUP_IDLE_DAYS} days."
+                    } else {
+                        cleanupPrompt(picked.size) + "\n\nPinned and running chats are skipped. Archived chats stay under Archived and can be restored."
+                    },
+                )
+            },
+            confirmButton = {
+                if (picked.isEmpty()) {
+                    TextButton(onClick = { cleanupPreview = null }) { Text("OK") }
+                } else {
+                    TextButton(onClick = {
+                        cleanupPreview = null
+                        archiveChats(picked, if (picked.size == 1) "Archived 1 chat" else "Archived ${picked.size} chats")
+                    }) { Text("Archive ${picked.size}") }
+                }
+            },
+            dismissButton = if (picked.isEmpty()) null else { { TextButton(onClick = { cleanupPreview = null }) { Text("Cancel") } } },
+        )
     }
 
     if (beadStack.isNotEmpty()) {
@@ -576,35 +753,84 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     }
 }
 
+/** The chip row above a project's chats: Show automated, Archived. */
+private class ChatListFilters(
+    val showAutomated: Boolean,
+    val onToggleAutomated: () -> Unit,
+    val automatedLoading: Boolean,
+    val showArchived: Boolean,
+    val onToggleArchived: () -> Unit,
+    val archived: Load<List<Session>>?,
+    val onRetryArchived: () -> Unit,
+)
+
 private fun LazyListScope.chatsSection(
     state: Load<List<Session>>,
+    listed: List<Session>?,
     showAll: Boolean,
     onToggleAll: () -> Unit,
     onRetry: () -> Unit,
     reconnecting: Pair<String, () -> Unit>?,
+    filters: ChatListFilters,
+    onArchive: (Session) -> Unit,
+    onRestore: (Session) -> Unit,
+    onDelete: (Session) -> Unit,
     onOpen: (Session) -> Unit,
 ) {
-    val sessions = state.data
-    val subtitle = sessions?.let { if (it.size == 1) "1 in this project" else "${it.size} in this project" }
+    val sessions = if (filters.showArchived) filters.archived?.data else listed
+    val subtitle = sessions?.let {
+        val noun = if (filters.showArchived) "archived" else "in this project"
+        if (it.size == 1) "1 $noun" else "${it.size} $noun"
+    }
     item(key = "chats-head", contentType = "header") { SectionHeader("Chats", subtitle) }
+    if (state.data != null) {
+        item(key = "chats-filters", contentType = "filters") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                FilterChip(
+                    selected = filters.showAutomated,
+                    onClick = filters.onToggleAutomated,
+                    label = { Text("Show automated") },
+                    trailingIcon = if (filters.automatedLoading) { { LoadingIndicator(Modifier.size(16.dp)) } } else null,
+                )
+                FilterChip(
+                    selected = filters.showArchived,
+                    onClick = filters.onToggleArchived,
+                    label = { Text("Archived") },
+                    leadingIcon = { Icon(Icons.Rounded.Archive, null, Modifier.size(18.dp)) },
+                )
+            }
+        }
+    }
+    val archivedMode = filters.showArchived
     when {
-        sessions == null && reconnecting != null -> item(key = "chats-reconnecting") {
+        sessions == null && !archivedMode && reconnecting != null -> item(key = "chats-reconnecting") {
             ReconnectingNote(reconnectingLabel(reconnecting.first), onTryNow = reconnecting.second)
         }
-        sessions == null && state.error != null -> item(key = "chats-note") {
+        sessions == null && !archivedMode && state.error != null -> item(key = "chats-note") {
             InlineNote(Icons.Rounded.CloudOff, "Couldn't load this project's chats.", detail = state.error, isError = true, actionLabel = "Try again", onAction = onRetry)
+        }
+        sessions == null && archivedMode && filters.archived?.error != null -> item(key = "chats-note") {
+            InlineNote(Icons.Rounded.CloudOff, "Couldn't load archived chats.", detail = filters.archived.error, isError = true, actionLabel = "Try again", onAction = filters.onRetryArchived)
         }
         sessions == null -> item(key = "chats-loading") {
             Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(40.dp)) }
         }
         sessions.isEmpty() -> item(key = "chats-note") {
-            InlineNote(FluentIcons.ChatRegular, "No chats in this project yet. Start one and it lands here, above the board.")
+            if (archivedMode) {
+                InlineNote(Icons.Rounded.Archive, "No archived chats in this project.")
+            } else {
+                InlineNote(FluentIcons.ChatRegular, "No chats in this project yet. Start one and it lands here, above the board.")
+            }
         }
         else -> {
             val sorted = sessions.sortedWith(compareByDescending<Session> { it.pinned }.thenByDescending { it.sortTime })
             val shown = if (showAll) sorted else sorted.take(CHATS_SHOWN)
             itemsIndexed(shown, key = { _, s -> "chat-${s.id}" }, contentType = { _, _ -> "chat" }) { index, s ->
-                SessionRow(s, segmentShape(index, shown.size), onOpen, null, null, Modifier.padding(bottom = 2.dp).animateItem())
+                SessionRow(
+                    s, segmentShape(index, shown.size), onOpen, null, onDelete, Modifier.padding(bottom = 2.dp).animateItem(),
+                    onArchive = if (archivedMode) null else onArchive,
+                    onRestore = if (archivedMode) onRestore else null,
+                )
             }
             if (sorted.size > CHATS_SHOWN) {
                 item(key = "chats-more") {

@@ -31,7 +31,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import com.ryderdavid.hermes.ui.components.HeaderRefreshIndicator
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -198,13 +198,7 @@ fun ArtifactsScreen(onNavigate: (NavKey) -> Unit) {
                 scope.launch { load(fresh = true) }
             },
             state = pullState,
-            indicator = {
-                PullToRefreshDefaults.LoadingIndicator(
-                    state = pullState,
-                    isRefreshing = refreshing,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-            },
+            indicator = { HeaderRefreshIndicator(pullState, refreshing) },
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             LazyColumn(

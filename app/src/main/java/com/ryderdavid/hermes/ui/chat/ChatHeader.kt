@@ -1,6 +1,11 @@
 package com.ryderdavid.hermes.ui.chat
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -28,7 +33,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.AltRoute
-import androidx.compose.material.icons.rounded.Token
+import com.ryderdavid.hermes.ui.components.HermesIcons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.DropdownMenuGroup
@@ -250,7 +255,6 @@ fun SymmetricalChatTopBar(
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     var pendingOpen by remember { mutableStateOf(false) }
-    var anchorBottomPx by remember { mutableIntStateOf(0) }
     LaunchedEffect(pendingOpen, imeBottom) {
         if (!pendingOpen) return@LaunchedEffect
         // A floating keyboard may never report zero insets: open anyway after its hide animation.
@@ -269,11 +273,18 @@ fun SymmetricalChatTopBar(
             }
         }
     }
-    val chevronRotation by animateFloatAsState(
-        targetValue = titlePillChevronRotation(menuOpen),
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 440f),
-        label = "chat-title-chevron",
+    // The menu morph: 0 = the pill, 1 = the open menu, on the expressive spatial spring (the
+    // composer fold's). Every part of the morph keys off this one value. Reduced motion snaps.
+    val reduced = com.ryderdavid.hermes.ui.components.reducedMotion()
+    val motion = MaterialTheme.motionScheme
+    val morph by animateFloatAsState(
+        targetValue = if (menuOpen) 1f else 0f,
+        animationSpec = if (reduced) snap() else motion.defaultSpatialSpec(),
+        label = "chat-menu-morph",
     )
+    var pillBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    var pillScreenLeft by remember { mutableStateOf(0f) }
+    val sideAlpha = 1f - morph.coerceIn(0f, 1f)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -287,7 +298,7 @@ fun SymmetricalChatTopBar(
             color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
             shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
             border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
-            modifier = Modifier.size(44.dp),
+            modifier = Modifier.size(44.dp).graphicsLayer { alpha = sideAlpha },
         ) {
             Box(contentAlignment = Alignment.Center) {
                 navigationIcon()
@@ -308,52 +319,38 @@ fun SymmetricalChatTopBar(
                     border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
                     modifier = Modifier
                         .heightIn(min = 44.dp)
-                        .onGloballyPositioned { anchorBottomPx = it.boundsInWindow().bottom.toInt() }
+                        .onGloballyPositioned {
+                            pillBounds = it.boundsInWindow()
+                            pillScreenLeft = it.positionOnScreen().x
+                        }
+                        // While the menu is out, its details card is the pill (they match at 0).
+                        .graphicsLayer { alpha = if (titlePillHidden(morph)) 0f else 1f }
                         .semantics { contentDescription = "Chat menu, $title" },
                 ) {
-                    Row(
-                        modifier = Modifier.padding(start = 6.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ChatMark(markId, title, busy = busy, connection = connection, size = 30.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Column(
-                            modifier = Modifier.weight(1f, fill = false),
-                            horizontalAlignment = Alignment.Start,
-                        ) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (meta.isNotEmpty()) {
-                                ChatMetaLine(meta, Modifier.padding(top = 1.dp))
-                            }
-                        }
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            Icons.Rounded.ExpandMore,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .graphicsLayer { rotationZ = chevronRotation },
-                        )
-                    }
+                    TitlePillRow(markId, title, meta, busy, connection, chevronRotation = 0f)
                 }
-                ChatSplitMenuPopup(
-                    menu = menu,
-                    open = menuOpen,
-                    onOpenChange = onMenuOpenChange,
-                    anchorBottomPx = anchorBottomPx,
-                    floorPx = menuFloorPx,
-                )
+                if (menuOpen || morph > 0f) {
+                    ChatMenuMorphPopup(
+                        menu = menu,
+                        morph = morph,
+                        onOpenChange = onMenuOpenChange,
+                        pillBounds = pillBounds,
+                        pillScreenLeft = pillScreenLeft,
+                        floorPx = menuFloorPx,
+                        header = { mod ->
+                            TitlePillRow(
+                                markId, title, meta, busy, connection,
+                                chevronRotation = 180f * morph.coerceIn(0f, 1f),
+                                modifier = mod,
+                            )
+                        },
+                    )
+                }
             }
         }
 
         // Right: 44dp circular Threads button (always visible, even at 0 threads)
-        Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(44.dp).graphicsLayer { alpha = sideAlpha }, contentAlignment = Alignment.Center) {
             Surface(
                 onClick = onOpenThreads,
                 shape = CircleShape,
@@ -451,6 +448,306 @@ private fun ChatSplitMenuPopup(
     }
 }
 
+/**
+ * The title pill's row: mark, title over folder · branch, chevron. The pill wraps it; the chat
+ * menu's details card uses it as its header ([modifier] given: it fills the card's width, the
+ * chevron riding the card's right edge), so at the start of the morph the two match exactly.
+ */
+@Composable
+private fun TitlePillRow(
+    markId: String,
+    title: String,
+    meta: List<MetaSegment>,
+    busy: Boolean,
+    connection: MarkConnection,
+    chevronRotation: Float,
+    modifier: Modifier? = null,
+) {
+    Row(
+        modifier = (modifier ?: Modifier).padding(start = 6.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChatMark(markId, title, busy = busy, connection = connection, size = 30.dp)
+        Spacer(Modifier.width(8.dp))
+        Column(
+            modifier = Modifier.weight(1f, fill = modifier != null),
+            horizontalAlignment = Alignment.Start,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (meta.isNotEmpty()) {
+                ChatMetaLine(meta, Modifier.padding(top = 1.dp))
+            }
+        }
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            Icons.Rounded.ExpandMore,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .size(18.dp)
+                .graphicsLayer { rotationZ = chevronRotation },
+        )
+    }
+}
+
+/**
+ * The chat menu, grown out of the title pill (container transform). The popup's top is the
+ * pill's top; it is as wide as the open menu, centred in the window. [morph] (0 = pill, 1 =
+ * open) places the details card over the pill at 0 and across the menu at 1, its corners going
+ * from the pill's stadium to 28dp top / 8dp bottom; the detail rows fade in late, and the
+ * actions card slides out from under it. The same values played backwards close it.
+ */
+@Composable
+private fun ChatMenuMorphPopup(
+    menu: ChatMenuModel,
+    morph: Float,
+    onOpenChange: (Boolean) -> Unit,
+    pillBounds: androidx.compose.ui.geometry.Rect,
+    pillScreenLeft: Float,
+    floorPx: Int,
+    header: @Composable (Modifier) -> Unit,
+) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // The positioner anchors the popup at the pill's top, so vertically the card starts on the
+    // pill. Horizontally the popup's window and the app's window need not share an origin: take
+    // the pill's left relative to the morph area on screen, measured once the popup is laid out
+    // (the popup stays invisible until then, a frame at most).
+    val frame = remember(pillBounds) { android.graphics.Rect().also { view.getWindowVisibleDisplayFrame(it) } }
+    val shadowPx = with(density) { MenuShadowRoom.roundToPx() }
+    val openWidthPx = with(density) {
+        chatMenuOpenWidthPx(frame.width(), MenuSideMargin.roundToPx(), MenuMaxWidth.roundToPx())
+    }
+    val popupWidthPx = openWidthPx + 2 * shadowPx
+    var morphScreenLeft by remember { mutableStateOf<Float?>(null) }
+    val pillLeft = morphScreenLeft?.let { Math.round(pillScreenLeft - it) } ?: 0
+    val pillWidth = Math.round(pillBounds.width)
+    val pillHeight = Math.round(pillBounds.height)
+    val maxHeight = remember(frame, pillBounds, floorPx) {
+        with(density) {
+            menuMaxHeightPx(
+                windowHeightPx = frame.height(),
+                anchorBottomPx = Math.round(pillBounds.top),
+                edgeMarginPx = MenuEdgeMargin.roundToPx(),
+                floorPx = floorPx,
+                floorGapPx = MenuComposerGap.roundToPx(),
+            ).toDp() + MenuShadowRoom
+        }
+    }
+    // Long titles end in an ellipsis in the header: then the details repeat the full title.
+    val titleStyle = MaterialTheme.typography.titleSmall
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val titleCut = remember(menu.title, openWidthPx, titleStyle) {
+        val room = openWidthPx - with(density) { HeaderChromeWidth.roundToPx() }
+        measurer.measure(
+            menu.title, titleStyle, maxLines = 1,
+            constraints = androidx.compose.ui.unit.Constraints(maxWidth = room.coerceAtLeast(1)),
+        ).hasVisualOverflow
+    }
+    val positioner = remember(shadowPx) {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect,
+                windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                popupContentSize: androidx.compose.ui.unit.IntSize,
+            ) = androidx.compose.ui.unit.IntOffset(
+                (windowSize.width - popupContentSize.width) / 2,
+                anchorBounds.top - shadowPx,
+            )
+        }
+    }
+    androidx.compose.ui.window.Popup(
+        popupPositionProvider = positioner,
+        onDismissRequest = { onOpenChange(false) },
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+    ) {
+        // verticalScroll clips its content exactly along the scroll axis: the padding inside it
+        // is the cards' shadow room (see the chat-menu-above-composer fix).
+        Column(
+            Modifier
+                .graphicsLayer { alpha = if (morphScreenLeft == null) 0f else 1f }
+                .width(with(density) { popupWidthPx.toDp() })
+                .heightIn(max = maxHeight)
+                .testTag(ChatMenuScrollTag)
+                .verticalScroll(rememberScrollState())
+                .padding(MenuShadowRoom),
+        ) {
+            ChatMenuMorph(
+                modifier = Modifier.onGloballyPositioned { morphScreenLeft = it.positionOnScreen().x },
+                morph = morph,
+                pillLeft = pillLeft,
+                pillWidth = pillWidth,
+                pillHeight = pillHeight,
+                card = {
+                    MorphDetailsCard(morph, pillHeight) {
+                        header(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 44.dp)
+                                .clickable(onClickLabel = "Close chat menu", role = Role.Button) { onOpenChange(false) }
+                                .semantics { contentDescription = "Close chat menu" },
+                        )
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer { alpha = morphPhase(morph, 0.35f, 1f) }
+                                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                        ) {
+                            if (titleCut) {
+                                Text(
+                                    menu.title, style = titleStyle, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
+                            listOfNotNull(
+                                menu.folderPath?.let { Icons.Rounded.Folder to it },
+                                menu.branchLine?.let { Icons.Rounded.AltRoute to it },
+                                menu.model?.let { Icons.Rounded.AutoAwesome to it },
+                                menu.contextLine?.let { Icons.Rounded.EditNote to it },
+                            ).forEach { (icon, text) -> MenuDetailRow(icon, text) }
+                            menu.beads.forEach { bead ->
+                                MenuDetailRow(
+                                    HermesIcons.Bead,
+                                    bead.id + (bead.status?.let { " (${it.replace('_', ' ')})" } ?: "") + (bead.title?.let { " · $it" } ?: ""),
+                                    dim = bead.closed,
+                                )
+                            }
+                        }
+                    }
+                },
+                actions = { MorphActionsCard(menu, onOpenChange) },
+            )
+        }
+    }
+}
+
+/** Lays out the morph: the details card at its lerped box, the actions card sliding out under it. */
+@Composable
+private fun ChatMenuMorph(
+    modifier: Modifier,
+    morph: Float,
+    pillLeft: Int,
+    pillWidth: Int,
+    pillHeight: Int,
+    card: @Composable () -> Unit,
+    actions: @Composable () -> Unit,
+) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val gapPx = with(density) { MenuCardGap.roundToPx() }
+    val slidePx = with(density) { ActionsSlide.toPx() }
+    Layout(content = { card(); actions() }, modifier = modifier) { measurables, constraints ->
+        val openWidth = constraints.maxWidth
+        val box = morphCardBox(morph, pillLeft, pillWidth, openWidth)
+        // The layout is as tall as the open menu from the first frame: the popup's window resizes
+        // a frame or more behind its content, and a growing popup clipped the growing card to the
+        // pill's height until the window caught up. Only the drawn cards move inside it.
+        val openCardHeight = measurables[0].maxIntrinsicHeight(openWidth)
+        val cardHeight = morphCardHeight(morph, pillHeight, openCardHeight)
+        val cardPlaceable = measurables[0].measure(androidx.compose.ui.unit.Constraints.fixed(box.width, cardHeight))
+        val actionsPlaceable = measurables[1].measure(androidx.compose.ui.unit.Constraints.fixedWidth(openWidth).copy(maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+        val shown = morph.coerceIn(0f, 1f)
+        val slide = morphPhase(morph, 0.25f, 0.75f)
+        val height = maxOf(openCardHeight, cardHeight) + gapPx + actionsPlaceable.height
+        layout(openWidth, height) {
+            // Placed first so it draws under the details card it slides out from.
+            actionsPlaceable.placeWithLayer(0, cardPlaceable.height + gapPx) {
+                alpha = slide
+                translationY = -(1f - shown) * slidePx
+                scaleY = 0.6f + 0.4f * shown
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+            }
+            cardPlaceable.place(box.left, 0)
+        }
+    }
+}
+
+/**
+ * The details card: the pill's surface at the size [ChatMenuMorph] gives it (from the pill's to
+ * its content's height). Its content keeps its natural height and is clipped to the card.
+ */
+@Composable
+private fun MorphDetailsCard(morph: Float, pillHeightPx: Int, content: @Composable () -> Unit) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val pillRadius = with(density) { (pillHeightPx / 2f).toDp() }
+    val t = morph.coerceIn(0f, 1f)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(
+        topStart = androidx.compose.ui.unit.lerp(pillRadius, MenuOuterCorner, t),
+        topEnd = androidx.compose.ui.unit.lerp(pillRadius, MenuOuterCorner, t),
+        bottomEnd = androidx.compose.ui.unit.lerp(pillRadius, MenuInnerCorner, t),
+        bottomStart = androidx.compose.ui.unit.lerp(pillRadius, MenuInnerCorner, t),
+    )
+    val border = com.ryderdavid.hermes.ui.components.floatingChromeBorder()
+    Box(
+        Modifier
+            .testTag(ChatMenuDetailsTag)
+            .shadow(androidx.compose.ui.unit.lerp(com.ryderdavid.hermes.ui.components.floatingChromeShadow(), MenuCardShadow, t), shape)
+            .clip(shape)
+            .background(com.ryderdavid.hermes.ui.components.floatingChromeColor())
+            .border(border, shape)
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                // A fixed height from the morph; unbounded (intrinsics) reports the content's.
+                val height = if (constraints.hasBoundedHeight) constraints.maxHeight else placeable.height
+                layout(placeable.width, height) { placeable.place(0, 0) }
+            },
+    ) {
+        Column { content() }
+    }
+}
+
+@Composable
+private fun MorphActionsCard(menu: ChatMenuModel, onOpenChange: (Boolean) -> Unit) {
+    Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(
+            topStart = MenuInnerCorner, topEnd = MenuInnerCorner, bottomEnd = MenuOuterCorner, bottomStart = MenuOuterCorner,
+        ),
+        color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
+        shadowElevation = MenuCardShadow,
+        border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
+        modifier = Modifier.testTag(ChatMenuActionsTag),
+    ) {
+        Column(Modifier.padding(4.dp)) {
+            val items = buildList {
+                add(Triple("New chat", Icons.Rounded.EditNote, menu.onNewChat))
+                menu.onRename?.let { add(Triple("Rename", Icons.Rounded.DriveFileRenameOutline, it)) }
+                add(Triple("Refresh", Icons.Rounded.Refresh, menu.onRefresh))
+                menu.onMapChat?.let { add(Triple("Map this chat", Icons.Rounded.AccountTree, it)) }
+                add(Triple("Share transcript", Icons.Rounded.Share, menu.onShare))
+                add(Triple("Insert server file", Icons.Rounded.FolderOpen, menu.onInsertFile))
+            }
+            items.forEachIndexed { i, (label, icon, action) ->
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    leadingIcon = { Icon(icon, null) },
+                    onClick = { onOpenChange(false); action() },
+                    shape = MenuDefaults.itemShape(i, items.size).shape,
+                )
+            }
+        }
+    }
+}
+
+/** The open menu keeps this much clear of the window's sides (mock C). */
+private val MenuSideMargin = 12.dp
+/** Widest the open menu gets (unfolded / tablet windows). */
+private val MenuMaxWidth = 560.dp
+/** Gap between the details and actions cards. */
+private val MenuCardGap = 4.dp
+/** How far up the actions card starts, tucked under the details card. */
+private val ActionsSlide = 24.dp
+private val MenuOuterCorner = 28.dp
+private val MenuInnerCorner = 8.dp
+/** Material menu elevation for the open cards (the pill floats at the chrome's 2dp). */
+private val MenuCardShadow = 3.dp
+/** Header width that is not the title: paddings, mark, spacers and chevron (6+30+8+4+18+10). */
+private val HeaderChromeWidth = 76.dp
+
 /** Test tag on the chat menu's scrolling column. */
 internal const val ChatMenuScrollTag = "chat-menu-scroll"
 internal const val ChatMenuDetailsTag = "chat-menu-details"
@@ -477,7 +774,7 @@ private fun ChatMenuContent(menu: ChatMenuModel, onOpenChange: (Boolean) -> Unit
                 ).forEach { (icon, text) -> MenuDetailRow(icon, text) }
                 menu.beads.forEach { bead ->
                     MenuDetailRow(
-                        Icons.Rounded.Token,
+                        HermesIcons.Bead,
                         bead.id + (bead.status?.let { " (${it.replace('_', ' ')})" } ?: "") + (bead.title?.let { " · $it" } ?: ""),
                         dim = bead.closed,
                     )
