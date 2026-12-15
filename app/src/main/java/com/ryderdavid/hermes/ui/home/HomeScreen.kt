@@ -125,6 +125,8 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
     val attention by workspace.attention.collectAsStateWithLifecycle()
     // Build offers waiting for the owner (dev-loop plugin; empty where the server has none).
     val offerCards by workspace.devLoop.cards.collectAsStateWithLifecycle()
+    // Everything merged to main since the build on this phone (one card, spec batched-app-delivery).
+    val pendingBuild by workspace.devLoop.pendingCard.collectAsStateWithLifecycle()
     val offerDevice = com.ryderdavid.hermes.ui.devloop.rememberOfferDevice()
     val running by workspace.runningChats.collectAsStateWithLifecycle()
     // Workers outlive the turn that started them: a chat whose reply is finished can still
@@ -246,15 +248,21 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     val waiting = attention.filter { it.request != null }.map { it.chatKey }.distinct().mapNotNull { workspace.chatByKey(it) }
                     val autopilots = attention.filter { it.autopilot != null }
                     val workersWaiting = workers.filter { (c, t) -> t.needsYouCount > 0 && c !in waiting }
-                    if (waiting.isNotEmpty() || workersWaiting.isNotEmpty() || offerCards.isNotEmpty() || autopilots.isNotEmpty()) {
+                    if (waiting.isNotEmpty() || workersWaiting.isNotEmpty() || offerCards.isNotEmpty() || autopilots.isNotEmpty() || pendingBuild != null) {
                         item(key = "attention") {
                             Column(column, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                SectionTitle("Needs you", count = attention.size + workersWaiting.sumOf { it.second.needsYouCount } + offerCards.size)
+                                SectionTitle("Needs you", count = attention.size + workersWaiting.sumOf { it.second.needsYouCount } + offerCards.size + (if (pendingBuild != null) 1 else 0))
                                 autopilots.forEach { a ->
                                     WorkerNeedsYou(
                                         title = a.title ?: "Autopilot",
                                         detail = com.ryderdavid.hermes.ui.chat.autopilotNeedLine(a.autopilot),
                                         onOpen = { onNavigate(ChatRoute(sessionId = a.sessionId)) },
+                                    )
+                                }
+                                pendingBuild?.let { state ->
+                                    com.ryderdavid.hermes.ui.devloop.PendingBuildCard(
+                                        state, workspace.devLoop, offerDevice,
+                                        onWrapUp = { prompt -> onNavigate(ChatRoute(kickoff = com.ryderdavid.hermes.data.extensions.Kickoffs.put(prompt))) },
                                     )
                                 }
                                 offerCards.forEach { card ->

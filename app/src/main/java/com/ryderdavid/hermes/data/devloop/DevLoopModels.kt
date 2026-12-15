@@ -7,7 +7,6 @@ import com.ryderdavid.hermes.core.json.double
 import com.ryderdavid.hermes.core.json.long
 import com.ryderdavid.hermes.core.json.str
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 /*
  * The dev-loop plugin (ours, `~/Code/HomeAgentic/hermes-dev-loop`, contract in its docs/CLIENT.md):
@@ -45,6 +44,10 @@ enum class OfferState(val wire: String, val label: String) {
     }
 }
 
+/** One card in a pending build's offer (`cards` of the offer). */
+@Immutable
+data class OfferCardRef(val card: String, val bead: String?, val title: String)
+
 /** One app build offer (`GET /offers`). */
 @Immutable
 data class DevOffer(
@@ -64,6 +67,10 @@ data class DevOffer(
     val decidedBy: String?,
     val note: String?,
     val dryRun: Boolean,
+    /** A pending build's offer: the cards (and beads) among its changes. */
+    val cards: List<OfferCardRef> = emptyList(),
+    /** A pending build's offer: the `main` commit it was built from. */
+    val main: String? = null,
 ) {
     val shortCommit: String? get() = commit?.take(10)
 
@@ -82,7 +89,7 @@ data class DevOffer(
                 commit = o.str("commit"),
                 tag = o.str("tag"),
                 summary = o.str("summary").orEmpty(),
-                changes = o.arrAt("changes")?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.takeIf(String::isNotBlank) }.orEmpty(),
+                changes = o.arrAt("changes").strings(),
                 sha256 = sha,
                 size = o.long("size"),
                 createdAt = o.double("created_at"),
@@ -90,6 +97,12 @@ data class DevOffer(
                 decidedBy = o.str("decided_by"),
                 note = o.str("note"),
                 dryRun = o.bool("dry_run") ?: false,
+                cards = o.arrAt("cards")?.mapNotNull { e ->
+                    val c = e as? JsonObject ?: return@mapNotNull null
+                    val card = c.str("card") ?: return@mapNotNull null
+                    OfferCardRef(card, c.str("bead"), c.str("title") ?: card)
+                }.orEmpty(),
+                main = o.str("main"),
             )
         }
 

@@ -226,7 +226,7 @@ class Workspace(
         scope.launch {
             runCatching { androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentStateFlow }.getOrNull()
                 ?.map { it.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) }?.distinctUntilChanged()
-                ?.collect { front -> if (front) devLoop.refreshOffers() }
+                ?.collect { front -> if (front) { devLoop.refreshOffers(); devLoop.refreshPending() } }
         }
         // Autopilot cards are read on a timer while the app is in front (and once when it returns).
         scope.launch {

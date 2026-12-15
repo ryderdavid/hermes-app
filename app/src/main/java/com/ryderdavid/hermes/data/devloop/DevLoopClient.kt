@@ -30,6 +30,10 @@ interface DevLoopSource {
     suspend fun refuse(offerId: String, by: String): DevOffer
     /** Streams an approved offer's APK to [target]; returns the server's `X-Content-SHA256`. */
     suspend fun downloadApk(offerId: String, target: File): String?
+    /** `GET /pending`: everything on `main` since the approved build, and the latest build. */
+    suspend fun pending(): PendingBuild
+    /** `POST /pending/build` (Build and install): the started build, or null when one already runs (409). */
+    suspend fun startBuild(by: String): BuildRun?
 }
 
 /**
@@ -77,6 +81,16 @@ class DevLoopClient(private val http: DashboardRequester, private val downloader
 
     override suspend fun downloadApk(offerId: String, target: File): String? =
         downloader.download("$BASE/offers/${seg(offerId)}/apk", target)
+
+    override suspend fun pending(): PendingBuild =
+        PendingBuild.parse(get("pending")) ?: throw HttpException(502, "dev-loop: pending has no main commit")
+
+    override suspend fun startBuild(by: String): BuildRun? = try {
+        post("pending/build", buildJsonObject { put("by", by) }).objAt("build")?.let(BuildRun::parse)
+            ?: throw HttpException(502, "dev-loop: no build in the answer")
+    } catch (e: HttpException) {
+        if (e.code == 409) null else throw e
+    }
 
     companion object {
         const val BASE = "plugins/dev-loop"

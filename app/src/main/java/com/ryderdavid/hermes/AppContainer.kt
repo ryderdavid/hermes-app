@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
@@ -30,6 +31,7 @@ class AppContainer(val context: Context) {
     init { com.ryderdavid.hermes.data.autopilot.AutopilotLinks.installed = com.ryderdavid.hermes.data.autopilot.SharedPrefsAutopilotLinkStore(context) }
     init { com.ryderdavid.hermes.data.models.ModelPins.installed = com.ryderdavid.hermes.data.models.SharedPrefsModelPinStore(context) }
     init { com.ryderdavid.hermes.data.projects.ProjectFavorites.installed = com.ryderdavid.hermes.data.projects.SharedPrefsProjectFavoriteStore(context) }
+    init { com.ryderdavid.hermes.data.devloop.PendingBuildMemories.installed = com.ryderdavid.hermes.data.devloop.SharedPrefsPendingBuildMemory(context) }
     /** Chats branched on this phone: which chat each came from. */
     val branchLinks = com.ryderdavid.hermes.data.chat.BranchLinks(context)
     /** Packs of starters, reply actions and link rules, and which of them are on. */
@@ -70,6 +72,12 @@ class AppContainer(val context: Context) {
         // Attach before publishing: publishing recomposes the UI, which can
         // cancel the caller's coroutine before anything after it runs.
         notifier.attach(ws)
+        // A pending build that ends off screen: the updates channel that once carried self-build news.
+        ws.scope.launch {
+            ws.devLoop.buildNotices.collect { n ->
+                serverNotices.post(com.ryderdavid.hermes.data.push.ServerNotice("dev-loop:pending-build", n.title, n.body))
+            }
+        }
         _workspace.value = ws
         withContext(NonCancellable) { connections.setLast(connectionId) }
         ws

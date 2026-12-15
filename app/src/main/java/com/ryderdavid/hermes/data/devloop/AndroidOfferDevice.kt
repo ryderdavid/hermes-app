@@ -19,6 +19,9 @@ class AndroidOfferDevice(context: Context) : OfferDevice {
     override fun archivePackage(file: File): String? =
         runCatching { app.packageManager.getPackageArchiveInfo(file.path, 0)?.packageName }.getOrNull()
 
+    override fun installedVersionCode(packageName: String): Long? =
+        runCatching { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(app.packageManager.getPackageInfo(packageName, 0)) }.getOrNull()
+
     override fun launchInstaller(file: File) {
         val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
         val intent = Intent(Intent.ACTION_VIEW)
