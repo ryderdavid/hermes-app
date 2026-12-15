@@ -20,6 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import com.ryderdavid.hermes.data.kanban.requester
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import com.ryderdavid.hermes.core.network.SocketState
@@ -57,12 +59,58 @@ class ChatViewModel(
     /** The chat's working folder (its project's path); null outside a project. */
     val folderPath: StateFlow<String?> = _folderPath.asStateFlow()
 
+    private val kanbanTasks = MutableStateFlow<List<String>>(emptyList())
+
+    /** Kanban cards this chat launched; their linked beads count as the chat's. */
+    fun setKanbanTasks(taskIds: List<String>) { kanbanTasks.value = taskIds.distinct() }
+
+    private val _work = MutableStateFlow(com.ryderdavid.hermes.data.chat.ChatWorkContext())
+    /** Branch / worktree and claimed beads, for the title pill (chat-title-context-pill). */
+    val work: StateFlow<com.ryderdavid.hermes.data.chat.ChatWorkContext> = _work.asStateFlow()
+
     init {
         viewModelScope.launch {
             chat.map { it.sessionId }.distinctUntilChanged().collect { sid ->
                 _folderPath.value = runCatching { workspace.projectPathFor(sid, controller.projectId) }.getOrNull()
             }
         }
+        viewModelScope.launch {
+            // Re-read when the folder or the chat's tool calls change, and when a turn ends
+            // (a claim may have closed); a running turn's tool stream is not re-read per event.
+            kotlinx.coroutines.flow.combine(
+                folderPath,
+                chat.map { it.running }.distinctUntilChanged(),
+                chat.map { s -> s.items.filterIsInstance<TranscriptItem.Tools>().sumOf { it.tools.size } }.distinctUntilChanged(),
+                kanbanTasks,
+            ) { folder, running, _, tasks -> Triple(folder, running, tasks) }
+                .collectLatest { (folder, running, tasks) ->
+                    if (running) kotlinx.coroutines.delay(WorkContextRunningDebounceMs)
+                    loadWorkContext(folder, tasks)
+                }
+        }
+    }
+
+    private val beadsSource: com.ryderdavid.hermes.data.kanban.BeadsSource by lazy {
+        com.ryderdavid.hermes.data.kanban.BeadsBridgeClient(workspace.dashboard.requester())
+    }
+
+    private suspend fun loadWorkContext(folder: String?, kanbanTaskIds: List<String>) {
+        val tools = chat.value.items.filterIsInstance<TranscriptItem.Tools>().flatMap { it.tools }
+        val worktree = folder?.let { f ->
+            val trees = runCatching {
+                com.ryderdavid.hermes.data.chat.parseWorktrees(workspace.dashboard.request("GET", "git/worktrees", mapOf("path" to f)))
+            }.getOrDefault(emptyList())
+            com.ryderdavid.hermes.data.chat.pickWorktree(trees, com.ryderdavid.hermes.data.chat.worktreeMentions(tools, f), f)
+        }
+        val claimed = com.ryderdavid.hermes.data.chat.claimedBeadIds(tools)
+        val fromCards = kanbanTaskIds.mapNotNull { task ->
+            (runCatching { beadsSource.cardBead(task) }.getOrNull() as? com.ryderdavid.hermes.data.kanban.CardBeadLookup.Linked)?.bead?.link?.beadId
+        }
+        val beads = (claimed + fromCards).distinct().map { id ->
+            val detail = runCatching { beadsSource.beadDetail(id) }.getOrNull()
+            com.ryderdavid.hermes.data.chat.ChatBead(id, detail?.title?.takeIf { it != id }, detail?.status)
+        }
+        _work.value = com.ryderdavid.hermes.data.chat.ChatWorkContext(worktree, beads)
     }
 
     private val _composer = MutableStateFlow(ComposerState())
@@ -156,3 +204,6 @@ internal suspend fun loadAttachmentsFromUris(
     }
     return added to error
 }
+
+/** While a turn runs, wait this long after the last tool call before re-reading the work context. */
+private const val WorkContextRunningDebounceMs = 1500L

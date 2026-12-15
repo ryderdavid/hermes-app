@@ -6,38 +6,47 @@ enum class ConnectionWord { Connecting, Reconnecting, Disconnected }
 /** One piece of the chat header's second line, in display order. */
 sealed interface MetaSegment {
     data class Folder(val name: String) : MetaSegment
-    data class Working(val elapsed: String) : MetaSegment
-    data class Model(val label: String) : MetaSegment
-    data class ContextLeft(val percentLeft: Int, val warm: Boolean) : MetaSegment
+
+    /** The git branch the chat works on; [worktree] when it is a linked worktree, not the main tree. */
+    data class Branch(val name: String, val worktree: Boolean) : MetaSegment
+
+    /** Beads the chat claimed that are still open. */
+    data class Beads(val ids: List<String>) : MetaSegment {
+        val label: String get() = if (ids.size <= 1) ids.firstOrNull().orEmpty() else "${ids.first()} +${ids.size - 1}"
+    }
+
     data class Connection(val word: ConnectionWord) : MetaSegment
 }
 
-/** Above this share of context used, "N% left" takes the warning colour. */
-internal const val WarmContextUsed = 80
-
 /**
- * The chat header's second line. At rest: folder · model · context left. While a turn runs,
- * Working replaces the folder. With a connection problem, its word replaces the model and
- * context. Absent values are skipped.
+ * The chat header's second line (chat-title-context-pill): folder · branch · beads. The model,
+ * the context share and the working timer live in the composer and the timeline, not here. With
+ * a connection problem, its word comes first and only the folder follows. Absent values are skipped.
  */
 internal fun chatHeaderMeta(
     connection: ConnectionWord?,
-    running: Boolean,
-    elapsed: String,
     folder: String?,
-    model: String?,
-    contextUsed: Long?,
-    contextMax: Long?,
+    branch: MetaSegment.Branch?,
+    beads: List<String>,
 ): List<MetaSegment> {
     val folderSeg = folder?.takeIf { it.isNotBlank() }?.let { MetaSegment.Folder(it) }
     if (connection != null) return listOfNotNull(MetaSegment.Connection(connection), folderSeg)
-    val ctx = if (contextUsed != null && contextMax != null && contextMax > 0) {
-        val used = (contextUsed * 100 / contextMax).toInt().coerceIn(0, 100)
-        MetaSegment.ContextLeft(100 - used, used > WarmContextUsed)
-    } else null
-    val modelSeg = model?.takeIf { it.isNotBlank() }?.let { MetaSegment.Model(it) }
-    val lead = if (running) MetaSegment.Working(elapsed) else folderSeg
-    return listOfNotNull(lead, modelSeg, ctx)
+    return listOfNotNull(folderSeg, branch, beads.takeIf { it.isNotEmpty() }?.let { MetaSegment.Beads(it) })
+}
+
+/** Share of context left, 0..100; null when the chat has not reported it. */
+internal fun contextPercentLeft(used: Long?, max: Long?): Int? {
+    if (used == null || max == null || max <= 0) return null
+    return 100 - (used * 100 / max).toInt().coerceIn(0, 100)
+}
+
+/** The model pill's context ring colour tier (Option 4). */
+enum class RingTier { Primary, Warning, Error }
+
+internal fun contextRingTier(percentLeft: Int): RingTier = when {
+    percentLeft <= 10 -> RingTier.Error
+    percentLeft <= 25 -> RingTier.Warning
+    else -> RingTier.Primary
 }
 
 /** The folder name shown for a project path: its last segment. */
@@ -46,6 +55,20 @@ internal fun folderLabel(path: String?): String? =
 
 /** Target chevron rotation in degrees for the centered chat title pill. */
 internal fun titlePillChevronRotation(menuOpen: Boolean): Float = if (menuOpen) 180f else 0f
+
+/** What a tap on the title pill does. */
+enum class TitlePillTap { Close, Open, HideKeyboardThenOpen }
+
+/** With the keyboard up, the menu waits for it to close (else it is placed over the pill). */
+internal fun titlePillTap(menuOpen: Boolean, imeVisible: Boolean): TitlePillTap = when {
+    menuOpen -> TitlePillTap.Close
+    imeVisible -> TitlePillTap.HideKeyboardThenOpen
+    else -> TitlePillTap.Open
+}
+
+/** The tallest the chat menu may be and still fit below its anchor, never under 160px. */
+internal fun menuMaxHeightPx(windowBottomPx: Int, anchorBottomPx: Int, edgeMarginPx: Int): Int =
+    (windowBottomPx - anchorBottomPx - edgeMarginPx).coerceAtLeast(160)
 
 /** Combined badge count shown on the always-visible top-bar Threads button. */
 internal fun threadsBadgeCount(branchCount: Int, activeWorkerCount: Int, kanbanCount: Int): Int =

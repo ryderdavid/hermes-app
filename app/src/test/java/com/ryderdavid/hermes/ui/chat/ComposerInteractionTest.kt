@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.input.TextFieldValue
@@ -148,5 +149,55 @@ class ComposerInteractionTest {
 
         composeRule.onNodeWithContentDescription("Send").assertIsDisplayed().performClick()
         assertTrue(sent)
+    }
+
+    private fun usage(pct: Double) = com.ryderdavid.hermes.data.usage.ProviderUsage(
+        id = "google", name = "Google", usedPercent = pct,
+        status = com.ryderdavid.hermes.data.usage.UsageThreshold.fromUsedPercent(pct),
+    )
+
+    private fun pill(usedPct: Double?, ctxLeft: Int?, onOpen: () -> Unit = {}) {
+        composeRule.setContent {
+            MaterialTheme {
+                Composer(
+                    text = TextFieldValue(), onTextChange = {}, attachments = emptyList(), attaching = false,
+                    running = false, canSend = false, sendOnEnter = false,
+                    modelLabel = "Opus 5.5", modelProvider = "anthropic",
+                    onSend = {}, onStop = {}, onPickImages = {}, onPickFiles = {}, onRemoveAttachment = {},
+                    onOpenModels = onOpen,
+                    subscriptionUsage = usedPct?.let { usage(it) },
+                    contextPercentLeft = ctxLeft,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun healthyUsageShowsRingButNoCapDot() {
+        pill(usedPct = 42.0, ctxLeft = 66)
+        composeRule.onNodeWithTag("context-ring", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("cap-dot-warning", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("cap-dot-error", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun nearCapShowsWarningDotAndCriticalShowsErrorDot() {
+        pill(usedPct = 82.0, ctxLeft = 66)
+        composeRule.onNodeWithTag("cap-dot-warning", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun criticalCapShowsErrorDotAndPillStillOpensModels() {
+        var opened = 0
+        pill(usedPct = 94.0, ctxLeft = 18, onOpen = { opened++ })
+        composeRule.onNodeWithTag("cap-dot-error", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("Opus 5.5").performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun noContextReportedDrawsNoRing() {
+        pill(usedPct = null, ctxLeft = null)
+        composeRule.onNodeWithTag("context-ring", useUnmergedTree = true).assertDoesNotExist()
     }
 }

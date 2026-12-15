@@ -1,5 +1,8 @@
 package com.ryderdavid.hermes.ui.chat
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.testTag
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -116,6 +119,8 @@ fun Composer(
     launcher: Boolean = false,
     placeholder: String = "Message Hermes",
     subscriptionUsage: com.ryderdavid.hermes.data.usage.ProviderUsage? = null,
+    /** Share of the chat's context left (0..100), drawn as the ring around the provider icon. */
+    contextPercentLeft: Int? = null,
     visualMode: Boolean? = null,
     onToggleVisualMode: (() -> Unit)? = null,
 ) {
@@ -338,7 +343,7 @@ fun Composer(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Box(Modifier.weight(1f, fill = false)) {
-                            ModelPill(modelLabel, modelProvider, compact = onOpenStarters != null || visualMode != null, subscriptionUsage = subscriptionUsage, onOpenModels = onOpenModels)
+                            ModelPill(modelLabel, modelProvider, compact = onOpenStarters != null || visualMode != null, subscriptionUsage = subscriptionUsage, contextPercentLeft = contextPercentLeft, onOpenModels = onOpenModels)
                         }
                         if (visualMode != null && onToggleVisualMode != null) {
                             VisualModePill(enabled = visualMode, onClick = onToggleVisualMode)
@@ -401,84 +406,88 @@ private fun VisualModePill(
     }
 }
 
-/** The model pill: "<short model> (default)" with its provider icon, optional bottom usage hairline, and inline cap countdown. */
+/**
+ * The model pill (Option 4, OpenDesign `model-pill-option-4-hybrid`): the provider icon inside a
+ * micro ring showing context left, the short model name, and a cap dot after it that appears only
+ * from 75% subscription use (warning; error from 90%). No usage bar; the picker has the details.
+ */
 @Composable
 private fun ModelPill(
     modelLabel: String?,
     modelProvider: String?,
     compact: Boolean,
     subscriptionUsage: com.ryderdavid.hermes.data.usage.ProviderUsage? = null,
+    contextPercentLeft: Int? = null,
     onOpenModels: () -> Unit,
 ) {
-    val capLabel = subscriptionUsage?.let { com.ryderdavid.hermes.data.usage.formatPillCapLabel(it) }
-    val hairlineColor = subscriptionUsage?.let { usage ->
-        when (usage.effectiveStatus) {
-            com.ryderdavid.hermes.data.usage.UsageThreshold.Healthy -> MaterialTheme.colorScheme.primary
-            com.ryderdavid.hermes.data.usage.UsageThreshold.Watch -> com.ryderdavid.hermes.ui.theme.LocalHermesColors.current.warning
-            com.ryderdavid.hermes.data.usage.UsageThreshold.NearCap,
-            com.ryderdavid.hermes.data.usage.UsageThreshold.Exhausted,
-            -> MaterialTheme.colorScheme.error
-        }
-    }
+    val warning = com.ryderdavid.hermes.ui.theme.LocalHermesColors.current.warning
+    val dot = com.ryderdavid.hermes.data.chat.capDotTier(subscriptionUsage)
+    val label = modelLabel ?: "Default model"
+    val mark = " (default)"
+    val name = label.removeSuffix(mark)
+    val spoken = buildList {
+        add("Model $name")
+        contextPercentLeft?.let { add("$it percent of context left") }
+        subscriptionUsage?.takeIf { dot != null }?.let { add("${it.effectiveRemainingInt} percent of plan left") }
+    }.joinToString(", ")
     Surface(
         onClick = onOpenModels,
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        modifier = Modifier.heightIn(min = 40.dp),
+        modifier = Modifier
+            .heightIn(min = 40.dp)
+            .semantics(mergeDescendants = true) { contentDescription = spoken },
     ) {
-        Box(
-            Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max),
-            contentAlignment = Alignment.Center,
+        Row(
+            Modifier.padding(start = 7.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ProviderIcon(modelProvider, modelLabel, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.size(6.dp))
-                val label = modelLabel ?: "Default model"
-                val mark = " (default)"
-                val name = label.removeSuffix(mark)
-                // Weighted so that, when the pill itself is squeezed, the label gives way and the chevron stays.
-                Row(Modifier.weight(1f, fill = false).widthIn(max = if (compact) 132.dp else 180.dp)) {
-                    Text(
-                        name,
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (name != label && capLabel == null) {
-                        Text(mark, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+                if (contextPercentLeft != null) {
+                    val ring = when (contextRingTier(contextPercentLeft)) {
+                        RingTier.Primary -> MaterialTheme.colorScheme.primary
+                        RingTier.Warning -> warning
+                        RingTier.Error -> MaterialTheme.colorScheme.error
+                    }
+                    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                    androidx.compose.foundation.Canvas(Modifier.matchParentSize().testTag("context-ring")) {
+                        val w = 1.8.dp.toPx()
+                        val inset = androidx.compose.ui.geometry.Offset(w / 2, w / 2)
+                        val arc = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
+                        drawArc(track, 0f, 360f, false, inset, arc, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+                        drawArc(
+                            ring, -90f, 360f * contextPercentLeft / 100f, false, inset, arc,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                        )
                     }
                 }
-                if (capLabel != null) {
-                    Spacer(Modifier.size(6.dp))
-                    Text(
-                        capLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                        maxLines = 1,
-                    )
-                }
-                Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
+                ProviderIcon(modelProvider, modelLabel, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
             }
-            if (subscriptionUsage != null && hairlineColor != null) {
+            Spacer(Modifier.size(6.dp))
+            // Weighted so that, when the pill itself is squeezed, the label gives way and the chevron stays.
+            Row(Modifier.weight(1f, fill = false).widthIn(max = if (compact) 132.dp else 180.dp)) {
+                Text(
+                    name,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (name != label) {
+                    Text(mark, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+            }
+            if (dot != null) {
+                Spacer(Modifier.size(6.dp))
                 Box(
                     Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .height(3.5.dp)
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(subscriptionUsage.effectiveProgressFraction)
-                            .background(hairlineColor),
-                    )
-                }
+                        .size(7.dp)
+                        .testTag(if (dot == com.ryderdavid.hermes.data.chat.CapDot.Error) "cap-dot-error" else "cap-dot-warning")
+                        .background(if (dot == com.ryderdavid.hermes.data.chat.CapDot.Error) MaterialTheme.colorScheme.error else warning, CircleShape),
+                )
             }
+            Spacer(Modifier.size(2.dp))
+            Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
         }
     }
 }
