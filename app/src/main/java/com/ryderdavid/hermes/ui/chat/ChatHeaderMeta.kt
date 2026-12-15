@@ -1,5 +1,8 @@
 package com.ryderdavid.hermes.ui.chat
 
+import com.ryderdavid.hermes.core.model.Role
+import com.ryderdavid.hermes.core.model.TranscriptItem
+
 /** A connection problem the chat header spells out in words (floating-headers D4). */
 enum class ConnectionWord { Connecting, Reconnecting, Disconnected }
 
@@ -126,6 +129,19 @@ private fun lerpPx(a: Int, b: Int, p: Float): Int = Math.round(a + (b - a) * p)
 internal fun threadsBadgeCount(branchCount: Int, activeWorkerCount: Int, kanbanCount: Int): Int =
     branchCount.coerceAtLeast(0) + activeWorkerCount.coerceAtLeast(0) + kanbanCount.coerceAtLeast(0)
 
-/** Whether the Threads sheet can offer "Branch from last reply". */
-internal fun canBranchFromLastReply(canBranch: Boolean, running: Boolean, hasFinishedReply: Boolean): Boolean =
-    canBranch && !running && hasFinishedReply
+/**
+ * Whether the Threads sheet can offer "Branch from last reply". A busy chat can too: the branch
+ * waits for the turn to end (queued-branch); not while another branch is already pending.
+ */
+internal fun canBranchFromLastReply(canBranch: Boolean, branchPending: Boolean, hasFinishedReply: Boolean): Boolean =
+    canBranch && !branchPending && hasFinishedReply
+
+/**
+ * The reply a branch from "the last turn" pins: the newest finished reply, or while a turn
+ * runs, the newest finished reply before that turn's question (not a mid-turn interim message).
+ */
+internal fun lastTurnReply(items: List<TranscriptItem>, running: Boolean): TranscriptItem.Message? {
+    val upTo = if (running) items.indexOfLast { it is TranscriptItem.Message && it.role == Role.User } else items.size
+    if (upTo < 0) return null
+    return items.subList(0, upTo).lastOrNull { it is TranscriptItem.Message && it.role != Role.User && !it.streaming } as TranscriptItem.Message?
+}

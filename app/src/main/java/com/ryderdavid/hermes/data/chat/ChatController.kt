@@ -546,15 +546,18 @@ class ChatController(
     /**
      * Makes a new chat holding this one's history up to and including [item] (the whole chat
      * when [item] is null or its last reply). The gateway copies the history; this chat is
-     * left as it is. Throws with a message the UI can show.
+     * left as it is. A [pinned] branch (queued while the chat was busy) always cuts through
+     * [item], never the whole chat. Throws with a message the UI can show.
      */
-    suspend fun branch(item: TranscriptItem.Message?): BranchResult {
+    suspend fun branch(item: TranscriptItem.Message?, pinned: Boolean = false): BranchResult {
         val sid = _state.value.sessionId ?: throw IllegalStateException("Send a message before branching.")
-        var cutoff = branchCutoff(_state.value.items, item)
-        if (cutoff == BranchCutoff.NeedsRefresh && item != null) {
+        // A pinned reply may have been re-keyed by its stored row since it was pinned.
+        val at = if (pinned) pinnedReply(_state.value.items, item) ?: item else item
+        var cutoff = branchCutoff(_state.value.items, at, pinned)
+        if (cutoff == BranchCutoff.NeedsRefresh && at != null) {
             // A reply that streamed in this session has no stored id yet: find its row in saved history.
             val saved = HistoryMapper.map(historySource.rows(sid))
-            val row = saved.lastOrNull { it is TranscriptItem.Message && it.role == Role.Assistant && it.text == item.text }?.key?.toLongOrNull()
+            val row = saved.lastOrNull { it is TranscriptItem.Message && it.role == Role.Assistant && it.text == at.text }?.key?.let(::storedRowId)
             cutoff = row?.let { BranchCutoff.Through(it) } ?: throw IllegalStateException("This reply is not saved yet. Try again in a moment.")
         }
         val child = transport.branch((cutoff as? BranchCutoff.Through)?.rowId)

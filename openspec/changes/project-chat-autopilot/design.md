@@ -18,3 +18,17 @@
 ## Settled on the mock board (round 1)
 - Switch placement: composer pill (option A). All other recommendations approved as mocked.
 - Hide the composer microphone button for now, everywhere (chat and Home composers), to give the pills room. The owner has a different plan for voice; keep the voice code, just don't render the button.
+
+## Calls made while building (card t_98ef2a7c)
+- Which board counts as the project's: only a board scoped to the project or whose default folder is the project's folder (ProjectKanbanBoard steps 1-2); the active-board fallback does not show the pill - a worker there would not work in the project.
+- Where the chat → card link lives: on the phone (SharedPreferences, by server and session id), like branch links - stock Hermes has no field for it, and the session id is known right after the new chat binds.
+- Pill availability: only once the new chat has its session id - the link and the rename need it.
+- Workspace kind: not sent; the board's default applies (stock `workspace_kind=None` uses the board project's worktree when scoped).
+- Assignee: not sent; the board's default assignee applies.
+- How the chat shows steering notes: the request and later notes are shown as the owner's messages from the stored link; the card's own comments stay on the card screen.
+- How the steps advance: from the worker's heartbeat notes and run summaries (keywords for spec, bead, build/test, offer); steps never go backwards.
+- Calls in Ready to test: `metadata.calls` from the worker's completion, else the `Calls:` tail of its summary.
+- Stop: ends the active run and parks the card `blocked` with a fixed reason, so the chat tells a stop from a question; a reply resumes it (comment, then `ready`).
+- Send back: refuses the waiting offer, comments "Sent back after testing: ...", and re-opens the card (`ready`).
+- Needs you only for an offer still waiting and for `needs_input`; other blocks (failed checks) show their reason in the chat without Needs you, as the spec names only those two.
+- Polling: every 15 s while the app is in front, only cards not finished (done, stopped, or an answered offer).

@@ -64,14 +64,29 @@ internal fun trimLinks(links: List<BranchLink>, limit: Int = BranchLinks.MAX): L
 /**
  * The stored row id a branch should cut at, or null to copy the whole chat. Rows read from
  * history are keyed by their integer row id; a reply that streamed in this session is not,
- * and it can only be branched whole when it is the chat's last reply.
+ * and it can only be branched whole when it is the chat's last reply. A [pinned] reply (a branch
+ * queued while the chat was busy) always cuts at its own row: newer replies arrive before it fires.
  */
-internal fun branchCutoff(items: List<TranscriptItem>, item: TranscriptItem.Message?): BranchCutoff {
+internal fun branchCutoff(items: List<TranscriptItem>, item: TranscriptItem.Message?, pinned: Boolean = false): BranchCutoff {
     if (item == null) return BranchCutoff.Whole
     val last = items.lastOrNull { it is TranscriptItem.Message && it.role == Role.Assistant && !it.streaming }
-    if (last?.key == item.key) return BranchCutoff.Whole
-    val row = item.key.toLongOrNull()?.takeIf { it > 0 }
+    if (!pinned && last?.key == item.key) return BranchCutoff.Whole
+    val row = storedRowId(item.key)
     return if (row != null) BranchCutoff.Through(row) else BranchCutoff.NeedsRefresh
+}
+
+/** The stored message row id behind a transcript key (HistoryMapper keys rows "m-<id>"), or null for a live item. */
+internal fun storedRowId(key: String): Long? = key.removePrefix("m-").toLongOrNull()?.takeIf { it > 0 }
+
+/**
+ * The pinned reply as the transcript holds it now. A reply that streamed in this session is
+ * re-keyed by its stored row id when history replaces the transcript, so a pin that lost its
+ * key follows the newest finished reply with the same text.
+ */
+internal fun pinnedReply(items: List<TranscriptItem>, pin: TranscriptItem.Message?): TranscriptItem.Message? {
+    if (pin == null) return null
+    (items.firstOrNull { it.key == pin.key } as? TranscriptItem.Message)?.let { return it }
+    return items.lastOrNull { it is TranscriptItem.Message && it.role != Role.User && !it.streaming && it.text == pin.text } as TranscriptItem.Message?
 }
 
 internal sealed interface BranchCutoff {
