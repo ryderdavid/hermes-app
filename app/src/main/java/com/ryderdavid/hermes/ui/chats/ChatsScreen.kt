@@ -398,6 +398,8 @@ data class SessionRowStatus(
     val running: Boolean = false,
     /** Live without the solid Live pill: the fallback recent-activity rule. */
     val live: Boolean = false,
+    /** An Autopilot card's line for this chat (what it needs, or that it finished). */
+    val autopilotLine: String? = null,
 )
 
 /** A chat row, its status read from the workspace. */
@@ -416,11 +418,14 @@ fun SessionRow(
     val workspace = LocalWorkspace.current
     val activity by workspace.activity.collectAsStateWithLifecycle()
     val needsYou by workspace.needsYou.collectAsStateWithLifecycle()
+    val attention by workspace.attention.collectAsStateWithLifecycle()
     val reason = needsYou.reason(s.id)
     val status = SessionRowStatus(
         needsYou = reason,
         running = reason == null && activity.isWorking(s.id),
         live = activity.isLive(s.id, recentlyActive = s.isActive()),
+        autopilotLine = attention.firstOrNull { it.autopilot != null && it.sessionId == s.id }?.autopilot
+            ?.let { com.ryderdavid.hermes.ui.chat.autopilotNeedLine(it) },
     )
     SessionRowContent(
         s, shape, status, showQuestion, onOpen, onRename, onDelete, modifier, onMoveToSpace,
@@ -492,7 +497,8 @@ fun SessionRowContent(
                             Text(asked, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     } else {
-                        val rawSub = s.preview?.takeIf { it.isNotBlank() && it != s.title } ?: s.model
+                        val rawSub = status.autopilotLine
+                            ?: s.preview?.takeIf { it.isNotBlank() && it != s.title } ?: s.model
                         val sub = rawSub?.replace(Regex("""^\s*#{1,6}\s+"""), "")?.replace(Regex("""[*`]+"""), "")?.trim()
                         if (!sub.isNullOrBlank()) {
                             Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)

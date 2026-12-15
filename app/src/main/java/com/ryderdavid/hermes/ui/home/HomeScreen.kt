@@ -264,12 +264,20 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     }
                     // Chats that wait on the person, each with its own request cards: the same
                     // cards the chat shows, so an answer given here is the answer given there.
-                    val waiting = attention.map { it.chatKey }.distinct().mapNotNull { workspace.chatByKey(it) }
+                    val waiting = attention.filter { it.request != null }.map { it.chatKey }.distinct().mapNotNull { workspace.chatByKey(it) }
+                    val autopilots = attention.filter { it.autopilot != null }
                     val workersWaiting = workers.filter { (c, t) -> t.needsYouCount > 0 && c !in waiting }
-                    if (waiting.isNotEmpty() || workersWaiting.isNotEmpty() || offerCards.isNotEmpty() || pendingBuild != null || questionChats.isNotEmpty()) {
+                    if (waiting.isNotEmpty() || workersWaiting.isNotEmpty() || offerCards.isNotEmpty() || autopilots.isNotEmpty() || pendingBuild != null || questionChats.isNotEmpty()) {
                         item(key = "attention") {
                             Column(column, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 SectionTitle("Needs you", count = attention.size + workersWaiting.sumOf { it.second.needsYouCount } + offerCards.size + (if (pendingBuild != null) 1 else 0) + questionChats.size)
+                                autopilots.forEach { a ->
+                                    WorkerNeedsYou(
+                                        title = a.title ?: "Autopilot",
+                                        detail = com.ryderdavid.hermes.ui.chat.autopilotNeedLine(a.autopilot),
+                                        onOpen = { onNavigate(ChatRoute(sessionId = a.sessionId)) },
+                                    )
+                                }
                                 pendingBuild?.let { state ->
                                     com.ryderdavid.hermes.ui.devloop.PendingBuildCard(
                                         state, workspace.devLoop, offerDevice,
@@ -467,14 +475,8 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                             listening = listening,
                             folded = composerFolded,
                             onUnfold = { composerFolded = false },
-                            voiceInput = {
-                                DictationButton(
-                                    text = text,
-                                    onTextChange = { text = it },
-                                    onListeningChange = { listening = it; if (it) composerFolded = false },
-                                    onError = { scope.launch { snackbar.showSnackbar(it) } },
-                                )
-                            },
+                            // The mic is hidden for now (project-chat-autopilot): the owner has another
+                            // plan for voice. DictationButton stays; it just is not passed here.
                             onOpenStarters = if (starters.isNotEmpty()) { { starterForm = null; startersOpen = true } } else null,
                             launcher = true,
                             placeholder = "Ask anything or look something up…",

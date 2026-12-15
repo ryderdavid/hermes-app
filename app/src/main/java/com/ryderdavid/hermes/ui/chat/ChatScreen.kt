@@ -364,6 +364,17 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     val liveActivity by LocalWorkspace.current.activity.collectAsStateWithLifecycle()
     val offerCards by workspace.devLoop.cards.collectAsStateWithLifecycle()
     val offerDevice = com.ryderdavid.hermes.ui.devloop.rememberOfferDevice()
+    val autopilotCard by vm.autopilot.collectAsStateWithLifecycle()
+    val autopilotBoard by vm.autopilotBoard.collectAsStateWithLifecycle()
+    val autopilotArmed by vm.autopilotArmed.collectAsStateWithLifecycle()
+    val autopilotBusy by vm.autopilotBusy.collectAsStateWithLifecycle()
+    val autopilotOffered = com.ryderdavid.hermes.data.autopilot.Autopilot.offered(
+        projectId = vm.controller.projectId,
+        board = autopilotBoard?.slug,
+        hasMessages = state.items.isNotEmpty() || state.running,
+        linkedTask = autopilotCard?.link?.taskId,
+    ) && state.sessionId != null
+    LaunchedEffect(vm) { vm.autopilotErrors.collect { snackbar.showSnackbar(it) } }
     var chatMenuOpen by remember { mutableStateOf(false) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     var composerAreaPx by remember { mutableIntStateOf(0) }
@@ -400,17 +411,11 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
             folded = composerFolds(composerFolded, inWorkspace),
             onUnfold = { composerFolded = false },
             onOpenStarters = null,
-            voiceInput = {
-                DictationButton(
-                    text = text,
-                    onTextChange = onTextChange,
-                    onListeningChange = {
-                        listening = it
-                        if (it) composerFolded = false
-                    },
-                    onError = { scope.launch { snackbar.showSnackbar(it) } },
-                )
-            },
+            // The mic is hidden for now (project-chat-autopilot); DictationButton stays for later.
+            placeholder = if (autopilotCard != null) "Add a note for the worker" else "Message Hermes",
+            autopilot = if (autopilotOffered) autopilotArmed else null,
+            onToggleAutopilot = { haptics.confirm(); vm.toggleAutopilot() },
+            autopilotBoard = autopilotBoard?.name,
         )
     }
     val workspaceComposer: @Composable (Modifier) -> Unit = { modifier -> chatComposer(modifier, true) }
@@ -463,6 +468,34 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                     com.ryderdavid.hermes.ui.pluginui.LocalChatPluginContext provides pluginContext,
                 ) {
                 when {
+                    autopilotCard != null -> {
+                        val card = autopilotCard!!
+                        Column(
+                            Modifier
+                                .fillMaxSize()
+                                .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                                .padding(start = 16.dp, end = 16.dp, top = headerInset + 8.dp, bottom = chatListBottomPaddingDp(composerArea.value).dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            AutopilotThread(
+                                card = card,
+                                busy = autopilotBusy,
+                                offer = (card.phase as? com.ryderdavid.hermes.data.autopilot.AutopilotPhase.ReadyToTest)?.let { p -> offerCards.firstOrNull { it.offer.id == p.offerId } },
+                                onInstall = { haptics.confirm(); workspace.devLoop.approve(it.offer, offerDevice) },
+                                onOpenThread = {
+                                    onNavigate(
+                                        com.ryderdavid.hermes.ui.navigation.KanbanWorkerThreadRoute(
+                                            card.link.board, card.link.taskId, card.link.title, card.workerSession,
+                                        ),
+                                    )
+                                },
+                                onStop = { haptics.reject(); vm.stopAutopilot() },
+                                onAnswer = { haptics.confirm(); vm.answerAutopilot(it) },
+                                onSendBack = { haptics.confirm(); vm.sendBackAutopilot(it) },
+                                modifier = Modifier.widthIn(max = 840.dp),
+                            )
+                        }
+                    }
                     state.loadingHistory && state.items.isEmpty() -> Box(Modifier.padding(top = headerInset, bottom = composerArea)) { LoadingState() }
                     state.items.isEmpty() && !state.running -> Box(Modifier.padding(top = headerInset, bottom = composerArea)) {
                         EmptyChat(
