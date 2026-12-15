@@ -545,7 +545,8 @@ private fun ExpressiveFilterPill(
             checkedShape = CircleShape,
         ),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-        modifier = Modifier.semantics { contentDescription = "$label, $count" },
+        // 48dp floor (material-expressive-design: accessibility floors); the pill drew at 43dp.
+        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label, $count" },
     ) {
         if (leadingDot) {
             Box(
