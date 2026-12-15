@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DropdownMenuGroup
@@ -50,6 +51,7 @@ fun ServerMenuButton(onNavigate: (NavKey) -> Unit) {
     val connections by container.connections.connections.collectAsStateWithLifecycle(initialValue = emptyList())
     val socketState by workspace.socketState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var open by remember { mutableStateOf(false) }
     val healthy = socketState == SocketState.Ready
     Box {
@@ -72,7 +74,7 @@ fun ServerMenuButton(onNavigate: (NavKey) -> Unit) {
         // divider"). Two DropdownMenuGroups each drew their own surface and shadow with no spacing,
         // so they read as two cards stacked on each other.
         DropdownMenuPopup(expanded = open, onDismissRequest = { open = false }) {
-            val total = connections.size + 2
+            val total = connections.size + 3
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
                 connections.forEachIndexed { i, c ->
                     val selected = c.id == workspace.connection.id
@@ -91,6 +93,33 @@ fun ServerMenuButton(onNavigate: (NavKey) -> Unit) {
                     )
                 }
                 HorizontalDivider(Modifier.padding(MenuDefaults.HorizontalDividerPadding))
+                DropdownMenuItem(
+                    text = { Text("Restart gateway") },
+                    leadingIcon = { Icon(Icons.Rounded.Refresh, null) },
+                    onClick = {
+                        open = false
+                        val conn = workspace.connection
+                        scope.launch {
+                            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                runCatching {
+                                    val scheme = if (conn.useHttps) "https" else "http"
+                                    val url = "$scheme://${conn.host}:9141/ops/restart-gateway"
+                                    val req = okhttp3.Request.Builder()
+                                        .url(url)
+                                        .post(okhttp3.RequestBody.create(null, ByteArray(0)))
+                                        .build()
+                                    com.ryderdavid.hermes.core.network.Http.client.newCall(req).execute().use { it.isSuccessful }
+                                }.getOrDefault(false)
+                            }
+                            android.widget.Toast.makeText(
+                                context,
+                                if (ok) "Restarting Hermes gateway…" else "Host ops helper not reachable on :9141",
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
+                    shape = MenuDefaults.middleItemShape,
+                )
                 DropdownMenuItem(
                     text = { Text("Manage servers") },
                     leadingIcon = { Icon(Icons.Rounded.Tune, null) },
