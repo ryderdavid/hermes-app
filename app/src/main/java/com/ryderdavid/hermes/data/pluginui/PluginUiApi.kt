@@ -45,6 +45,15 @@ data class RichViewSummary(
 /** A saved, unsent edit of a canvas (`GET …/draft`). */
 data class AtlasDraft(val baseRevision: Int, val canvas: JsonObject)
 
+/** One OpenDesign project from `GET /api/plugins/open-design/projects`. */
+data class OpenDesignProject(
+    val id: String,
+    val title: String,
+    val designSystem: String?,
+    val updatedAt: String?,
+    val previewUrl: String?,
+)
+
 /** One mock-review board from the dashboard's list. [chatId] is the chat that made it, when it said. */
 data class MockReview(
     val reviewId: String,
@@ -114,6 +123,26 @@ class PluginUiApi(private val dashboard: DashboardApi, private val cacheScope: S
         fetch { dashboard.request("GET", "plugins/mock-review/reviews/${seg(reviewId)}/view", scoped = false) }.map { json ->
             ((json as JsonObject)["data_url"] as? JsonPrimitive)?.content?.takeIf { it.startsWith("data:text/html") }
                 ?: throw IllegalStateException("No preview for this board")
+        }
+
+    suspend fun openDesignProjects(): PluginFetch<List<OpenDesignProject>> =
+        fetch { dashboard.request("GET", "plugins/open-design/projects", scoped = false) }.map { json ->
+            val arr = (json as? JsonObject)?.get("projects") as? JsonArray ?: return@map emptyList()
+            arr.mapNotNull { el ->
+                val o = el as? JsonObject ?: return@mapNotNull null
+                val id = (o["id"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val title = (o["title"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: id
+                val designSystem = (o["design_system"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() && it != "null" }
+                val updatedAt = (o["updated_at"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() && it != "null" }
+                val previewUrl = (o["preview_url"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() && it != "null" }
+                OpenDesignProject(id = id, title = title, designSystem = designSystem, updatedAt = updatedAt, previewUrl = previewUrl)
+            }
+        }
+
+    suspend fun openDesignPreview(projectId: String): PluginFetch<String> =
+        fetch { dashboard.request("GET", "plugins/open-design/projects/${seg(projectId)}/preview", scoped = false) }.map { json ->
+            ((json as JsonObject)["html"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("No HTML preview for this OpenDesign project")
         }
 
     private suspend fun fetch(block: suspend () -> JsonElement): PluginFetch<JsonElement> = try {

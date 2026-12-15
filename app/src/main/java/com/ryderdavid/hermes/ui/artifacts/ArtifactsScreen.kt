@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.ryderdavid.hermes.data.pluginui.AtlasCanvasSummary
 import com.ryderdavid.hermes.data.pluginui.MockReview
+import com.ryderdavid.hermes.data.pluginui.OpenDesignProject
 import com.ryderdavid.hermes.data.pluginui.PluginFetch
 import com.ryderdavid.hermes.data.pluginui.RichCard
 import com.ryderdavid.hermes.data.pluginui.RichViewSummary
@@ -67,6 +69,7 @@ import kotlinx.coroutines.launch
 
 enum class ArtifactFilter(val label: String) {
     All("All"),
+    Designs("Designs"),
     Canvases("Canvases"),
     RichCards("Rich Cards"),
     Reviews("Reviews"),
@@ -109,6 +112,14 @@ sealed interface ArtifactEntry {
         override val sourceLabel: String = "Mock Review"
         override val updatedAt: String? = review.updatedAt
     }
+
+    data class Design(val project: OpenDesignProject) : ArtifactEntry {
+        override val id: String = "opendesign:${project.id}"
+        override val title: String = project.title
+        override val subtitle: String = project.designSystem?.let { "OpenDesign · $it" } ?: "OpenDesign prototype"
+        override val sourceLabel: String = "OpenDesign"
+        override val updatedAt: String? = project.updatedAt
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -127,24 +138,36 @@ fun ArtifactsScreen(onNavigate: (NavKey) -> Unit) {
     var selectedCanvas by remember { mutableStateOf<AtlasCanvasSummary?>(null) }
     var selectedRichCard by remember { mutableStateOf<RichCard?>(null) }
     var selectedReview by remember { mutableStateOf<MockReview?>(null) }
-    var loadingRichId by remember { mutableStateOf<String?>(null) }
+    var selectedDesign by remember { mutableStateOf<Pair<OpenDesignProject, String>?>(null) }
+    var loadingId by remember { mutableStateOf<String?>(null) }
 
     suspend fun load(fresh: Boolean) {
-        val (canvases, views, reviews) = coroutineScope {
+        val (canvases, views, reviews, designs) = coroutineScope {
             val c = async { api.atlasCanvases() }
             val v = async { api.richViews() }
             val r = async { api.mockReviews(fresh = fresh) }
-            Triple(c.await(), v.await(), r.await())
+            val d = async { api.openDesignProjects() }
+            listOf(c.await(), v.await(), r.await(), d.await())
         }
+        @Suppress("UNCHECKED_CAST")
+        val canvasesFetch = canvases as PluginFetch<List<AtlasCanvasSummary>>
+        @Suppress("UNCHECKED_CAST")
+        val viewsFetch = views as PluginFetch<List<RichViewSummary>>
+        @Suppress("UNCHECKED_CAST")
+        val reviewsFetch = reviews as PluginFetch<List<MockReview>>
+        @Suppress("UNCHECKED_CAST")
+        val designsFetch = designs as PluginFetch<List<OpenDesignProject>>
+
         val combined = buildList {
-            if (canvases is PluginFetch.Ok) canvases.value.forEach { add(ArtifactEntry.Canvas(it)) }
-            if (views is PluginFetch.Ok) views.value.forEach { add(ArtifactEntry.Rich(it)) }
-            if (reviews is PluginFetch.Ok) reviews.value.forEach { add(ArtifactEntry.Review(it)) }
+            if (designsFetch is PluginFetch.Ok) designsFetch.value.forEach { add(ArtifactEntry.Design(it)) }
+            if (canvasesFetch is PluginFetch.Ok) canvasesFetch.value.forEach { add(ArtifactEntry.Canvas(it)) }
+            if (viewsFetch is PluginFetch.Ok) viewsFetch.value.forEach { add(ArtifactEntry.Rich(it)) }
+            if (reviewsFetch is PluginFetch.Ok) reviewsFetch.value.forEach { add(ArtifactEntry.Review(it)) }
         }.sortedByDescending { it.updatedAt ?: "" }
 
-        val failures = listOf(canvases, views, reviews).filterIsInstance<PluginFetch.Failed>()
+        val failures = listOf(canvasesFetch, viewsFetch, reviewsFetch, designsFetch).filterIsInstance<PluginFetch.Failed>()
         items = combined
-        error = if (combined.isEmpty() && failures.size == 3) failures.first().message else null
+        error = if (combined.isEmpty() && failures.size == 4) failures.first().message else null
         loading = false
         refreshing = false
     }
@@ -154,6 +177,7 @@ fun ArtifactsScreen(onNavigate: (NavKey) -> Unit) {
     val filtered = remember(items, filter) {
         when (filter) {
             ArtifactFilter.All -> items
+            ArtifactFilter.Designs -> items.filterIsInstance<ArtifactEntry.Design>()
             ArtifactFilter.Canvases -> items.filterIsInstance<ArtifactEntry.Canvas>()
             ArtifactFilter.RichCards -> items.filterIsInstance<ArtifactEntry.Rich>()
             ArtifactFilter.Reviews -> items.filterIsInstance<ArtifactEntry.Review>()
@@ -185,11 +209,14 @@ fun ArtifactsScreen(onNavigate: (NavKey) -> Unit) {
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 104.dp).belowHeader(),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp).belowHeader(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "filters") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         items(ArtifactFilter.entries) { f ->
                             FilterChip(
                                 selected = filter == f,
@@ -203,7 +230,7 @@ fun ArtifactsScreen(onNavigate: (NavKey) -> Unit) {
                 when {
                     loading -> {
                         item(key = "loading") {
-                            Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 48.dp), contentAlignment = Alignment.Center) {
                                 LoadingIndicator()
                             }
                         }
@@ -214,6 +241,7 @@ fun ArtifactsScreen(onNavigate: (NavKey) -> Unit) {
                                 icon = Icons.Rounded.GridView,
                                 title = "Couldn't load artifacts",
                                 body = error ?: "Check your server connection and pull to refresh.",
+                                modifier = Modifier.padding(horizontal = 16.dp),
                             )
                         }
                     }
@@ -222,7 +250,8 @@ fun ArtifactsScreen(onNavigate: (NavKey) -> Unit) {
                             MessageState(
                                 icon = Icons.Rounded.GridView,
                                 title = if (filter == ArtifactFilter.All) "No artifacts yet" else "No ${filter.label.lowercase()}",
-                                body = "Atlas canvases, Rich UI cards, and Mock Review boards created in Hermes appear here.",
+                                body = "OpenDesign prototypes, Atlas canvases, Rich UI cards, and Mock Review boards created in Hermes appear here.",
+                                modifier = Modifier.padding(horizontal = 16.dp),
                             )
                         }
                     }
@@ -230,18 +259,30 @@ fun ArtifactsScreen(onNavigate: (NavKey) -> Unit) {
                         items(filtered, key = { it.id }) { entry ->
                             ArtifactRowCard(
                                 entry = entry,
-                                busy = entry is ArtifactEntry.Rich && loadingRichId == entry.summary.id,
+                                busy = (entry is ArtifactEntry.Rich && loadingId == entry.id) ||
+                                    (entry is ArtifactEntry.Design && loadingId == entry.id),
+                                modifier = Modifier.padding(horizontal = 16.dp),
                                 onClick = {
                                     when (entry) {
                                         is ArtifactEntry.Canvas -> selectedCanvas = entry.summary
                                         is ArtifactEntry.Review -> selectedReview = entry.review
                                         is ArtifactEntry.Rich -> {
-                                            loadingRichId = entry.summary.id
+                                            loadingId = entry.id
                                             scope.launch {
                                                 val fetched = api.richCard(entry.summary.id)
-                                                loadingRichId = null
+                                                loadingId = null
                                                 if (fetched is PluginFetch.Ok) {
                                                     selectedRichCard = fetched.value
+                                                }
+                                            }
+                                        }
+                                        is ArtifactEntry.Design -> {
+                                            loadingId = entry.id
+                                            scope.launch {
+                                                val fetched = api.openDesignPreview(entry.project.id)
+                                                loadingId = null
+                                                if (fetched is PluginFetch.Ok) {
+                                                    selectedDesign = entry.project to fetched.value
                                                 }
                                             }
                                         }
@@ -252,6 +293,19 @@ fun ArtifactsScreen(onNavigate: (NavKey) -> Unit) {
                     }
                 }
             }
+        }
+    }
+
+    selectedDesign?.let { (project, html) ->
+        val darkTheme = with(MaterialTheme.colorScheme.surface) { (0.2126f * red + 0.7152f * green + 0.0722f * blue) < 0.5f }
+        com.ryderdavid.hermes.ui.surfaces.SurfaceWorkspaceDialog(
+            title = project.title,
+            onDismiss = { selectedDesign = null },
+        ) {
+            val page = remember { com.ryderdavid.hermes.ui.webhost.ArtifactWebView(context, inline = false) }
+            androidx.compose.runtime.DisposableEffect(page) { onDispose { page.destroy() } }
+            LaunchedEffect(html, darkTheme) { page.load(html, darkTheme = darkTheme) }
+            com.ryderdavid.hermes.ui.webhost.HostedView(page.view, modifier = Modifier.fillMaxSize())
         }
     }
 
@@ -293,29 +347,33 @@ fun ArtifactsScreen(onNavigate: (NavKey) -> Unit) {
 private fun ArtifactRowCard(
     entry: ArtifactEntry,
     busy: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val icon: ImageVector = when (entry) {
         is ArtifactEntry.Canvas -> Icons.Rounded.Dashboard
         is ArtifactEntry.Rich -> Icons.Rounded.AutoGraph
         is ArtifactEntry.Review -> Icons.Rounded.RateReview
+        is ArtifactEntry.Design -> Icons.Rounded.Palette
     }
     val badgeBg = when (entry) {
         is ArtifactEntry.Canvas -> MaterialTheme.colorScheme.primaryContainer
         is ArtifactEntry.Rich -> MaterialTheme.colorScheme.secondaryContainer
         is ArtifactEntry.Review -> MaterialTheme.colorScheme.tertiaryContainer
+        is ArtifactEntry.Design -> MaterialTheme.colorScheme.primaryContainer
     }
     val badgeFg = when (entry) {
         is ArtifactEntry.Canvas -> MaterialTheme.colorScheme.onPrimaryContainer
         is ArtifactEntry.Rich -> MaterialTheme.colorScheme.onSecondaryContainer
         is ArtifactEntry.Review -> MaterialTheme.colorScheme.onTertiaryContainer
+        is ArtifactEntry.Design -> MaterialTheme.colorScheme.onPrimaryContainer
     }
 
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.padding(14.dp),

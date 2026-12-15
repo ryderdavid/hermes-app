@@ -171,7 +171,7 @@ fun KanbanCardScreen(route: KanbanCardRoute, onNavigate: (NavKey) -> Unit = {}, 
                         ),
                     )
                 },
-                modifier = Modifier.padding(padding).belowHeader(),
+                modifier = Modifier.padding(padding),
             )
         }
     }
@@ -190,7 +190,7 @@ private fun CardBody(
     var confirmStop by remember { mutableStateOf(false) }
     LazyColumn(
         modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp).belowHeader(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

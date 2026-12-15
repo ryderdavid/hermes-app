@@ -470,7 +470,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(end = 16.dp, bottom = 4.dp),
+                                    .padding(end = 16.dp, bottom = 16.dp),
                                 contentAlignment = Alignment.CenterEnd,
                             ) {
                                 FloatingActionButton(
@@ -492,6 +492,13 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                                 containerColor = MaterialTheme.colorScheme.surface,
                                 tonalElevation = 0.dp,
                             ) {
+                                val navItemColors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                                 destinations.forEach { d ->
                                     val selected = d.route == current
                                     NavigationBarItem(
@@ -500,6 +507,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                                         icon = { icon(d) },
                                         label = { Text(d.label, maxLines = 1) },
                                         alwaysShowLabel = true,
+                                        colors = navItemColors,
                                         modifier = Modifier.semantics { contentDescription = d.label },
                                     )
                                 }

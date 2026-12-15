@@ -340,6 +340,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                                             }
                                         }
                                         is com.ryderdavid.hermes.ui.artifacts.ArtifactEntry.Review -> Unit
+                                        is com.ryderdavid.hermes.ui.artifacts.ArtifactEntry.Design -> Unit
                                     }
                                 },
                             )

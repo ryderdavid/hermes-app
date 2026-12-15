@@ -48,6 +48,17 @@ fun SurfaceWorkspaceDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        val dialogView = androidx.compose.ui.platform.LocalView.current
+        val lightSurface = with(MaterialTheme.colorScheme.surface) { (0.2126f * red + 0.7152f * green + 0.0722f * blue) >= 0.5f }
+        androidx.compose.runtime.SideEffect {
+            val window = (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            if (window != null) {
+                androidx.core.view.WindowInsetsControllerCompat(window, dialogView).apply {
+                    isAppearanceLightStatusBars = lightSurface
+                    isAppearanceLightNavigationBars = lightSurface
+                }
+            }
+        }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize()) {
                 TopAppBar(

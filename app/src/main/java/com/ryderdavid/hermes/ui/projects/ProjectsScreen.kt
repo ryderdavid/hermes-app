@@ -515,15 +515,15 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     ) { padding ->
         val pull = rememberPullToRefreshState()
         val refreshing = state.refreshing || boardState.refreshing
-        Box(Modifier.fillMaxSize().padding(padding).belowHeader()) {
+        Box(Modifier.fillMaxSize().padding(padding)) {
             PullToRefreshBox(
                 isRefreshing = refreshing,
                 onRefresh = { vm.refresh(); boardVm.refresh() },
                 state = pull,
                 modifier = Modifier.fillMaxSize(),
-                indicator = { PullToRefreshDefaults.LoadingIndicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter)) },
+                indicator = { PullToRefreshDefaults.LoadingIndicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter).belowHeader()) },
             ) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 136.dp).belowHeader()) {
                     chatsSection(
                         state,
                         showAllChats,

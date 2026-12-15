@@ -298,8 +298,9 @@ fun SessionRow(
                         }
                         Text(s.displayTitle, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    val sub = s.preview?.takeIf { it.isNotBlank() && it != s.title } ?: s.model
-                    if (sub != null) {
+                    val rawSub = s.preview?.takeIf { it.isNotBlank() && it != s.title } ?: s.model
+                    val sub = rawSub?.replace(Regex("""^\s*#{1,6}\s+"""), "")?.replace(Regex("""[*`]+"""), "")?.trim()
+                    if (!sub.isNullOrBlank()) {
                         Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
