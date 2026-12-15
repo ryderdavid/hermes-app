@@ -50,7 +50,20 @@ Take the reply, drop a trailing fenced code block, strip trailing whitespace and
 - Row second line under the Needs you filter: leading 14dp help icon in `warning`, the question (or prompt text) in `onSurface`. Under All the row is unchanged apart from the mark and pill.
 - Long-press menu: "Mark as handled" (done-all icon) first, shown only when the reason is `Question`. A pending prompt is answered in the chat, and a gateway `waiting` clears itself.
 - Empty state: `MessageState(done-all icon, "Nothing needs you", "Chats that ask you something show up here.")`.
-- `PushRouting`: `kind == "reply"` with a non-blank body where `QuestionReply.detect(body)` is true → `PushChannel.Attention`, `NotificationKind.Input`.
+- `PushRouting`: `kind == "reply"` with a non-blank body where `QuestionReply.detect(body)` is true → `PushChannel.Attention` (kind stays `TurnDone`).
+
+### Calls made while building (differ from or add to the mock)
+- A question-reply push keeps `NotificationKind.TurnDone`, so the owner's existing "Reply finished" setting still gates it; only the channel moves to Needs you.
+- Every selected filter chip now leads with a check icon (M3 filter chip pattern), not only Needs you.
+- There is no `onWarning` token in `HermesExtendedColors`; the selected count capsule uses the same ink as the amber `ChatMark` (white in light, `#2A1800` in dark).
+- On Home, question chats use the existing attention-toned `WorkerNeedsYou` row (title + the question), with one tap to open the chat; titles are fetched with `api.session(id)`.
+- The long-press menu items are built as one list, so their segmented shapes stay right with or without Mark as handled.
+- The filter row scrolls horizontally, so four chips plus the Space chip fit narrow screens.
+
+## Material Expressive conformance
+- Components: M3 `FilterChip` (selected check, `secondaryContainer`), `DropdownMenuPopup` + `DropdownMenuGroup` segmented items, `MessageState` empty state, `Surface` pills with `CircleShape`.
+- Tokens: amber `warning` / `warningContainer` / `onWarningContainer` from `LocalHermesColors`; rows stay on `surfaceContainer` (no tinting, no halos).
+- Deviations: the count capsule inside a chip is a small trailing `Surface`, not an M3 `Badge` (a badge is not specified for chips). Recorded here on purpose.
 
 ## Risks / Trade-offs
 

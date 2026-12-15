@@ -233,7 +233,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
     val backStack = rememberNavBackStack(HomeRoute)
     val adaptiveInfo = currentWindowAdaptiveInfo()
     val compact = !adaptiveInfo.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
-    val attention by workspace.attention.collectAsStateWithLifecycle()
+    val needsYou by workspace.needsYou.collectAsStateWithLifecycle()
     val launch by launchRequests.collectAsStateWithLifecycle()
 
     LaunchedEffect(launch) {
@@ -263,7 +263,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
     }
     val icon: @Composable (Destination) -> Unit = { d ->
         BadgedBox(badge = {
-            if (d.route == HomeRoute && attention.isNotEmpty()) Badge { Text(attention.size.toString()) }
+            if (d.route == HomeRoute && needsYou.count > 0) Badge { Text(needsYou.count.toString()) }
         }) {
             AnimatedContent(d.route == current, label = "icon") { s -> Icon(if (s) d.selectedIcon else d.icon, null) }
         }
