@@ -34,6 +34,22 @@ and the failure breaker parks crashed / timed-out / spawn-failed cards `blocked`
   asks for confirmation. Mark done (`status: "done"`) also asks, since it releases child cards.
 - **Overflow menu** items are hidden for cards already `done`/`archived`.
 
+## Device check
+
+The debug build was installed, launched and confirmed running on RFCX40K712T. The live
+"blocked card -> Resume" step could not be done on the phone:
+
+- the phone's Stock connection has no desktop gateway URL, so Projects (the way to reach a
+  board's card screen) is empty there;
+- the only blocked card on any board is the owner's real `needs_input` card (t_da33dcb0);
+  resuming it would start a real worker that publishes pre-releases;
+- a Kanban worker may not block another card, so no scratch blocked card could be made
+  (a scratch card, t_8f2e1941, is left `ready` on the `default` board under a non-existent
+  profile so it never runs; close it from the new overflow menu).
+
+Covered instead by unit tests (mapping, Send & resume ordering, PATCH bodies), Compose tap tests
+for every panel button, and light/dark Robolectric renders of the three panels.
+
 ## Calls made on autopilot
 
 - Which route unblocks: `PATCH /tasks/{id}` `{status: "ready"}` - it is the stock dashboard's own unblock path (`_drag_to` -> `unblock_task`).
