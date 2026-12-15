@@ -324,12 +324,14 @@ private fun ClarifyBody(r: PendingRequest.Clarify, enabled: Boolean, onAnswer: (
                                 },
                             )
                             .heightIn(min = 56.dp)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            // 14dp start puts the 20dp radio's centre at 24dp, level with the free-text
+                            // row's radio, which keeps its 48dp touch box from x = 0.
+                            .padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (q.multiSelect) Checkbox(selected, onCheckedChange = null, enabled = enabled)
                         else RadioButton(selected, onClick = null, enabled = enabled)
-                        Spacer(Modifier.size(12.dp))
+                        Spacer(Modifier.size(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(choice, style = MaterialTheme.typography.bodyMedium)
                             if (choice == q.recommended) {
@@ -350,17 +352,16 @@ private fun ClarifyBody(r: PendingRequest.Clarify, enabled: Boolean, onAnswer: (
             val typed = other[q.id].orEmpty()
             OptionRow(index = count - 1, count = count, selected = q.choices.isNotEmpty() && active && typed.isNotBlank()) {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 12.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     when {
-                        q.choices.isEmpty() -> Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+                        q.choices.isEmpty() -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.Edit, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         q.multiSelect -> Checkbox(active && typed.isNotBlank(), onCheckedChange = { otherActive[q.id] = it }, enabled = enabled)
                         else -> RadioButton(active, onClick = { otherActive[q.id] = true }, enabled = enabled)
                     }
-                    Spacer(Modifier.size(12.dp))
                     val ink = LocalContentColor.current
                     BasicTextField(
                         value = typed,
