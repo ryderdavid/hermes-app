@@ -140,7 +140,12 @@ fun ThreadScreen(route: ThreadRoute, onBack: () -> Unit) {
                     }
                     is ThreadBody.Items -> items(b.items, key = { it.key }) { item ->
                         when (item) {
-                            is TranscriptItem.Message -> if (item.role == ChatRole.User) UserMessage(item, m) else AssistantMessage(item, showReasoning = true, modifier = m)
+                            is TranscriptItem.Message -> if (item.role == ChatRole.User) UserMessage(item, m) else AssistantMessage(
+                                item, showReasoning = true, modifier = m,
+                                recoveredEdits = if (com.ryderdavid.hermes.data.chat.FileMutationNotices.mayContain(item.text)) {
+                                    remember(b.items) { com.ryderdavid.hermes.data.chat.FileMutationNotices.recoveries(b.items) }[item.key].orEmpty()
+                                } else emptySet(),
+                            )
                             is TranscriptItem.Tools -> ToolGroup(item, m)
                             is TranscriptItem.Notice -> NoticeRow(item, m)
                             else -> Unit

@@ -110,7 +110,7 @@ fun OpenSpecBadge(changeName: String, modifier: Modifier = Modifier) {
  * Tappable Bead Detail Sheet:
  * - Back arrow when navigated into a child/dependency bead
  * - Description, topological build order, clickable dependencies/children, comments, OpenSpec badge
- * - Pinned footer with "Work in chat" and "Run in Kanban" actions
+ * - Pinned footer with "Work in chat" and "Hand to a worker" actions
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -354,7 +354,7 @@ fun BeadDetailSheet(
 
             HorizontalDivider()
 
-            // Pinned action bar: Work in chat + Run in Kanban
+            // Pinned action bar: Work in chat + Hand to a worker
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -384,9 +384,9 @@ fun BeadDetailSheet(
                     }
                     Spacer(Modifier.width(6.dp))
                     val label = if (dagPlan.ordered.size > 1) {
-                        "Run in Kanban (${dagPlan.ordered.size})"
+                        "Hand to a worker (${dagPlan.ordered.size})"
                     } else {
-                        "Run in Kanban"
+                        "Hand to a worker"
                     }
                     Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
