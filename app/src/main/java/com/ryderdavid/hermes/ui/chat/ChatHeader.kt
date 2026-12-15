@@ -644,11 +644,16 @@ private fun ChatMenuMorph(
     Layout(content = { card(); actions() }, modifier = modifier) { measurables, constraints ->
         val openWidth = constraints.maxWidth
         val box = morphCardBox(morph, pillLeft, pillWidth, openWidth)
-        val cardPlaceable = measurables[0].measure(androidx.compose.ui.unit.Constraints.fixedWidth(box.width).copy(maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+        // The layout is as tall as the open menu from the first frame: the popup's window resizes
+        // a frame or more behind its content, and a growing popup clipped the growing card to the
+        // pill's height until the window caught up. Only the drawn cards move inside it.
+        val openCardHeight = measurables[0].maxIntrinsicHeight(openWidth)
+        val cardHeight = morphCardHeight(morph, pillHeight, openCardHeight)
+        val cardPlaceable = measurables[0].measure(androidx.compose.ui.unit.Constraints.fixed(box.width, cardHeight))
         val actionsPlaceable = measurables[1].measure(androidx.compose.ui.unit.Constraints.fixedWidth(openWidth).copy(maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
         val shown = morph.coerceIn(0f, 1f)
         val slide = morphPhase(morph, 0.25f, 0.75f)
-        val height = cardPlaceable.height + Math.round((gapPx + actionsPlaceable.height) * shown)
+        val height = maxOf(openCardHeight, cardHeight) + gapPx + actionsPlaceable.height
         layout(openWidth, height) {
             // Placed first so it draws under the details card it slides out from.
             actionsPlaceable.placeWithLayer(0, cardPlaceable.height + gapPx) {
@@ -662,7 +667,10 @@ private fun ChatMenuMorph(
     }
 }
 
-/** The details card: the pill's surface, its height going from the pill's to its content's. */
+/**
+ * The details card: the pill's surface at the size [ChatMenuMorph] gives it (from the pill's to
+ * its content's height). Its content keeps its natural height and is clipped to the card.
+ */
 @Composable
 private fun MorphDetailsCard(morph: Float, pillHeightPx: Int, content: @Composable () -> Unit) {
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -684,7 +692,9 @@ private fun MorphDetailsCard(morph: Float, pillHeightPx: Int, content: @Composab
             .border(border, shape)
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
-                layout(placeable.width, morphCardHeight(morph, pillHeightPx, placeable.height)) { placeable.place(0, 0) }
+                // A fixed height from the morph; unbounded (intrinsics) reports the content's.
+                val height = if (constraints.hasBoundedHeight) constraints.maxHeight else placeable.height
+                layout(placeable.width, height) { placeable.place(0, 0) }
             },
     ) {
         Column { content() }

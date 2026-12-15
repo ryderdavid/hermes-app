@@ -115,12 +115,17 @@ class ChatMenuMorphTest {
         composeRule.mainClock.autoAdvance = false
         open = true
         val frames = mutableListOf<Rect>()
+        val areaHeights = mutableListOf<Int>()
         repeat(60) {
             composeRule.mainClock.advanceTimeByFrame()
             runCatching { composeRule.onNodeWithTag(ChatMenuDetailsTag).fetchSemanticsNode().screenBounds() }
                 .getOrNull()?.let { frames += it }
+            runCatching { composeRule.onNodeWithTag(ChatMenuScrollTag).fetchSemanticsNode().size.height }
+                .getOrNull()?.let { areaHeights += it }
         }
-        assertTrue("menu never showed", frames.isNotEmpty())
+        // The popup is its full height from the first frame: a growing popup window lags its
+        // content and clipped the growing card on the phone.
+        assertEquals("popup height changed during the morph: ${areaHeights.distinct()}", 1, areaHeights.distinct().size)
         // The popup measures where it sits on its first frame (drawn invisible), then starts on the pill.
         val first = frames.take(2).last()
         assertTrue("first card frame $first is not the pill $pill",
