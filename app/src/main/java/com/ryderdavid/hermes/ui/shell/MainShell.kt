@@ -198,7 +198,7 @@ fun shouldShowBottomNav(top: NavKey?, compact: Boolean): Boolean =
 fun shouldShowShellComposer(top: NavKey?, currentTopLevel: TopLevel): Boolean = when (top) {
     is ChatRoute, is ProjectBoardRoute -> false
     is ProjectRoute -> true
-    else -> currentTopLevel == HomeRoute || currentTopLevel == ChatsRoute
+    else -> currentTopLevel == ChatsRoute
 }
 
 fun shouldShowStackedFab(top: NavKey?, currentTopLevel: TopLevel): AdjacentFabKind = when (top) {
@@ -377,9 +377,20 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                 val solidFloorDp = if (showNavRow) with(density) { navRowPx.toDp().value } else navInset.value
                 val scrimSpec = bottomBubbleScrimSpec(barAreaDp.value, navInset.value, solidFloorDp)
                 val surface = MaterialTheme.colorScheme.surface
-                val scrimStops = scrimSpec.alphaStops
-                    .map { (pos, alpha) -> pos to surface.copy(alpha = alpha) }
-                    .toTypedArray()
+                val effectiveFadeHeight = maxOf(scrimSpec.fadeHeightDp, solidFloorDp + 28f)
+                val scrimStops = if (effectiveFadeHeight > scrimSpec.fadeHeightDp + 0.5f) {
+                    val solidStart = ((effectiveFadeHeight - solidFloorDp) / effectiveFadeHeight).coerceIn(0.15f, 0.92f)
+                    arrayOf(
+                        0f to surface.copy(alpha = 0f),
+                        (solidStart * 0.55f) to surface.copy(alpha = 0.45f),
+                        solidStart to surface.copy(alpha = 1f),
+                        1f to surface.copy(alpha = 1f),
+                    )
+                } else {
+                    scrimSpec.alphaStops
+                        .map { (pos, alpha) -> pos to surface.copy(alpha = alpha) }
+                        .toTypedArray()
+                }
                 // Measure only the dock column (with its margins), never this outer Box:
                 // the Box also holds the scrim, whose height is derived from dockPx.
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()) {
@@ -387,7 +398,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                         Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .height(scrimSpec.fadeHeightDp.dp)
+                            .height(effectiveFadeHeight.dp)
                             .background(Brush.verticalGradient(*scrimStops)),
                     )
                     Column(

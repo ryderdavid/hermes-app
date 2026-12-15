@@ -103,7 +103,7 @@ fun <T> LoadContent(
                     PullToRefreshDefaults.LoadingIndicator(
                         state = pull,
                         isRefreshing = state.refreshing,
-                        modifier = Modifier.align(Alignment.TopCenter).belowHeader(),
+                        modifier = Modifier.align(Alignment.TopCenter),
                     )
                 },
             ) { content(data) }

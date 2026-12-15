@@ -521,7 +521,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
                 onRefresh = { vm.refresh(); boardVm.refresh() },
                 state = pull,
                 modifier = Modifier.fillMaxSize(),
-                indicator = { PullToRefreshDefaults.LoadingIndicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter).belowHeader()) },
+                indicator = { PullToRefreshDefaults.LoadingIndicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter)) },
             ) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 136.dp).belowHeader()) {
                     chatsSection(
