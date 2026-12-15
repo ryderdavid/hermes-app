@@ -36,7 +36,7 @@ class ChatTopBarInteractionTest {
     )
 
     @Test
-    fun tappingThePillOpensTheMenuWithBranchAndBeads() {
+    fun pillShowsFolderAndBranchOnlyAndMenuListsBeads() {
         val opens = mutableListOf<Boolean>()
         composeRule.setContent {
             var open by androidx.compose.runtime.remember { mutableStateOf(false) }
@@ -45,7 +45,7 @@ class ChatTopBarInteractionTest {
                     navigationIcon = { Text("<") },
                     markId = "s1",
                     title = "Fix title pill",
-                    meta = chatHeaderMeta(null, "hermes-app", MetaSegment.Branch("fix/title-pill-ring", true), listOf("hermes-app-9yb")),
+                    meta = chatHeaderMeta(null, "hermes-app", MetaSegment.Branch("fix/title-pill-ring", true)),
                     menu = menu(),
                     busy = false,
                     connection = MarkConnection.Ok,
@@ -57,7 +57,8 @@ class ChatTopBarInteractionTest {
                 )
             }
         }
-        composeRule.onNodeWithContentDescription("folder hermes-app, worktree branch fix/title-pill-ring, bead hermes-app-9yb").assertExists()
+        composeRule.onNodeWithContentDescription("folder hermes-app, worktree branch fix/title-pill-ring").assertExists()
+        composeRule.onNodeWithText("9yb").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Chat menu, Fix title pill").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(true), opens)

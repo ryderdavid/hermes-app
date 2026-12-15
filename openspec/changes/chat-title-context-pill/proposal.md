@@ -5,7 +5,7 @@ The composer's model pill showed subscription usage as a bottom hairline bar. Th
 
 ## What Changes
 - The chat menu opens below the title pill. If the keyboard is up, the app closes it first and opens the menu once it is down. The menu's height is also capped to the room below the pill, so it never covers the pill.
-- Title pill second line: folder · branch (or worktree name) · claimed beads. "Working · time", the model and the context share leave the title pill. A connection problem still shows its word first.
+- Title pill second line: folder · branch (or worktree name). Claimed beads are listed in the chat menu only (owner review). "Working · time", the model and the context share leave the title pill. A connection problem still shows its word first.
 - Branch and worktree come from the dashboard (`GET /api/git/worktrees`) for the chat's project folder: the worktree the chat's tool calls touched most recently (if it still exists), else the folder's own tree. Absent outside a git repository.
 - Beads for the chat: ids the chat claimed in its own shell commands or the `beads_claim` tool (`bd update <id> --claim` / `--status in_progress`, `bd claim <id>`; file contents are never read as claims), plus beads linked to Kanban cards the chat launched. History older than the loaded 200 messages is paged in once (up to 1,000 more) for claims and worktrees. Each bead is resolved through the bridge (`GET /beads/{id}`) for its title and status, after the ids are already shown. The pill shows short ids (`9yb`); closed beads leave the pill but stay in the menu. Without the bridge, ids show without status.
 - The chat menu's details list the full folder path, branch/worktree, each bead (id, title, status), model, and context.

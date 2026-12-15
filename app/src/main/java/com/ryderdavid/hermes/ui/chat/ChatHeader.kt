@@ -85,9 +85,9 @@ fun ChatHeaderTitle(title: String, meta: List<MetaSegment>, onOpenMenu: () -> Un
 }
 
 /**
- * The second line: folder · branch · beads. Folder and branch are the segments that shrink
- * (ellipsis), the branch keeping at least [MinBranch]; if even that does not fit, the beads
- * segment is dropped (the chat menu still lists the beads). Connection words always show.
+ * The second line: folder · branch. Both shrink (ellipsis) when the pill is narrow, sharing the
+ * room in proportion to their widths with the folder kept at [MinFolder] or more. Connection
+ * words always show.
  */
 @Composable
 fun ChatMetaLine(meta: List<MetaSegment>, modifier: Modifier = Modifier) {
@@ -99,16 +99,9 @@ fun ChatMetaLine(meta: List<MetaSegment>, modifier: Modifier = Modifier) {
         val gapPx = gap.roundToPx()
         val folderIx = meta.indexOfFirst { it is MetaSegment.Folder }
         val branchIx = meta.indexOfFirst { it is MetaSegment.Branch }
-        val beadsIx = meta.indexOfFirst { it is MetaSegment.Beads }
         val natural = measurables.map { it.maxIntrinsicWidth(constraints.maxHeight) }
-        val shrinkers = setOf(folderIx, branchIx)
-        fun fixed(dropBeads: Boolean) = natural.indices.filter { it !in shrinkers && !(dropBeads && it == beadsIx) }.sumOf { natural[it] }
-        fun shown(dropBeads: Boolean) = meta.indices.count { !(dropBeads && it == beadsIx) }
-        fun minShrink() = (if (folderIx >= 0) minOf(natural[folderIx], MinFolder.roundToPx()) else 0) +
-            (if (branchIx >= 0) minOf(natural[branchIx], MinBranch.roundToPx()) else 0)
-        val dropBeads = beadsIx >= 0 &&
-            fixed(false) + minShrink() + gapPx * (shown(false) - 1) > constraints.maxWidth
-        val room = (constraints.maxWidth - fixed(dropBeads) - gapPx * (shown(dropBeads) - 1)).coerceAtLeast(0)
+        val fixed = natural.indices.filter { it != folderIx && it != branchIx }.sumOf { natural[it] }
+        val room = (constraints.maxWidth - fixed - gapPx * (meta.size - 1)).coerceAtLeast(0)
         val (folderW, branchW) = shareMetaRoom(
             room,
             folderNatural = if (folderIx >= 0) natural[folderIx] else 0,
@@ -116,33 +109,28 @@ fun ChatMetaLine(meta: List<MetaSegment>, modifier: Modifier = Modifier) {
             minFolder = MinFolder.roundToPx(),
         )
         val placeables = measurables.mapIndexed { i, m ->
-            when {
-                dropBeads && i == beadsIx -> null
-                i == folderIx -> m.measure(constraints.copy(minWidth = 0, maxWidth = folderW))
-                i == branchIx -> m.measure(constraints.copy(minWidth = 0, maxWidth = branchW))
+            when (i) {
+                folderIx -> m.measure(constraints.copy(minWidth = 0, maxWidth = folderW))
+                branchIx -> m.measure(constraints.copy(minWidth = 0, maxWidth = branchW))
                 else -> m.measure(constraints.copy(minWidth = 0))
             }
         }
-        val height = placeables.maxOfOrNull { it?.height ?: 0 } ?: 0
-        layout(constraints.maxWidth.coerceAtMost(placeables.sumOf { it?.width ?: 0 } + gapPx * (shown(dropBeads) - 1)).coerceAtLeast(0), height) {
+        val height = placeables.maxOfOrNull { it.height } ?: 0
+        layout(constraints.maxWidth.coerceAtMost(placeables.sumOf { it.width } + gapPx * (placeables.size - 1)).coerceAtLeast(0), height) {
             var x = 0
             placeables.forEach { p ->
-                if (p != null) {
-                    p.placeRelative(x, (height - p.height) / 2)
-                    x += p.width + gapPx
-                }
+                p.placeRelative(x, (height - p.height) / 2)
+                x += p.width + gapPx
             }
         }
     }
 }
 
 private val MinFolder = 48.dp
-private val MinBranch = 56.dp
 
 private fun MetaSegment.spoken(): String = when (this) {
     is MetaSegment.Folder -> "folder $name"
     is MetaSegment.Branch -> if (worktree) "worktree branch $name" else "branch $name"
-    is MetaSegment.Beads -> if (ids.size == 1) "bead ${ids.first()}" else "${ids.size} beads, ${ids.joinToString()}"
     is MetaSegment.Connection -> word.name.lowercase()
 }
 
@@ -155,7 +143,6 @@ private fun Segment(seg: MetaSegment) {
         is MetaSegment.Folder -> IconText(Icons.Rounded.Folder, seg.name, muted, shrink = true)
         // A linked worktree takes the primary colour: the chat works off the main tree.
         is MetaSegment.Branch -> IconText(Icons.Rounded.AltRoute, seg.name, if (seg.worktree) MaterialTheme.colorScheme.primary else muted, shrink = true)
-        is MetaSegment.Beads -> IconText(Icons.Rounded.Token, seg.label, MaterialTheme.colorScheme.tertiary)
         is MetaSegment.Connection -> Text(
             when (seg.word) {
                 ConnectionWord.Connecting -> "Connecting"
