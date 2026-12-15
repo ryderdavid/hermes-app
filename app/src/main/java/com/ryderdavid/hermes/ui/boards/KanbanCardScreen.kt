@@ -15,8 +15,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,10 +59,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -201,6 +210,7 @@ fun KanbanCardScreen(route: KanbanCardRoute, onNavigate: (NavKey) -> Unit = {}, 
                 },
                 onOpenCard = { parent -> onNavigate(KanbanCardRoute(route.board, parent.id, parent.title)) },
                 onConfirm = { confirm = it },
+                bottomPadded = padding.calculateBottomPadding(),
                 modifier = Modifier.padding(padding),
             )
         }
@@ -239,17 +249,16 @@ private fun CardBody(
     onOpenLiveThread: () -> Unit,
     onOpenCard: (KanbanLinkedTask) -> Unit,
     onConfirm: (CardConfirm) -> Unit,
+    bottomPadded: Dp,
     modifier: Modifier,
 ) {
     val scope = rememberCoroutineScope()
     val now = rememberNow(state.running)
     var confirmStop by remember { mutableStateOf(false) }
-    LazyColumn(
-        modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp).belowHeader(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    // The window does not resize for the keyboard (edge-to-edge): end the list at its top (hermes-app-ua0).
+    val ime = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val keyboard = keyboardOverlap(ime, alreadyPadded = bottomPadded)
+    CardList(keyboard, modifier) {
         val m = Modifier.widthIn(max = ReadableWidth.dp).fillMaxWidth()
         val blocked = blockedPanelOf(detail)
         item(key = "now") { NowPanel(detail, state, now, showActivity = blocked == null, onOpenLiveThread = onOpenLiveThread, onStop = { confirmStop = true }, modifier = m) }
@@ -273,7 +282,7 @@ private fun CardBody(
         if (detail.runs.isNotEmpty()) item(key = "runs") { Runs(detail.runs, now, m) }
         item(key = "comments") { Comments(detail.comments, m) }
         item(key = "composer") {
-            Composer(state.sending, running = state.running, modifier = m, send = controller::comment)
+            Composer(state.sending, running = state.running, keyboard = keyboard, modifier = m, send = controller::comment)
         }
     }
     if (confirmStop) {
@@ -469,11 +478,38 @@ private fun Comments(comments: List<KanbanComment>, modifier: Modifier) {
     }
 }
 
+/** How much of the keyboard ([ime]) is not covered by bottom padding the screen already has (the navigation bar). */
+internal fun keyboardOverlap(ime: Dp, alreadyPadded: Dp): Dp = (ime - alreadyPadded).coerceAtLeast(0.dp)
+
+/** The card's scrolling content; its viewport ends at the top of a [keyboard] that tall. */
 @Composable
-private fun Composer(sending: Boolean, running: Boolean, modifier: Modifier, send: suspend (String) -> Boolean) {
+internal fun CardList(keyboard: Dp, modifier: Modifier, content: LazyListScope.() -> Unit) {
+    LazyColumn(
+        modifier.fillMaxSize().padding(bottom = keyboard),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp).belowHeader(),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        content = content,
+    )
+}
+
+@Composable
+internal fun Composer(sending: Boolean, running: Boolean, keyboard: Dp, modifier: Modifier, send: suspend (String) -> Boolean) {
     var text by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    // Keep the whole composer (field and send button) above the keyboard while typing (hermes-app-ua0).
+    val inView = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(focused, keyboard) {
+        if (focused) {
+            withFrameNanos { } // after the list has been laid out with the new keyboard padding
+            inView.bringIntoView()
+        }
+    }
+    Row(
+        modifier.bringIntoViewRequester(inView).onFocusChanged { focused = it.hasFocus },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         HermesTextField(
             text,
             { text = it },
