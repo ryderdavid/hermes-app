@@ -179,11 +179,12 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
             }
         },
     ) { padding ->
+        val activity by workspace.activity.collectAsStateWithLifecycle()
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { sessions ->
             val visible = spaces.sessionsFor(sessions.withoutExcludedSources(excludedSources), spaceScope)
             val filtered = when (filter) {
                 ChatFilter.All -> visible
-                ChatFilter.Active -> visible.filter { it.isActive() }
+                ChatFilter.Active -> visible.filter { activity.isLive(it.id, recentlyActive = it.isActive()) }
                 ChatFilter.Pinned -> visible.filter { it.pinned }
             }
             val listState = rememberLazyListState()
@@ -278,10 +279,10 @@ fun SessionRow(
         ) {
             Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val workspace = com.ryderdavid.hermes.ui.util.LocalWorkspace.current
-                val runningChats by workspace.runningChats.collectAsStateWithLifecycle()
+                val activity by workspace.activity.collectAsStateWithLifecycle()
                 val attention by workspace.attention.collectAsStateWithLifecycle()
-                val running = s.id in runningChats
-                val needsYou = attention.any { it.chatKey == s.id || it.sessionId == s.id }
+                val needsYou = activity.isWaiting(s.id) || attention.any { it.chatKey == s.id || it.sessionId == s.id }
+                val running = !needsYou && activity.isWorking(s.id)
                 com.ryderdavid.hermes.ui.components.ChatMark(
                     id = s.id,
                     title = s.displayTitle,
@@ -338,7 +339,7 @@ fun SessionRow(
                         }
                         else -> {
                             Text(relativeTime(s.sortTime), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (s.isActive()) {
+                            if (activity.isLive(s.id, recentlyActive = s.isActive())) {
                                 Spacer(Modifier.size(6.dp))
                                 Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.small) {
                                     Text("Live", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))

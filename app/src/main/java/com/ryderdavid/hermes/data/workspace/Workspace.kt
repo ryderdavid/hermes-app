@@ -104,6 +104,44 @@ class Workspace(
         else combine(list.map { c -> c.state.map { s -> if (s.running) c.key else null } }) { keys -> keys.filterNotNull().toSet() }
     }.stateIn(scope, SharingStarted.Eagerly, emptySet())
 
+    /** The gateway's live session states (`session.active_list`); null until it answers, or on an old gateway. */
+    private val gatewayLive: kotlinx.coroutines.flow.Flow<Map<String, LiveStatus>?> = kotlinx.coroutines.flow.flow {
+        val s = socket ?: run { emit(null); return@flow }
+        while (true) {
+            val live = try {
+                parseActiveList(s.call("session.active_list", timeoutMs = 10_000))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            emit(live)
+            kotlinx.coroutines.delay(LIVE_POLL_MS)
+        }
+    }
+
+    /**
+     * Which chats are working or waiting (live-session-status): this app's chats, by controller
+     * key and session id, merged with the gateway's live states, so a turn run from another
+     * client counts too. Polled only while a screen collects it.
+     */
+    val activity: StateFlow<SessionActivity> = combine(
+        _chatList.flatMapLatest { list ->
+            if (list.isEmpty()) flowOf(emptyList())
+            else combine(list.map { c -> c.state.map { s -> Triple(c.key, s.sessionId, s.running to s.pendingRequests.isNotEmpty()) } }) { it.toList() }
+        },
+        gatewayLive,
+    ) { local, gateway ->
+        val working = HashSet<String>()
+        val waiting = HashSet<String>()
+        for ((key, sid, flags) in local) {
+            val (running, asking) = flags
+            val ids = listOfNotNull(key, sid)
+            if (asking) waiting += ids else if (running) working += ids
+        }
+        sessionActivity(working, waiting, gateway)
+    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), SessionActivity())
+
     /** Every unanswered request across open chats. */
     val attention: StateFlow<List<AttentionItem>> = _chatList.flatMapLatest { list ->
         if (list.isEmpty()) flowOf(emptyList())
@@ -340,6 +378,9 @@ class Workspace(
     }
 
     companion object {
+        /** How often `session.active_list` is read while a screen shows live state. */
+        const val LIVE_POLL_MS = 4_000L
+
         /**
          * Extracts hydrated [Session] rows from a `projects.project_sessions` result.
          * Handles the gateway's `project.repos[*].groups[*].sessions` tree (`lanes` on older
