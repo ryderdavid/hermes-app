@@ -377,8 +377,13 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                 val solidFloorDp = if (showNavRow) with(density) { navRowPx.toDp().value } else navInset.value
                 val scrimSpec = bottomBubbleScrimSpec(barAreaDp.value, navInset.value, solidFloorDp)
                 val surface = MaterialTheme.colorScheme.surface
-                val effectiveFadeHeight = maxOf(scrimSpec.fadeHeightDp, solidFloorDp + 28f)
-                val scrimStops = if (effectiveFadeHeight > scrimSpec.fadeHeightDp + 0.5f) {
+                val screenOwnsComposer = top is HomeRoute || top is ChatRoute
+                val effectiveFadeHeight = if (screenOwnsComposer) {
+                    solidFloorDp
+                } else {
+                    maxOf(scrimSpec.fadeHeightDp, solidFloorDp + 28f)
+                }
+                val scrimStops = if (!screenOwnsComposer && effectiveFadeHeight > scrimSpec.fadeHeightDp + 0.5f) {
                     val solidStart = ((effectiveFadeHeight - solidFloorDp) / effectiveFadeHeight).coerceIn(0.15f, 0.92f)
                     arrayOf(
                         0f to surface.copy(alpha = 0f),
