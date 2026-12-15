@@ -242,14 +242,25 @@ private fun MockReviewCard(api: PluginUiApi, review: MockReview, link: MockRevie
     ).joinToString(" · ")
     OpenCard(Icons.Rounded.Dashboard, review.title, subtitle, "Open", { open = true }, Modifier)
     if (open) {
-        val url = MockReviews.boardUrl(link, review)
-        SurfaceWorkspaceDialog(review.title, onDismiss = { open = false }, actions = {
-            val context = LocalContext.current
-            if (url != null) TooltipIconButton(Icons.AutoMirrored.Rounded.OpenInNew, "Open in browser", { openExternally(context, url) })
-        }) {
-            MockBoardView(api, review, url, Modifier.fillMaxWidth().weight(1f))
-            ComposerUnder(hideWhenImeOpen = true)
-        }
+        MockReviewDialog(api = api, review = review, link = link, onDismiss = { open = false })
+    }
+}
+
+/** Full-screen in-app dialog showing a live or read-only Mock Review board. */
+@Composable
+fun MockReviewDialog(
+    api: PluginUiApi,
+    review: MockReview,
+    onDismiss: () -> Unit,
+    link: MockReviewLink? = null,
+) {
+    val url = MockReviews.boardUrl(link, review)
+    SurfaceWorkspaceDialog(review.title, onDismiss = onDismiss, actions = {
+        val context = LocalContext.current
+        if (url != null) TooltipIconButton(Icons.AutoMirrored.Rounded.OpenInNew, "Open in browser", { openExternally(context, url) })
+    }) {
+        MockBoardView(api, review, url, Modifier.fillMaxWidth().weight(1f))
+        ComposerUnder(hideWhenImeOpen = true)
     }
 }
 

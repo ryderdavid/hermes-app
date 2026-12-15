@@ -57,8 +57,8 @@ import com.ryderdavid.hermes.ui.components.MessageState
 import com.ryderdavid.hermes.ui.components.TabHeaderIcon
 import com.ryderdavid.hermes.ui.components.belowHeader
 import com.ryderdavid.hermes.ui.pluginui.AtlasInlineCard
+import com.ryderdavid.hermes.ui.pluginui.MockReviewDialog
 import com.ryderdavid.hermes.ui.pluginui.RichCardView
-import com.ryderdavid.hermes.ui.pluginui.openExternally
 import com.ryderdavid.hermes.ui.pluginui.rememberPluginUiApi
 import com.ryderdavid.hermes.ui.shell.ServerMenuButton
 import kotlinx.coroutines.async
@@ -126,6 +126,7 @@ fun ArtifactsScreen(onNavigate: (NavKey) -> Unit) {
 
     var selectedCanvas by remember { mutableStateOf<AtlasCanvasSummary?>(null) }
     var selectedRichCard by remember { mutableStateOf<RichCard?>(null) }
+    var selectedReview by remember { mutableStateOf<MockReview?>(null) }
     var loadingRichId by remember { mutableStateOf<String?>(null) }
 
     suspend fun load(fresh: Boolean) {
@@ -233,9 +234,7 @@ fun ArtifactsScreen(onNavigate: (NavKey) -> Unit) {
                                 onClick = {
                                     when (entry) {
                                         is ArtifactEntry.Canvas -> selectedCanvas = entry.summary
-                                        is ArtifactEntry.Review -> {
-                                            entry.review.boardUrl?.let { openExternally(context, it) }
-                                        }
+                                        is ArtifactEntry.Review -> selectedReview = entry.review
                                         is ArtifactEntry.Rich -> {
                                             loadingRichId = entry.summary.id
                                             scope.launch {
@@ -279,6 +278,14 @@ fun ArtifactsScreen(onNavigate: (NavKey) -> Unit) {
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+
+    selectedReview?.let { review ->
+        MockReviewDialog(
+            api = api,
+            review = review,
+            onDismiss = { selectedReview = null },
+        )
     }
 }
 
