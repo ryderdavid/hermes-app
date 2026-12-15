@@ -1,172 +1,295 @@
 package com.ryderdavid.hermes.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarData
-import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.AccessibilityManager
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ryderdavid.hermes.ui.theme.toastPalette
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
-/** Visual tone for the M3E floating tonal pill snackbar. */
-enum class SnackbarTone { Info, Success, Error }
+/** Visual tone of a notification: blue (info, success), orange (warning) or red (error). */
+enum class SnackbarTone { Info, Success, Warning, Error }
 
-/** Classifies a snackbar message into a tonal accent for its leading icon badge. */
+private val ErrorWords = listOf("could not", "couldn't", "failed", "error", "can't", "cannot", "unable", "invalid", "didn't")
+private val WarningWords = listOf("slow", "retrying", "warning", "may ", "offline", "reconnecting", "not reachable", "unavailable")
+private val SuccessWords = listOf("saved", "copied", "created", "stopped", "deleted", "sent", "done", "merged", "updated")
+
+/** Classifies a notification's message into its tone. Error words win, then warning, then success. */
 internal fun snackbarTone(message: String): SnackbarTone {
     val lower = message.lowercase()
     return when {
-        listOf("could not", "failed", "error", "can't", "unable", "invalid").any { lower.contains(it) } -> SnackbarTone.Error
-        listOf("saved", "copied", "created", "stopped", "deleted", "sent", "done", "merged", "updated").any { lower.contains(it) } -> SnackbarTone.Success
+        ErrorWords.any { lower.contains(it) } -> SnackbarTone.Error
+        WarningWords.any { lower.contains(it) } -> SnackbarTone.Warning
+        SuccessWords.any { lower.contains(it) } -> SnackbarTone.Success
         else -> SnackbarTone.Info
     }
 }
 
 /**
- * M3E floating tonal pill snackbar host: 24dp radius, leading tonal icon badge,
- * optional Undo/action pill, safe-area inset positioning, and spring entrance.
+ * How long a notification stays up, as M3's SnackbarHost has it: Short 4s, Long 10s, adjusted
+ * by the accessibility timeout settings; [Long.MAX_VALUE] for Indefinite.
  */
-@Composable
-fun HermesSnackbarHost(
-    hostState: SnackbarHostState,
-    modifier: Modifier = Modifier,
-) {
-    SnackbarHost(
-        hostState = hostState,
-        modifier = modifier
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) { data ->
-        HermesSnackbar(data)
+internal fun toastDurationMillis(duration: SnackbarDuration, hasAction: Boolean, accessibility: AccessibilityManager?): Long {
+    val original = when (duration) {
+        SnackbarDuration.Short -> 4000L
+        SnackbarDuration.Long -> 10000L
+        SnackbarDuration.Indefinite -> return Long.MAX_VALUE
     }
+    return accessibility?.calculateRecommendedTimeoutMillis(original, containsIcons = true, containsText = true, containsControls = hasAction)
+        ?: original
 }
 
+/** Auto width: only a notice with an action widens over the header's side buttons. */
+internal fun toastWidens(actionLabel: String?): Boolean = !actionLabel.isNullOrBlank()
+
+/**
+ * The screen's notification channel for code that is not handed a [SnackbarHostState]
+ * (menus, buttons deep in a list). Provided by every frame that hosts a header toast; null
+ * outside one.
+ */
+val LocalHeaderToastHost = compositionLocalOf<SnackbarHostState?> { null }
+
+/** Test tag on the notification surface in the header. */
+const val HeaderToastTag = "header-toast"
+
+/**
+ * The header's notification state: which [SnackbarData] shows, how far it has swapped in
+ * ([on], 0 = title, 1 = notification), how far it has widened over the side buttons ([widen])
+ * and how much of its time is left ([remaining], for the countdown pie).
+ */
+@Stable
+class HeaderToast internal constructor(val hostState: SnackbarHostState) {
+    var shown: SnackbarData? by mutableStateOf(null)
+        internal set
+    internal val on = Animatable(0f)
+    internal val widen = Animatable(0f)
+    internal var remaining by mutableFloatStateOf(1f)
+    internal var timed by mutableStateOf(false)
+}
+
+/**
+ * Drives a [HeaderToast] from [hostState]: shows its current snackbar one at a time, runs
+ * its countdown and dismisses it when the time is up (the job M3's SnackbarHost did).
+ * Reduced motion snaps the swap and the widening.
+ */
 @Composable
-fun HermesSnackbar(
-    data: SnackbarData,
+fun rememberHeaderToast(hostState: SnackbarHostState): HeaderToast {
+    val toast = remember(hostState) { HeaderToast(hostState) }
+    val current = hostState.currentSnackbarData
+    val reduced = reducedMotion()
+    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val spec: AnimationSpec<Float> = if (reduced) snap() else spatial
+    val accessibility = LocalAccessibilityManager.current
+    LaunchedEffect(current) {
+        if (current == null) {
+            launch { toast.widen.animateTo(0f, spec) }
+            toast.on.animateTo(0f, spec)
+            toast.shown = null
+            return@LaunchedEffect
+        }
+        toast.shown = current
+        val ms = toastDurationMillis(current.visuals.duration, current.visuals.actionLabel != null, accessibility)
+        toast.timed = ms != Long.MAX_VALUE
+        toast.remaining = 1f
+        launch { toast.on.animateTo(1f, spec) }
+        launch { toast.widen.animateTo(if (toastWidens(current.visuals.actionLabel)) 1f else 0f, spec) }
+        if (!toast.timed) return@LaunchedEffect
+        // The countdown runs on the frame clock, so the pie and the dismissal agree.
+        val start = withFrameMillis { it }
+        while (toast.remaining > 0f) {
+            val now = withFrameMillis { it }
+            toast.remaining = (1f - (now - start).toFloat() / ms).coerceIn(0f, 1f)
+        }
+        current.dismiss()
+    }
+    return toast
+}
+
+/** The title pill's own content: slides up out of the pill and fades while a notification shows. */
+fun Modifier.headerToastTitle(toast: HeaderToast?): Modifier =
+    if (toast == null) this else graphicsLayer {
+        val o = toast.on.value.coerceIn(0f, 1f)
+        translationY = -o * 24.dp.toPx()
+        alpha = 1f - o
+    }
+
+/** A header side button: scales and fades away while a widened notification covers it. */
+fun Modifier.headerToastSide(toast: HeaderToast?): Modifier =
+    if (toast == null) this else graphicsLayer {
+        val w = toast.widen.value.coerceIn(0f, 1f)
+        alpha = 1f - w
+        val s = 1f - 0.3f * w
+        scaleX = s
+        scaleY = s
+    }
+
+/**
+ * The notification, drawn over the header row (give it `Modifier.matchParentSize()` in the
+ * row's box). A plain notice sits in the title pill's slot, [plainStart] and [plainEnd] in
+ * from the row's edges; a notice with an action springs out to the whole row.
+ */
+@Composable
+fun HeaderToastOverlay(
+    toast: HeaderToast,
+    plainStart: Dp,
+    plainEnd: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val tone = remember(data.visuals.message) { snackbarTone(data.visuals.message) }
-    val enterProgress = remember(data) { Animatable(0f) }
-    LaunchedEffect(data) {
-        enterProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
-        )
-    }
-
+    val data = toast.shown ?: return
+    val visuals = data.visuals
+    val tone = remember(visuals.message) { snackbarTone(visuals.message) }
     val scheme = MaterialTheme.colorScheme
-    val containerColor = when (tone) {
-        SnackbarTone.Error -> scheme.errorContainer
-        SnackbarTone.Success -> scheme.secondaryContainer
-        SnackbarTone.Info -> scheme.surfaceContainerHighest
+    val palette = toastPalette(dark = scheme.surface.luminance() < 0.5f)
+    val color = when (tone) {
+        SnackbarTone.Error -> palette.error
+        SnackbarTone.Warning -> palette.warning
+        SnackbarTone.Success, SnackbarTone.Info -> palette.good
     }
-    val contentColor = when (tone) {
-        SnackbarTone.Error -> scheme.onErrorContainer
-        SnackbarTone.Success -> scheme.onSecondaryContainer
-        SnackbarTone.Info -> scheme.onSurface
-    }
-    val badgeColor = when (tone) {
-        SnackbarTone.Error -> scheme.error.copy(alpha = 0.16f)
-        SnackbarTone.Success -> scheme.primary.copy(alpha = 0.16f)
-        SnackbarTone.Info -> scheme.primaryContainer
-    }
-    val badgeIconColor = when (tone) {
-        SnackbarTone.Error -> scheme.error
-        SnackbarTone.Success -> scheme.primary
-        SnackbarTone.Info -> scheme.onPrimaryContainer
-    }
-    val icon = when (tone) {
+    val icon: ImageVector = when (tone) {
         SnackbarTone.Error -> Icons.Rounded.ErrorOutline
-        SnackbarTone.Success -> Icons.Rounded.CheckCircle
-        SnackbarTone.Info -> Icons.Rounded.Info
+        SnackbarTone.Warning -> Icons.Rounded.WarningAmber
+        SnackbarTone.Success -> Icons.Rounded.Check
+        SnackbarTone.Info -> Icons.Outlined.Info
     }
-
-    Box(
-        modifier = modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = containerColor,
-            contentColor = contentColor,
-            tonalElevation = 4.dp,
-            shadowElevation = 6.dp,
-            border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.35f)),
-            modifier = Modifier
-                .widthIn(max = 560.dp)
-                .graphicsLayer {
-                    val p = enterProgress.value
-                    alpha = p.coerceIn(0f, 1f)
-                    val s = 0.92f + 0.08f * p
-                    scaleX = s
-                    scaleY = s
-                    translationY = (1f - p) * 24f
-                },
-        ) {
-            Row(
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    val dismissPx = with(LocalDensity.current) { 24.dp.toPx() }
+    Layout(
+        content = {
+            Surface(
+                shape = CircleShape,
+                color = floatingChromeColor(),
+                shadowElevation = floatingChromeShadow(),
+                border = floatingChromeBorder(),
+                modifier = Modifier
+                    .testTag(HeaderToastTag)
+                    .graphicsLayer { alpha = toast.on.value.coerceIn(0f, 1f) }
+                    .pointerInput(data) {
+                        var dragged = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { dragged = 0f },
+                            onDragEnd = { if (dragged <= -dismissPx) data.dismiss() },
+                        ) { change, amount ->
+                            change.consume()
+                            dragged += amount
+                        }
+                    }
+                    .semantics { liveRegion = LiveRegionMode.Polite },
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .background(badgeColor, CircleShape),
-                    contentAlignment = Alignment.Center,
+                Row(
+                    Modifier
+                        .fillMaxSize()
+                        .background(color.copy(alpha = 0.07f))
+                        .graphicsLayer { translationY = (1f - toast.on.value.coerceIn(0f, 1f)) * 24.dp.toPx() }
+                        .padding(start = 8.dp, end = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(icon, contentDescription = null, tint = badgeIconColor, modifier = Modifier.size(16.dp))
-                }
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = data.visuals.message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                val actionLabel = data.visuals.actionLabel
-                if (actionLabel != null) {
-                    Spacer(Modifier.width(10.dp))
-                    Surface(
-                        onClick = { data.performAction() },
-                        shape = CircleShape,
-                        color = if (tone == SnackbarTone.Error) scheme.error else scheme.primary,
-                        contentColor = if (tone == SnackbarTone.Error) scheme.onError else scheme.onPrimary,
+                    Box(
+                        Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(color.copy(alpha = 0.12f))
+                            .drawBehind {
+                                // The countdown: a pie that sweeps away behind the icon.
+                                if (toast.timed) {
+                                    drawArc(color.copy(alpha = 0.38f), startAngle = -90f, sweepAngle = -360f * toast.remaining, useCenter = true)
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = actionLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
+                        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = visuals.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    val actionLabel = visuals.actionLabel
+                    if (actionLabel != null) {
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            onClick = { data.performAction() },
+                            shape = CircleShape,
+                            color = color,
+                            contentColor = scheme.surface,
+                            modifier = Modifier.height(32.dp),
+                        ) {
+                            Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                                Text(actionLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            }
+                        }
+                    }
+                    IconButton(onClick = { data.dismiss() }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                     }
                 }
             }
-        }
+        },
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val w = toast.widen.value.coerceIn(0f, 1f)
+        val start = (plainStart.roundToPx() * (1f - w)).roundToInt()
+        val end = (plainEnd.roundToPx() * (1f - w)).roundToInt()
+        val width = (constraints.maxWidth - start - end).coerceAtLeast(0)
+        val height = constraints.maxHeight
+        val placeable = measurables.first().measure(Constraints.fixed(width, height))
+        layout(constraints.maxWidth, height) { placeable.place(start, 0) }
     }
 }

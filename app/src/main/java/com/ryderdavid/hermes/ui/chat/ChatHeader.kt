@@ -34,6 +34,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.AltRoute
 import com.ryderdavid.hermes.ui.components.HermesIcons
+import com.ryderdavid.hermes.ui.components.headerToastSide
+import com.ryderdavid.hermes.ui.components.headerToastTitle
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.DropdownMenuGroup
@@ -246,6 +248,8 @@ fun SymmetricalChatTopBar(
     modifier: Modifier = Modifier,
     /** Top of the composer pill in window px; the chat menu ends above it. 0 = no composer. */
     menuFloorPx: Int = 0,
+    /** Notifications that take over the title pill (toast-in-title-pill); null = none. */
+    toast: com.ryderdavid.hermes.ui.components.HeaderToast? = null,
 ) {
     // The menu is placed against the window as it is when it opens. With the keyboard up that
     // window is too short for it below the pill, so Material's positioner falls back to the top
@@ -285,10 +289,13 @@ fun SymmetricalChatTopBar(
     var pillBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     var pillScreenLeft by remember { mutableStateOf(0f) }
     val sideAlpha = 1f - morph.coerceIn(0f, 1f)
-    Row(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -298,7 +305,7 @@ fun SymmetricalChatTopBar(
             color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
             shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
             border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
-            modifier = Modifier.size(44.dp).graphicsLayer { alpha = sideAlpha },
+            modifier = Modifier.size(44.dp).graphicsLayer { alpha = sideAlpha }.headerToastSide(toast),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 navigationIcon()
@@ -327,7 +334,9 @@ fun SymmetricalChatTopBar(
                         .graphicsLayer { alpha = if (titlePillHidden(morph)) 0f else 1f }
                         .semantics { contentDescription = "Chat menu, $title" },
                 ) {
-                    TitlePillRow(markId, title, meta, busy, connection, chevronRotation = 0f)
+                    Box(Modifier.headerToastTitle(toast)) {
+                        TitlePillRow(markId, title, meta, busy, connection, chevronRotation = 0f)
+                    }
                 }
                 if (menuOpen || morph > 0f) {
                     ChatMenuMorphPopup(
@@ -350,7 +359,7 @@ fun SymmetricalChatTopBar(
         }
 
         // Right: 44dp circular Threads button (always visible, even at 0 threads)
-        Box(modifier = Modifier.size(44.dp).graphicsLayer { alpha = sideAlpha }, contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(44.dp).graphicsLayer { alpha = sideAlpha }.headerToastSide(toast), contentAlignment = Alignment.Center) {
             Surface(
                 onClick = onOpenThreads,
                 shape = CircleShape,
@@ -396,6 +405,16 @@ fun SymmetricalChatTopBar(
                 }
             }
         }
+    }
+    if (toast != null) {
+        // The title pill's slot: between the 44dp Back and Threads buttons and their 8dp gaps.
+        com.ryderdavid.hermes.ui.components.HeaderToastOverlay(
+            toast = toast,
+            plainStart = 52.dp,
+            plainEnd = 52.dp,
+            modifier = Modifier.matchParentSize(),
+        )
+    }
     }
 }
 

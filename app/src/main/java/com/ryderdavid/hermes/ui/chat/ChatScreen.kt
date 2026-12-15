@@ -468,10 +468,12 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
             sendToChat = { msg -> vm.send(msg) },
         )
     }
+    // Notifications take over the header's title pill (toast-in-title-pill).
+    val headerToast = com.ryderdavid.hermes.ui.components.rememberHeaderToast(snackbar)
+    CompositionLocalProvider(com.ryderdavid.hermes.ui.components.LocalHeaderToastHost provides snackbar) {
     Scaffold(
         // Fold detection sits outside the header so it sees every drag before the header consumes it.
         modifier = Modifier.nestedScroll(foldOnScrollUp),
-        snackbarHost = { com.ryderdavid.hermes.ui.components.HermesSnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0),
         containerColor = MaterialTheme.colorScheme.surface,
     ) { padding ->
@@ -786,6 +788,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                 },
                 modifier = Modifier.padding(top = statusTop),
                 menuFloorPx = composerTopPx,
+                toast = headerToast,
             )
             // Bottom fade: from mid-composer down to the app's bottom edge, solid behind the
             // system navigation buttons so they sit on the app's surface (floating-headers D3).
@@ -831,6 +834,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                 }
             }
         }
+    }
     }
 
     if (startersOpen) {

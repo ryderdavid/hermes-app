@@ -155,6 +155,7 @@ fun ReadAloudButton(key: String, markdown: String, onUnavailable: (() -> Unit)? 
     val readAloud = remember { ReadAloud.get(context) }
     val speaking by readAloud.speaking.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val toastHost = com.ryderdavid.hermes.ui.components.LocalHeaderToastHost.current
     val active = speaking == key
     TooltipIconButton(
         if (active) Icons.Rounded.StopCircle else Icons.AutoMirrored.Rounded.VolumeUp,
@@ -165,9 +166,8 @@ fun ReadAloudButton(key: String, markdown: String, onUnavailable: (() -> Unit)? 
             } else {
                 scope.launch {
                     if (!readAloud.speak(key, markdown)) {
-                        onUnavailable?.invoke() ?: android.widget.Toast.makeText(
-                            context, "Read aloud is unavailable on this device.", android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+                        // In the header's title pill, like every notification (toast-in-title-pill).
+                        onUnavailable?.invoke() ?: toastHost?.showSnackbar("Read aloud is unavailable on this device.")
                     }
                 }
             }

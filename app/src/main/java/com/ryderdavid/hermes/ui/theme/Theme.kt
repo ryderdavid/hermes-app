@@ -67,6 +67,19 @@ val LocalHermesColors = staticCompositionLocalOf {
     )
 }
 
+/**
+ * Tone hues for header toasts (toast-in-title-pill): Android blue for good or informational
+ * notices, orange for warnings, red for errors. Fixed hues on purpose, whatever the seed: the
+ * owner asked for these colours by name.
+ */
+data class ToastPalette(val good: Color, val warning: Color, val error: Color)
+
+val LightToastPalette = ToastPalette(Color(0xFF1A73E8), Color(0xFFE8710A), Color(0xFFD93025))
+val DarkToastPalette = ToastPalette(Color(0xFF8AB4F8), Color(0xFFFCAD70), Color(0xFFF28B82))
+
+/** The toast palette for a theme whose surface is [dark]. */
+fun toastPalette(dark: Boolean): ToastPalette = if (dark) DarkToastPalette else LightToastPalette
+
 fun hermesColorScheme(
     seed: Color?,
     dark: Boolean,

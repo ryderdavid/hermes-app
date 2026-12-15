@@ -269,11 +269,12 @@ fun HermesScaffold(
             header.offset = 0f
         }
     }
+    // Notifications take over the header's title pill (toast-in-title-pill), never the bottom.
+    val toast = rememberHeaderToast(snackbarHostState)
+    CompositionLocalProvider(LocalHeaderToastHost provides snackbarHostState) {
     Scaffold(
         modifier = modifier.nestedScroll(header.connection),
         floatingActionButton = floatingActionButton,
-        // Pushed screens (a project) can sit under the shell's floating dock; lift the snackbar over it.
-        snackbarHost = { HermesSnackbarHost(snackbarHostState, Modifier.padding(bottom = LocalBottomBarInset.current)) },
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = contentWindowInsets,
     ) { padding ->
@@ -327,6 +328,7 @@ fun HermesScaffold(
                 },
                 actions = actions,
                 modifier = Modifier.padding(top = statusTop),
+                toast = toast,
             )
             if (collapsible) {
                 val baseX = 20.dp
@@ -380,6 +382,7 @@ fun HermesScaffold(
             }
         }
     }
+    }
 }
 
 /** Height of the nav-tab bar's row, below the status bar. */
@@ -403,10 +406,11 @@ private fun TopLevelScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val bottom = LocalBottomBarInset.current
+    val toast = rememberHeaderToast(snackbarHostState)
+    CompositionLocalProvider(LocalHeaderToastHost provides snackbarHostState) {
     Scaffold(
         modifier = modifier,
         floatingActionButton = { Box(Modifier.padding(bottom = bottom)) { floatingActionButton() } },
-        snackbarHost = { HermesSnackbarHost(snackbarHostState, Modifier.padding(bottom = bottom)) },
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
     ) { padding ->
@@ -422,8 +426,10 @@ private fun TopLevelScaffold(
                 lead = { HeaderTitle(title, subtitle) },
                 actions = actions,
                 modifier = Modifier.padding(top = statusTop),
+                toast = toast,
             )
         }
+    }
     }
 }
 
@@ -469,7 +475,8 @@ fun HeaderTitle(title: String, subtitle: String?, onTitlePositioned: (LayoutCoor
  * The floating header's pills: navigation button and [lead] text joined in one pill at
  * the leading edge, [actions] in a second pill at the trailing edge. [reveal] (0..1)
  * opens the lead text out of the navigation button; with no navigation button the lead
- * pill appears with the text.
+ * pill appears with the text. A [toast] takes over the lead pill's slot (after the
+ * navigation button, up to the trailing pill); one with an action covers the whole row.
  */
 @Composable
 fun FloatingHeaderRow(
@@ -480,13 +487,20 @@ fun FloatingHeaderRow(
     reveal: Float = 1f,
     textAlpha: Float = 1f,
     trailing: (@Composable () -> Unit)? = null,
+    toast: HeaderToast? = null,
 ) {
     val showLead = navigationIcon != null || reveal > 0.01f
-    Row(
+    val density = LocalDensity.current
+    var navWidth by remember { mutableStateOf(0.dp) }
+    var trailingWidth by remember { mutableStateOf(0.dp) }
+    Box(
         modifier
             .fillMaxWidth()
             .padding(start = 12.dp, end = 12.dp, top = HeaderTopGap)
             .height(PillHeight),
+    ) {
+    Row(
+        Modifier.fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (showLead) Arrangement.SpaceBetween else Arrangement.End,
     ) {
@@ -498,14 +512,37 @@ fun FloatingHeaderRow(
                     .graphicsLayer { if (navigationIcon == null) alpha = (reveal * 3f).coerceAtMost(1f) },
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (navigationIcon != null) Box(Modifier.padding(start = 1.dp)) { navigationIcon() }
+                    if (navigationIcon != null) {
+                        Box(
+                            Modifier
+                                .padding(start = 1.dp)
+                                .onSizeChanged { navWidth = with(density) { it.width.toDp() } + 1.dp }
+                                .headerToastSide(toast),
+                        ) { navigationIcon() }
+                    }
                     RevealWidth(reveal, Modifier.graphicsLayer { alpha = textAlpha }) {
-                        Box(Modifier.padding(start = if (navigationIcon != null) 2.dp else 20.dp, end = 20.dp)) { lead() }
+                        Box(Modifier.padding(start = if (navigationIcon != null) 2.dp else 20.dp, end = 20.dp).headerToastTitle(toast)) { lead() }
                     }
                 }
             }
         }
-        if (trailing != null) trailing() else ActionsPill(actions)
+        Box(
+            Modifier
+                .onSizeChanged { trailingWidth = with(density) { it.width.toDp() } }
+                .headerToastSide(toast),
+        ) {
+            if (trailing != null) trailing() else ActionsPill(actions)
+        }
+    }
+    if (toast != null) {
+        HeaderToastOverlay(
+            toast = toast,
+            plainStart = if (navigationIcon != null) navWidth + 8.dp else 0.dp,
+            // An empty actions pill is a couple of dp wide and invisible; nothing to keep clear.
+            plainEnd = if (trailingWidth > 8.dp) trailingWidth + 8.dp else 0.dp,
+            modifier = Modifier.matchParentSize(),
+        )
+    }
     }
 }
 

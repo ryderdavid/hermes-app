@@ -1,7 +1,6 @@
 package com.ryderdavid.hermes.debug
 
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -53,7 +52,8 @@ class BranchMapPreviewActivity : ComponentActivity() {
                 val links = remember { BranchMapSample.links() }
                 val chats = remember { BranchMapSample.chats() }
                 var sheet by remember { mutableStateOf(mode != "inline") }
-                fun say(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+                // Preview only: no header here to host a notification (toast-in-title-pill), so log it.
+                fun say(text: String) { android.util.Log.i("BranchMapPreview", text) }
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                     Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Column(Modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
