@@ -3,6 +3,7 @@ package com.ryderdavid.hermes.ui.boards
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -21,10 +22,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.StopCircle
@@ -32,6 +35,8 @@ import androidx.compose.material.icons.rounded.Token
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
@@ -60,11 +65,14 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ryderdavid.hermes.data.kanban.BlockedAction
 import com.ryderdavid.hermes.data.kanban.CardBead
 import com.ryderdavid.hermes.data.kanban.CardBeadLookup
 import com.ryderdavid.hermes.data.kanban.KanbanCardController
 import com.ryderdavid.hermes.data.kanban.KanbanCardState
 import com.ryderdavid.hermes.data.kanban.KanbanComment
+import com.ryderdavid.hermes.data.kanban.KanbanLinkedTask
+import com.ryderdavid.hermes.data.kanban.blockedPanelOf
 import com.ryderdavid.hermes.data.kanban.KanbanLiveMode
 import com.ryderdavid.hermes.data.kanban.KanbanLog
 import com.ryderdavid.hermes.data.kanban.KanbanRun
@@ -124,12 +132,15 @@ fun KanbanCardScreen(route: KanbanCardRoute, onNavigate: (NavKey) -> Unit = {}, 
     val snackbar = remember { SnackbarHostState() }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    var confirm by remember { mutableStateOf<CardConfirm?>(null) }
+    var menu by remember { mutableStateOf(false) }
     LaunchedEffect(state.actionError) {
         state.actionError?.let {
             snackbar.showSnackbar(it)
             controller.clearActionError()
         }
     }
+    val status = state.detail?.task?.status
     HermesScaffold(
         title = state.detail?.task?.title ?: route.title ?: route.taskId,
         subtitle = "${route.taskId} · ${route.board}",
@@ -143,6 +154,23 @@ fun KanbanCardScreen(route: KanbanCardRoute, onNavigate: (NavKey) -> Unit = {}, 
                     snackbar.showSnackbar("Card ID copied")
                 }
             })
+            if (status != null && status != "done" && status != "archived") {
+                Box {
+                    TooltipIconButton(Icons.Rounded.MoreVert, "More for this card", { menu = true })
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Mark done") },
+                            leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) },
+                            onClick = { menu = false; confirm = CardConfirm.Done },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Close card") },
+                            leadingIcon = { Icon(Icons.Rounded.Archive, null) },
+                            onClick = { menu = false; confirm = CardConfirm.Close },
+                        )
+                    }
+                }
+            }
         },
     ) { padding ->
         val detail = state.detail
@@ -171,11 +199,37 @@ fun KanbanCardScreen(route: KanbanCardRoute, onNavigate: (NavKey) -> Unit = {}, 
                         ),
                     )
                 },
+                onOpenCard = { parent -> onNavigate(KanbanCardRoute(route.board, parent.id, parent.title)) },
+                onConfirm = { confirm = it },
                 modifier = Modifier.padding(padding),
             )
         }
     }
+    confirm?.let { which ->
+        val closing = which == CardConfirm.Close
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            icon = { Icon(if (closing) Icons.Rounded.Archive else Icons.Rounded.CheckCircle, null) },
+            title = { Text(if (closing) "Close this card?" else "Mark this card done?") },
+            text = {
+                Text(
+                    if (closing) "The card is archived and leaves the board. Any running worker is stopped."
+                    else "The card is completed as it is. Cards waiting on it can start.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = null
+                    scope.launch { if (closing) controller.closeCard() else controller.markDone() }
+                }) { Text(if (closing) "Close card" else "Mark done") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+        )
+    }
 }
+
+/** A card action that asks first. */
+enum class CardConfirm { Done, Close }
 
 @Composable
 private fun CardBody(
@@ -183,6 +237,8 @@ private fun CardBody(
     state: KanbanCardState,
     controller: KanbanCardController,
     onOpenLiveThread: () -> Unit,
+    onOpenCard: (KanbanLinkedTask) -> Unit,
+    onConfirm: (CardConfirm) -> Unit,
     modifier: Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -195,7 +251,22 @@ private fun CardBody(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val m = Modifier.widthIn(max = ReadableWidth.dp).fillMaxWidth()
-        item(key = "now") { NowPanel(detail, state, now, onOpenLiveThread = onOpenLiveThread, onStop = { confirmStop = true }, modifier = m) }
+        val blocked = blockedPanelOf(detail)
+        item(key = "now") { NowPanel(detail, state, now, showActivity = blocked == null, onOpenLiveThread = onOpenLiveThread, onStop = { confirmStop = true }, modifier = m) }
+        blocked?.let { panel ->
+            item(key = "blocked") {
+                BlockedCardPanel(
+                    panel = panel,
+                    acting = state.acting,
+                    onResume = { note -> scope.launch { controller.resume(note) } },
+                    onRetry = { scope.launch { controller.retry() } },
+                    onRetryOnOpus = { scope.launch { controller.retry(BlockedAction.RetryOnOpus.model, BlockedAction.RetryOnOpus.provider) } },
+                    onClose = { onConfirm(CardConfirm.Close) },
+                    onOpenCard = onOpenCard,
+                    modifier = m,
+                )
+            }
+        }
         (state.bead as? CardBeadLookup.Linked)?.let { linked -> item(key = "bead") { BeadPanel(linked.bead, m) } }
         detail.task.body?.let { body -> item(key = "body") { Folded("Description", body, m) } }
         item(key = "log") { LogPanel(state.log, state.running, state.live, m) }
@@ -228,6 +299,7 @@ private fun NowPanel(
     detail: KanbanTaskDetail,
     state: KanbanCardState,
     now: Long,
+    showActivity: Boolean,
     onOpenLiveThread: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier,
@@ -270,7 +342,7 @@ private fun NowPanel(
                 (state.bead as? CardBeadLookup.Linked)?.bead?.let { b -> BeadChip(b.link.beadId, b.state, b.status ?: b.link.linkState) }
             }
             val activityLine = if (running) detail.latestActivity ?: runLine(task, null, now) else runLine(task, null, now)
-            activityLine?.let { Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            activityLine?.takeIf { showActivity }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Person, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
