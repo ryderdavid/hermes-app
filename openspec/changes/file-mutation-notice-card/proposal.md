@@ -1,0 +1,7 @@
+## Why
+When `write_file` or `patch` calls fail during a turn and nothing later fixes them, stock Hermes (`agent/turn_finalizer.py`, `display.file_mutation_verifier`) adds a footer to the reply: a `⚠️ File-mutation verifier: N file edit(s) FAILED this turn…` line and one `  • \`path\` — [tool] error` line per file. The app drew that footer as reply Markdown, so the bullet lines ran together into one paragraph of raw text. It did not say plainly what had gone wrong, and it kept the warning after the agent had fixed the file in a later turn.
+
+## What Changes
+- The app takes the verifier footer out of a finished reply and shows it as a notice card under the reply's prose. The header gives the number of failed edits, one sentence says what that means ("the reply above may describe changes that are not on disk"), and there is one row per file with its path, the tool, and the gateway's error. The card works in every locale because it matches the footer's shape, not its English wording.
+- Recovery: if a later successful `write_file` / `patch` call (or another file-editing tool) in the transcript targets a listed file, that row is marked **Fixed later**. When every listed file has been fixed, the card turns into a calm "recovered" state. When only some have, the header shows how many are fixed (for example "1 of 2 fixed later").
+- Nothing changes on the gateway. The footer text stays in the stored reply, and copy/share still use the full text.

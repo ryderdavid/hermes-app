@@ -413,6 +413,8 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     // Extension cards (rich-ui, Atlas, mock-review): this chat's id, its composer, and which boards are linked already.
     val finishedReplies = state.items.filter { it is TranscriptItem.Message && it.role != Role.User && !it.streaming }
         .map { it as TranscriptItem.Message }
+    // Failed file edits (the verifier footer) that a later tool call wrote: the card marks them fixed.
+    val editRecoveries = remember(state.items) { com.ryderdavid.hermes.data.chat.FileMutationNotices.recoveries(state.items) }
     val linkedReviews = remember(finishedReplies.size, finishedReplies.lastOrNull()?.text) {
         com.ryderdavid.hermes.ui.pluginui.linkedReviewIds(finishedReplies.map { it.text })
     }
@@ -502,6 +504,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                                             branching = branchingKey == item.key,
                                             onBranch = if (vm.controller.canBranch && !state.running) { { branchFrom(item, null) } } else null,
                                             onReplyAction = if (!state.running) { { runReplyAction(item, it) } } else null,
+                                            recoveredEdits = editRecoveries[item.key].orEmpty(),
                                         )
                                         item.answeredBy?.takeIf { assistChoices.showRouteChip && it.route != null && !item.streaming }?.let { by ->
                                             RouteLine(
