@@ -167,6 +167,8 @@ fun AssistantMessage(
     branching: Boolean = false,
     onBranch: (() -> Unit)? = null,
     onReplyAction: ((ReplyActionEntry) -> Unit)? = null,
+    /** Failed paths of this reply's file-mutation footer that a later tool call wrote (file-mutation-notice-card). */
+    recoveredEdits: Set<String> = emptySet(),
 ) {
     val extensions = LocalExtensions.current
     Column(modifier.fillMaxWidth()) {
@@ -175,21 +177,25 @@ fun AssistantMessage(
             Spacer(Modifier.size(8.dp))
         }
         if (item.text.isNotBlank()) {
+            // The gateway's file-mutation verifier footer becomes a card under the prose once the reply is whole.
+            val split = remember(item.text, item.streaming) { splitFinishedReply(item.text, item.streaming) }
+            val prose = split.prose
             // A finished reply shows each MEDIA: HTML file as a card, not as its path.
             // Link rules from the packs in force apply once the reply is whole, so a
             // half-written id never flickers between text and link.
             // Extension markers (::richui, ::atlas) become cards in place; while streaming they are hidden.
-            val segments = if (item.streaming) null else remember(item.text) {
-                com.ryderdavid.hermes.data.pluginui.TranscriptMarkers.segments(item.text).takeIf { s -> s.any { it !is com.ryderdavid.hermes.data.pluginui.TranscriptSegment.Text } }
+            val segments = if (item.streaming) null else remember(prose) {
+                com.ryderdavid.hermes.data.pluginui.TranscriptMarkers.segments(prose).takeIf { s -> s.any { it !is com.ryderdavid.hermes.data.pluginui.TranscriptSegment.Text } }
             }
             if (segments != null) {
                 com.ryderdavid.hermes.ui.pluginui.TranscriptSegments(segments, extensions.linkRules)
             } else {
-                val shown = if (item.streaming) com.ryderdavid.hermes.data.pluginui.TranscriptMarkers.withoutMarkers(item.text) else remember(item.text, extensions.linkRules) {
-                    linkify(com.ryderdavid.hermes.data.surfaces.HtmlArtifacts.prose(item.text), extensions.linkRules)
+                val shown = if (item.streaming) com.ryderdavid.hermes.data.pluginui.TranscriptMarkers.withoutMarkers(item.text) else remember(prose, extensions.linkRules) {
+                    linkify(com.ryderdavid.hermes.data.surfaces.HtmlArtifacts.prose(prose), extensions.linkRules)
                 }
                 if (shown.isNotBlank()) SelectionContainer { MarkdownText(shown) }
             }
+            split.notice?.let { FileMutationNoticeCard(it, recoveredEdits, item.key) }
             if (!item.streaming) com.ryderdavid.hermes.ui.artifacts.HtmlArtifactCards(item.text)
             if (!item.streaming) com.ryderdavid.hermes.ui.pluginui.MockReviewCards(
                 item.text, isLatestReply = com.ryderdavid.hermes.ui.pluginui.LocalChatPluginContext.current?.latestReplyKey == item.key,

@@ -25,20 +25,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.window.core.layout.WindowSizeClass
-import com.ryderdavid.hermes.data.kanban.BeadBucket
 import com.ryderdavid.hermes.data.kanban.KanbanColumn
 import com.ryderdavid.hermes.data.kanban.KanbanLoad
 import com.ryderdavid.hermes.data.kanban.ProjectBead
 import com.ryderdavid.hermes.ui.boards.BeadDetailSheet
 import com.ryderdavid.hermes.ui.boards.BoardSectionActions
-import com.ryderdavid.hermes.ui.boards.BoardViewMode
 import com.ryderdavid.hermes.ui.boards.InlineNote
-import com.ryderdavid.hermes.ui.boards.KanbanQueueTab
+import com.ryderdavid.hermes.ui.boards.WorkStage
 import com.ryderdavid.hermes.ui.boards.ProjectBoardViewModel
 import com.ryderdavid.hermes.ui.boards.SectionHeader
 import com.ryderdavid.hermes.ui.boards.boardSection
-import com.ryderdavid.hermes.ui.boards.defaultBeadBucket
-import com.ryderdavid.hermes.ui.boards.defaultQueueTab
 import com.ryderdavid.hermes.ui.chats.SessionRow
 import com.ryderdavid.hermes.ui.components.Load
 import com.ryderdavid.hermes.ui.components.segmentShape
@@ -438,10 +434,8 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     val now = rememberNow(true)
     val wide = currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     var showAllChats by rememberSaveable { mutableStateOf(false) }
-    var boardMode by rememberSaveable { mutableStateOf(BoardViewMode.Beads) }
     var beadKind by rememberSaveable { mutableStateOf(BeadKindFilter.Tickets) }
-    var chosenBeadBucket by rememberSaveable { mutableStateOf<BeadBucket?>(null) }
-    var chosenQueueTab by rememberSaveable { mutableStateOf<KanbanQueueTab?>(null) }
+    var chosenStage by rememberSaveable { mutableStateOf<WorkStage?>(null) }
     var beadStack by remember { mutableStateOf<List<String>>(emptyList()) }
     var submittingBeadId by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
@@ -458,7 +452,8 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
                 submittingBeadId = null
                 res.onSuccess { sub ->
                     beadStack = emptyList()
-                    boardMode = BoardViewMode.Kanban
+                    // The bead is now queued: show it where it went. Wide windows already show Active as a lane.
+                    if (!wide) chosenStage = WorkStage.Active
                     val msg = if (sub.count == 1) {
                         "Queued ${bead.id} on ${sub.boardSlug}"
                     } else {
@@ -466,7 +461,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
                     }
                     snackbar.showSnackbar(msg)
                 }.onFailure { err ->
-                    snackbar.showSnackbar(err.message ?: "Couldn't submit ${bead.id} to Kanban")
+                    snackbar.showSnackbar(err.message ?: "Couldn't hand ${bead.id} to a worker")
                 }
             }
         }
@@ -474,10 +469,8 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
     val actions = remember(controller, id, name) {
         BoardSectionActions(
             refresh = boardVm::refresh,
-            selectMode = { boardMode = it },
             selectBeadKind = { beadKind = it },
-            selectBeadBucket = { chosenBeadBucket = it },
-            selectQueueTab = { chosenQueueTab = it },
+            selectStage = { chosenStage = it },
             openCard = { task -> controller.state.value.target?.let { onNavigate(KanbanCardRoute(it.slug, task.id, task.title)) } },
             watchLive = { task ->
                 controller.state.value.target?.let { board ->
@@ -533,10 +526,8 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
                     ) { onNavigate(ChatRoute(sessionId = it.id)) }
                     boardSection(
                         state = boardState,
-                        mode = boardMode,
                         beadKind = beadKind,
-                        beadBucket = defaultBeadBucket(boardState, chosenBeadBucket, wide = wide, kind = beadKind),
-                        queueTab = defaultQueueTab(boardState, chosenQueueTab),
+                        stage = chosenStage,
                         wide = wide,
                         now = now,
                         actions = actions,
