@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.gemini
 
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.BorderStroke
@@ -36,7 +37,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -387,7 +387,7 @@ private fun GoogleAiUltraGroup(route: com.ryderdavid.hermes.data.gemini.GoogleAi
                             Text("Finish signing in in the browser. This page updates by itself.", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                             androidx.compose.material3.TextButton(onClick = vm::ultraCancel) { Text("Cancel") }
                         }
-                        androidx.compose.material3.OutlinedTextField(
+                        HermesTextField(
                             value = pasted,
                             onValueChange = { pasted = it },
                             label = { Text("Or paste the address the browser ended on") },
@@ -467,7 +467,7 @@ private fun GeminiApiGroup(route: GeminiApiRoute, state: GeminiUiState, vm: Gemi
         item {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 state.saveError?.let { ErrorLine(it) }
-                OutlinedTextField(
+                HermesTextField(
                     value = keyRef,
                     onValueChange = { keyRef = it; refError = null; vm.clearTest() },
                     enabled = !saving,
@@ -478,7 +478,6 @@ private fun GeminiApiGroup(route: GeminiApiRoute, state: GeminiUiState, vm: Gemi
                     isError = refError != null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { validReference()?.let { ref -> if (refChanged) vm.setApi { put("key_ref", ref) } } }),
-                    shape = MaterialTheme.shapes.large,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
@@ -546,7 +545,7 @@ private fun BudgetSection(budget: GeminiBudget?, saving: Boolean, vm: GeminiView
         if (value != budget?.monthlyUsd) vm.setApi { put("monthly_usd", value) }
     }
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
+        HermesTextField(
             value = text,
             onValueChange = { text = it },
             enabled = !saving,
@@ -555,7 +554,6 @@ private fun BudgetSection(budget: GeminiBudget?, saving: Boolean, vm: GeminiView
             supportingText = { Text("From your stated Google developer credit; not checked") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { save() }),
-            shape = MaterialTheme.shapes.large,
             modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) save() },
         )
         if (budget != null) {

@@ -4,6 +4,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import com.ryderdavid.hermes.core.network.SocketState
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.MarkConnection
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
@@ -67,7 +68,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
@@ -883,7 +883,7 @@ fun RenameDialog(current: String, onDismiss: () -> Unit, onConfirm: (String) -> 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Rename chat") },
-        text = { OutlinedTextField(value, { value = it }, singleLine = true, shape = MaterialTheme.shapes.large) },
+        text = { HermesTextField(value, { value = it }, singleLine = true) },
         confirmButton = { TextButton(onClick = { onConfirm(value.trim()) }, enabled = value.isNotBlank()) { Text("Rename") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

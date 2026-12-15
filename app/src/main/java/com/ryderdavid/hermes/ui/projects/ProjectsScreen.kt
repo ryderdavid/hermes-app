@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.projects
 
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -75,7 +76,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -374,8 +374,8 @@ private fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, String?, 
         title = { Text("New project") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, shape = MaterialTheme.shapes.large)
-                OutlinedTextField(description, { description = it }, label = { Text("Description (optional)") }, shape = MaterialTheme.shapes.large)
+                HermesTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
+                HermesTextField(description, { description = it }, label = { Text("Description (optional)") })
                 Text(folder ?: "The gateway creates a folder for it.", style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 TextButton(onClick = { picking = true }) { Text(if (folder == null) "Use a folder on the server" else "Choose another folder") }
             }

@@ -33,7 +33,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,6 +62,7 @@ import com.ryderdavid.hermes.data.backup.ConfigBackupException
 import com.ryderdavid.hermes.data.backup.ConfigBackupService
 import com.ryderdavid.hermes.data.backup.ImportMode
 import com.ryderdavid.hermes.ui.components.GroupRow
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.ListGroup
 import com.ryderdavid.hermes.ui.util.LocalAppContainer
 import kotlinx.coroutines.Dispatchers
@@ -253,7 +253,7 @@ fun BackupRestoreGroup() {
 
 @Composable
 private fun PassphraseField(value: String, onValueChange: (String) -> Unit, label: String, visible: Boolean, onToggle: (() -> Unit)?, imeAction: ImeAction, onDone: () -> Unit) {
-    OutlinedTextField(
+    HermesTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
@@ -268,7 +268,6 @@ private fun PassphraseField(value: String, onValueChange: (String) -> Unit, labe
                 }
             }
         },
-        shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth(),
     )
 }
