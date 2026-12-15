@@ -324,14 +324,16 @@ private fun ClarifyBody(r: PendingRequest.Clarify, enabled: Boolean, onAnswer: (
                                 },
                             )
                             .heightIn(min = 56.dp)
-                            // 14dp start puts the 20dp radio's centre at 24dp, level with the free-text
-                            // row's radio, which keeps its 48dp touch box from x = 0.
-                            .padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                            // A radio with no onClick draws 24dp wide (20dp + 2dp padding each side), so a
+                            // 12dp start puts its centre at 24dp, level with the free-text row's radio,
+                            // which keeps its 48dp touch box from x = 0; 12dp after it puts the text at
+                            // 48dp, where that row's field starts.
+                            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (q.multiSelect) Checkbox(selected, onCheckedChange = null, enabled = enabled)
                         else RadioButton(selected, onClick = null, enabled = enabled)
-                        Spacer(Modifier.size(14.dp))
+                        Spacer(Modifier.size(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(choice, style = MaterialTheme.typography.bodyMedium)
                             if (choice == q.recommended) {
