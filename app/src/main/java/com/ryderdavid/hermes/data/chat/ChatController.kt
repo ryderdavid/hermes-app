@@ -546,11 +546,12 @@ class ChatController(
     /**
      * Makes a new chat holding this one's history up to and including [item] (the whole chat
      * when [item] is null or its last reply). The gateway copies the history; this chat is
-     * left as it is. Throws with a message the UI can show.
+     * left as it is. A [pinned] branch (queued while the chat was busy) always cuts through
+     * [item], never the whole chat. Throws with a message the UI can show.
      */
-    suspend fun branch(item: TranscriptItem.Message?): BranchResult {
+    suspend fun branch(item: TranscriptItem.Message?, pinned: Boolean = false): BranchResult {
         val sid = _state.value.sessionId ?: throw IllegalStateException("Send a message before branching.")
-        var cutoff = branchCutoff(_state.value.items, item)
+        var cutoff = branchCutoff(_state.value.items, item, pinned)
         if (cutoff == BranchCutoff.NeedsRefresh && item != null) {
             // A reply that streamed in this session has no stored id yet: find its row in saved history.
             val saved = HistoryMapper.map(historySource.rows(sid))

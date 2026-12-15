@@ -64,12 +64,13 @@ internal fun trimLinks(links: List<BranchLink>, limit: Int = BranchLinks.MAX): L
 /**
  * The stored row id a branch should cut at, or null to copy the whole chat. Rows read from
  * history are keyed by their integer row id; a reply that streamed in this session is not,
- * and it can only be branched whole when it is the chat's last reply.
+ * and it can only be branched whole when it is the chat's last reply. A [pinned] reply (a branch
+ * queued while the chat was busy) always cuts at its own row: newer replies arrive before it fires.
  */
-internal fun branchCutoff(items: List<TranscriptItem>, item: TranscriptItem.Message?): BranchCutoff {
+internal fun branchCutoff(items: List<TranscriptItem>, item: TranscriptItem.Message?, pinned: Boolean = false): BranchCutoff {
     if (item == null) return BranchCutoff.Whole
     val last = items.lastOrNull { it is TranscriptItem.Message && it.role == Role.Assistant && !it.streaming }
-    if (last?.key == item.key) return BranchCutoff.Whole
+    if (!pinned && last?.key == item.key) return BranchCutoff.Whole
     val row = item.key.toLongOrNull()?.takeIf { it > 0 }
     return if (row != null) BranchCutoff.Through(row) else BranchCutoff.NeedsRefresh
 }
