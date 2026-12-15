@@ -38,6 +38,7 @@ sealed interface TopLevel : NavKey
 @Serializable data object NotificationSettingsRoute : NavKey
 @Serializable data object VoiceSettingsRoute : NavKey
 @Serializable data object DefaultModelRoute : NavKey
+@Serializable data object ProvidersRoute : NavKey
 
 /** One agent thread of the chat keyed [chatKey] (its live controller lives in the workspace). */
 @Serializable data class ThreadRoute(val chatKey: String, val threadId: String, val chatTitle: String? = null) : NavKey

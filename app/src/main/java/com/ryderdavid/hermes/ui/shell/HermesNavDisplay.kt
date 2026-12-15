@@ -64,9 +64,11 @@ import com.ryderdavid.hermes.ui.workspace.KeysScreen
 import com.ryderdavid.hermes.ui.workspace.MemoryScreen
 import com.ryderdavid.hermes.ui.workspace.SkillsScreen
 import com.ryderdavid.hermes.ui.navigation.DefaultModelRoute
+import com.ryderdavid.hermes.ui.navigation.ProvidersRoute
 import com.ryderdavid.hermes.ui.navigation.NotificationSettingsRoute
 import com.ryderdavid.hermes.ui.navigation.VoiceSettingsRoute
 import com.ryderdavid.hermes.ui.settings.DefaultModelScreen
+import com.ryderdavid.hermes.ui.settings.ProvidersScreen
 import com.ryderdavid.hermes.ui.settings.NotificationSettingsScreen
 import com.ryderdavid.hermes.ui.voice.VoicePickerScreen
 
@@ -143,6 +145,7 @@ fun HermesNavDisplay(backStack: NavBackStack<NavKey>) {
             entry<NotificationSettingsRoute> { NotificationSettingsScreen(onBack = back) }
             entry<VoiceSettingsRoute> { VoicePickerScreen(onBack = back) }
             entry<DefaultModelRoute> { DefaultModelScreen(onBack = back) }
+            entry<ProvidersRoute> { ProvidersScreen(onBack = back) }
             entry<com.ryderdavid.hermes.ui.navigation.ThreadRoute> { r -> com.ryderdavid.hermes.ui.threads.ThreadScreen(r, onBack = back) }
             entry<com.ryderdavid.hermes.ui.navigation.ProjectBoardRoute> { r -> com.ryderdavid.hermes.ui.boards.ProjectBoardScreen(r.projectId, r.projectName, onNavigate = push, onBack = back) }
             entry<com.ryderdavid.hermes.ui.navigation.KanbanCardRoute> { r -> com.ryderdavid.hermes.ui.boards.KanbanCardScreen(r, onNavigate = push, onBack = back) }
