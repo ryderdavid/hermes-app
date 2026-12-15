@@ -10,6 +10,7 @@ All snackbars already go through one host, `HermesSnackbarHost`, mounted as the 
 - **Slots per header.** Chat and worker thread: the space between the 44dp side buttons (44dp + 8dp from each edge of the row). `FloatingHeaderRow`: from after the in-pill navigation button (or the row start when there is none) to the start of the trailing pill, both measured; the full width covers both.
 - **Dismiss.** X calls `SnackbarData.dismiss()`; a vertical drag up of 24dp or more dismisses; the action pill calls `performAction()`.
 - **Channel for non-scaffold callers.** `LocalHeaderToastHost` (a `SnackbarHostState?`) is provided by each host so `ServerMenuButton` and `ReadAloudButton` can post without a `Toast`. With no host (outside any frame) they show nothing rather than fall back to a system Toast.
+- **Copy confirms in the header.** Code-block Copy and reply Copy post "Copied to clipboard" (`postHeaderNotice`, which skips a duplicate of the notice already showing) alongside their inline "Copied" label, so the acceptance case (copy a code block, see the blue pill toast) exists.
 - **Warning tone.** `snackbarTone` gains `Warning` for "slow", "retrying", "warning", "may ", "offline", "reconnecting", "not reachable", "unavailable"; error keywords win, then warning, then success, else info.
 
 ## Material Expressive conformance
