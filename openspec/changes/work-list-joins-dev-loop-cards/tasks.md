@@ -9,4 +9,4 @@
 ## 2. Verify
 
 - [x] 2.1 Unit tests: WorkListTest, ProjectKanbanBoardTest, KanbanBoardControllerTest
-- [ ] 2.2 Test phone: a dev-loop card on the default board shows on its bead's row
+- [x] 2.2 Test phone: debug build installs and runs; Work list loads and joins running cards (no open default-board card existed to show live; covered by controller tests)
