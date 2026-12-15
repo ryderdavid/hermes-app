@@ -8,6 +8,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.ryderdavid.hermes.data.needsyou.NeedsYouReason
@@ -297,11 +298,22 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
                 contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 96.dp).belowHeader(),
             ) {
                 item(key = "filters") {
+                    // The list pads its sides 16dp; the chip row runs edge to edge and scrolls,
+                    // with its own 16dp content inset (scroll-under rule in android-compose-m3e).
+                    val bleed = 16.dp
                     ChatFilterRow(
                         selected = filter,
                         needsYouCount = needsYou.count,
                         onSelect = { filter = it },
-                        modifier = Modifier.padding(bottom = 8.dp).horizontalScroll(rememberScrollState()),
+                        modifier = Modifier
+                            .padding(bottom = 8.dp)
+                            .layout { measurable, constraints ->
+                                val extra = bleed.roundToPx()
+                                val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth + 2 * extra))
+                                layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
+                            }
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = bleed),
                     ) {
                         if (spaces.spaces.isNotEmpty()) {
                             FilterChip(
