@@ -54,8 +54,18 @@ class ChatHeaderMetaTest {
     }
 
     @Test fun menuMaxHeightIsTheRoomBelowTheAnchor() {
-        assertEquals(2340 - 260 - 126, menuMaxHeightPx(2340, 260, 126))
+        // No composer: the popup's window height (visible frame height) less Material's margin.
+        assertEquals(2258 - 260 - 126, menuMaxHeightPx(2258, 260, 126))
         assertEquals(160, menuMaxHeightPx(400, 260, 126))
+    }
+
+    @Test fun menuMaxHeightStopsAboveTheComposer() {
+        // Composer pill top at 1300, 21px gap: the menu ends at 1279.
+        assertEquals(1300 - 21 - 260, menuMaxHeightPx(1574, 260, 126, floorPx = 1300, floorGapPx = 21))
+        // A composer lower than the window margin does not loosen the cap.
+        assertEquals(1574 - 126 - 260, menuMaxHeightPx(1574, 260, 126, floorPx = 1570, floorGapPx = 21))
+        // No room left still leaves a scrollable minimum.
+        assertEquals(160, menuMaxHeightPx(1574, 260, 126, floorPx = 300, floorGapPx = 21))
     }
 
     @Test fun folderLabelIsTheLastPathSegment() {

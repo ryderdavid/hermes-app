@@ -17,7 +17,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +45,7 @@ import com.ryderdavid.hermes.data.extensions.Kickoffs
 import com.ryderdavid.hermes.ui.boards.statusColors
 import com.ryderdavid.hermes.ui.boards.statusLabel
 import com.ryderdavid.hermes.ui.components.HermesScaffold
+import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.ListGroup
 import com.ryderdavid.hermes.ui.components.ReadableWidth
 import com.ryderdavid.hermes.ui.components.belowHeader
@@ -126,7 +126,7 @@ fun DevelopmentScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
             }
             item(key = "ask") {
                 Column(column, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    HermesTextField(
                         value = text,
                         onValueChange = { if (it.length <= MAX_REQUEST_CHARS) text = it },
                         label = { Text("Describe a change") },
