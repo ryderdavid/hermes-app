@@ -351,6 +351,7 @@ fun SymmetricalChatTopBar(
                                 markId, title, meta, busy, connection,
                                 chevronRotation = 180f * morph.coerceIn(0f, 1f),
                                 modifier = mod,
+                                markNudge = headerMarkNudge(morph, with(density) { pillBounds.height.toDp() }),
                             )
                         },
                     )
@@ -481,12 +482,20 @@ private fun TitlePillRow(
     connection: MarkConnection,
     chevronRotation: Float,
     modifier: Modifier? = null,
+    /** Draw-time shift of the mark only (the open menu's corner clearance); layout unchanged. */
+    markNudge: androidx.compose.ui.unit.DpOffset = androidx.compose.ui.unit.DpOffset.Zero,
 ) {
     Row(
-        modifier = (modifier ?: Modifier).padding(start = 6.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+        modifier = (modifier ?: Modifier).padding(start = PillMarkStart, end = 10.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ChatMark(markId, title, busy = busy, connection = connection, size = 30.dp)
+        ChatMark(
+            markId, title, busy = busy, connection = connection, size = PillMarkSize,
+            modifier = Modifier.graphicsLayer {
+                translationX = markNudge.x.toPx()
+                translationY = markNudge.y.toPx()
+            },
+        )
         Spacer(Modifier.width(8.dp))
         Column(
             modifier = Modifier.weight(1f, fill = modifier != null),
@@ -762,8 +771,30 @@ private val MenuCardGap = 4.dp
 private val ActionsSlide = 24.dp
 private val MenuOuterCorner = 28.dp
 private val MenuInnerCorner = 8.dp
-/** Material menu elevation for the open cards (the pill floats at the chrome's 2dp). */
-private val MenuCardShadow = 3.dp
+/**
+ * The open menu cards' shadow. A card this large blocks far more of the area light than the
+ * 44-52dp chrome does, so at the chrome's 2dp it cast a darker, about twice as wide shadow (the
+ * "muddy" look). 1dp gives the cards the composer's and header pills' edge (measured on the test
+ * phone); the details card starts at the pill's 2dp and settles here as it opens.
+ */
+internal val MenuCardShadow = 1.dp
+/** The title pill row's mark and its start padding. */
+private val PillMarkSize = 30.dp
+private val PillMarkStart = 6.dp
+
+/**
+ * The header mark's nudge at [morph]: the details card's top-start corner grows from the pill's
+ * radius to [MenuOuterCorner], and the mark keeps the clearance it has from the pill's round end.
+ */
+private fun headerMarkNudge(morph: Float, pillHeight: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.DpOffset {
+    val h = pillHeight.value
+    if (h <= 0f) return androidx.compose.ui.unit.DpOffset.Zero
+    val r = PillMarkSize.value / 2f
+    val cx = PillMarkStart.value + r
+    val corner = h / 2f + (MenuOuterCorner.value - h / 2f) * morph.coerceIn(0f, 1f)
+    val (dx, dy) = markCornerNudge(corner, cx, h / 2f, r, pillMarkGap(h, cx, r))
+    return androidx.compose.ui.unit.DpOffset(dx.dp, dy.dp)
+}
 /** Header width that is not the title: paddings, mark, spacers and chevron (6+30+8+4+18+10). */
 private val HeaderChromeWidth = 76.dp
 

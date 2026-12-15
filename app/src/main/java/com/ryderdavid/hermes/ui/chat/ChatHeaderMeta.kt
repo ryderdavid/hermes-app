@@ -120,6 +120,38 @@ internal fun morphCardHeight(p: Float, pillHeight: Int, contentHeight: Int): Int
 internal fun chatMenuOpenWidthPx(windowWidthPx: Int, sideMarginPx: Int, maxWidthPx: Int): Int =
     (windowWidthPx - 2 * sideMarginPx).coerceIn(1, maxWidthPx)
 
+/**
+ * How far the title pill's mark (centre at [markCenterX], vertically centred, radius
+ * [markRadius]) clears the pill's round end: a circle of radius pillHeight/2 at (r, r).
+ */
+internal fun pillMarkGap(pillHeight: Float, markCenterX: Float, markRadius: Float): Float {
+    val r = pillHeight / 2f
+    return r - kotlin.math.abs(r - markCenterX) - markRadius
+}
+
+/**
+ * The (dx, dy) nudge that keeps the header mark [gap] clear of a top-start corner of radius
+ * [cornerRadius] (arc centred at (R, R)): when the mark's centre is farther than R - r - gap from
+ * that centre, it moves straight towards it by the excess. Zero when the corner is no closer
+ * than [gap] already, and when the mark is not inside the corner's square (straight edges).
+ */
+internal fun markCornerNudge(
+    cornerRadius: Float,
+    markCenterX: Float,
+    markCenterY: Float,
+    markRadius: Float,
+    gap: Float,
+): Pair<Float, Float> {
+    if (markCenterX >= cornerRadius || markCenterY >= cornerRadius) return 0f to 0f
+    val vx = cornerRadius - markCenterX
+    val vy = cornerRadius - markCenterY
+    val d = kotlin.math.hypot(vx, vy)
+    val allowed = (cornerRadius - markRadius - gap).coerceAtLeast(0f)
+    if (d <= allowed || d == 0f) return 0f to 0f
+    val k = (d - allowed) / d
+    return vx * k to vy * k
+}
+
 /** Once the morph moves, the popup's card stands in for the pill (they match exactly at 0). */
 internal fun titlePillHidden(p: Float): Boolean = p > 0.02f
 

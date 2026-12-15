@@ -57,6 +57,45 @@ class ChatMenuMorphGeometryTest {
     }
 
     @Test
+    fun menuCardsCastALighterShadowThanTheSmallChrome() {
+        // Large cards at the chrome's 2dp read darker and wider than the pills (see MenuCardShadow).
+        assertTrue(MenuCardShadow < androidx.compose.ui.unit.Dp(2f))
+        assertTrue(MenuCardShadow > androidx.compose.ui.unit.Dp(0f))
+    }
+
+    @Test
+    fun pillMarkGapIsTheClearanceFromThePillsRoundEnd() {
+        // 45dp pill, 30dp mark at 6dp start: centre (21, 22.5), end cap centre (22.5, 22.5).
+        assertEquals(6f, pillMarkGap(pillHeight = 45f, markCenterX = 21f, markRadius = 15f), 1e-4f)
+        // A mark centred on the cap clears it by radius - mark radius.
+        assertEquals(7f, pillMarkGap(pillHeight = 44f, markCenterX = 22f, markRadius = 15f), 1e-4f)
+    }
+
+    @Test
+    fun markNotNudgedAtThePillsRadius() {
+        val (dx, dy) = markCornerNudge(cornerRadius = 22.5f, markCenterX = 21f, markCenterY = 22.5f, markRadius = 15f, gap = 6f)
+        assertEquals(0f, dx, 1e-4f)
+        assertEquals(0f, dy, 1e-4f)
+    }
+
+    @Test
+    fun markKeepsThePillsClearanceFromTheGrownCorner() {
+        val (dx, dy) = markCornerNudge(cornerRadius = 28f, markCenterX = 21f, markCenterY = 22.5f, markRadius = 15f, gap = 6f)
+        assertTrue(dx > 0f && dy > 0f)
+        // The nudged centre is exactly R - r - g from the corner arc's centre: the clearance is 6dp.
+        val d = kotlin.math.hypot(28f - (21f + dx), 28f - (22.5f + dy))
+        assertEquals(28f - 15f - 6f, d, 1e-3f)
+    }
+
+    @Test
+    fun markNeverPushedOutward() {
+        // Already well inside the corner (small radius): no nudge.
+        val (dx, dy) = markCornerNudge(cornerRadius = 8f, markCenterX = 21f, markCenterY = 22.5f, markRadius = 15f, gap = 6f)
+        assertEquals(0f, dx, 0f)
+        assertEquals(0f, dy, 0f)
+    }
+
+    @Test
     fun pillHandsOffToTheCardOnceTheMorphMoves() {
         assertFalse(titlePillHidden(0f))
         assertTrue(titlePillHidden(0.1f))
