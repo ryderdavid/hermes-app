@@ -202,7 +202,8 @@ class Workspace(
      * Every chat waiting on the owner (spec chat-needs-you): pending prompts, the gateway's
      * `waiting`, and finished replies that ended with a question. Polled while a screen collects it.
      */
-    val needsYou: StateFlow<com.ryderdavid.hermes.data.needsyou.NeedsYouState> = combine(
+    // Lazy: [attention] reads [autopilot], which is declared (and so initialized) further down.
+    val needsYou: StateFlow<com.ryderdavid.hermes.data.needsyou.NeedsYouState> by lazy { combine(
         _questions, attention, activity, _handled, questionPoll,
     ) { questions, att, act, handled, _ ->
         com.ryderdavid.hermes.data.needsyou.mergeNeedsYou(
@@ -213,7 +214,7 @@ class Workspace(
             working = act.working - act.waiting,
             handled = handled,
         )
-    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), com.ryderdavid.hermes.data.needsyou.NeedsYouState())
+    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), com.ryderdavid.hermes.data.needsyou.NeedsYouState()) }
 
     /** The question the chat is waiting on, if that is why it needs the owner. */
     fun questionFor(sessionId: String) = _questions.value.firstOrNull { it.sessionId == sessionId }
