@@ -9,6 +9,7 @@
 - [x] 1.4 Live autopilot card in the chat (steps, id, worker thread, Stop); later messages post as comments
 - [x] 1.5 Ready-to-test and needs_input states mark the chat Needs you (chat + list), with Install / Send back / Answer & resume
 - [x] 1.6 Unit tests for the routing and the state mapping
+- [x] 1.7 Autopilot pill in the project page's message box (shell composer): its kickoff carries autopilot and the new chat creates the card (+ unit test for the kickoff routing) (hermes-app-5nz)
 
 ## 2. Skill (hermes-dev-loop, separate bead)
 - [x] 2.1 Autopilot worker procedure: full process, owner-free calls recorded in the spec, finish with dev_offer_app_build (dev-loop 0.2.1, card t_9706a727)

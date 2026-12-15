@@ -63,6 +63,14 @@ object Autopilot {
     }
 
     /**
+     * Where a kickoff (a message sent from the project page's box, which opens a new project chat)
+     * goes: a card when it was sent with Autopilot on and the chat can make one, else a chat turn,
+     * so the message is never lost.
+     */
+    fun kickoffRoute(autopilot: Boolean, board: String?, sessionId: String?, prompt: String): AutopilotRoute =
+        if (autopilot && board != null && sessionId != null && prompt.isNotBlank()) AutopilotRoute.CreateCard else AutopilotRoute.Chat
+
+    /**
      * The project's own board: one scoped to it, or one whose default folder is its folder. The
      * active-board fallback ([ProjectKanbanBoard] step 3) does not count; a worker there would not
      * work in the project.

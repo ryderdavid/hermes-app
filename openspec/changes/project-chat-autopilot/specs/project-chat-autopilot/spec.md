@@ -11,6 +11,10 @@ The app SHALL offer an Autopilot switch in a new project chat whose project has 
 - **WHEN** the chat is not in a project, the project has no board, or the chat already has messages
 - **THEN** no Autopilot switch is shown
 
+#### Scenario: Owner sends from the project page's message box
+- **WHEN** the owner is on a project's page whose project has its own board, turns Autopilot on in the message box at the bottom and sends
+- **THEN** the app opens a new chat in that project and creates the autopilot card from the message instead of sending it as a chat turn; with Autopilot off, or when the project has no board, the message is sent as the new chat's first turn
+
 ### Requirement: Chat follows its autopilot card
 An autopilot chat SHALL route later owner messages to its card as steer comments, and SHALL show the card's progress until it finishes.
 

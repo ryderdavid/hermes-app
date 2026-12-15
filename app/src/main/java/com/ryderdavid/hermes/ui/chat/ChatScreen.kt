@@ -190,9 +190,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     // A prompt handed over by the screen that opened this chat (a starter on Home, a
     // follow-up asked in a new branch) is sent once, as the chat opens.
     LaunchedEffect(route.kickoff) {
-        route.kickoff?.let { com.ryderdavid.hermes.data.extensions.Kickoffs.take(it) }?.let { k ->
-            if (k.send) vm.controller.sendWhenOpen(k.prompt, k.model, attachments = k.attachments) else k.model?.let(vm.controller::setModelWhenOpen)
-        }
+        route.kickoff?.let { com.ryderdavid.hermes.data.extensions.Kickoffs.take(it) }?.let(vm::kickoff)
     }
     val assistChoices by container.assistChoices.collectAsStateWithLifecycle()
     val assistAvailable by workspace.assist.available.collectAsStateWithLifecycle()
