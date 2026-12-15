@@ -24,9 +24,9 @@ Key notation: `k?` = sent only under a condition (e.g. `profile?` when a profile
 | unknown method (gated) | `assist.triage` | attachments, code_session, profile?, session_id, text, want |  | `data/assist/AssistClient.kt:108` | ChatAssist rpc = ChatController lambda -> SocketChatTransport.rpc -> GatewaySocket.call (adds session_id) |
 | unknown method (gated) | `assist.wiki.search` | limit, profile?, query | live: -32601 unknown_method | `data/assist/AssistClient.kt:82` | AssistService rpc = Workspace lambda -> GatewaySocket.call |
 | unknown method (gated) | `kanban.threads` | cursor?, profile?, session_id | live: -32601 unknown_method | `data/threads/ThreadsGateway.kt:97` | SocketThreadsGateway.call -> GatewaySocket.call |
-| unknown method (gated) | `keys.list` | profile? | live: -32601 unknown_method | `data/workspace/Workspace.kt:311` | GatewaySocket.call |
-| unknown method (gated) | `keys.test` | id, profile? |  | `data/workspace/Workspace.kt:417` | GatewaySocket.call |
-| unknown method (gated) | `scope.decision.respond` | chosen_project_id?, decision, profile?, request_id, revision?, session_id |  | `data/chat/SocketChatTransport.kt:323` | GatewaySocket.call |
+| unknown method (gated) | `keys.list` | profile? | live: -32601 unknown_method | `data/workspace/Workspace.kt:329` | GatewaySocket.call |
+| unknown method (gated) | `keys.test` | id, profile? |  | `data/workspace/Workspace.kt:435` | GatewaySocket.call |
+| unknown method (gated) | `scope.decision.respond` | chosen_project_id?, decision, profile?, request_id, revision?, session_id |  | `data/chat/SocketChatTransport.kt:324` | GatewaySocket.call |
 | unknown method (gated) | `session.mode.set` | coordinator, profile?, session_id |  | `data/threads/ThreadsGateway.kt:89` | SocketThreadsGateway.call -> GatewaySocket.call |
 | unknown method (gated) | `subagent.continue` | profile?, session_id, subagent_id, text |  | `data/threads/ThreadsGateway.kt:86` | SocketThreadsGateway.call -> GatewaySocket.call |
 | unknown method (gated) | `subagent.reply` | answered_by, profile?, question_id, session_id, subagent_id, text |  | `data/threads/ThreadsGateway.kt:76` | SocketThreadsGateway.call -> GatewaySocket.call |
@@ -35,33 +35,33 @@ Key notation: `k?` = sent only under a condition (e.g. `profile?` when a profile
 | unknown method (gated) | `ui.mcp.message` | gesture_age_ms, host_context, message, profile?, session_id, surface_id |  | `ui/mcp/McpAppViews.kt:123` | SurfaceEnv.rpc = ChatController::surfaceRpc -> SocketChatTransport.rpc (adds session_id) |
 | unknown method (gated) | `ui.mcp.resource` | profile?, session_id, surface_id |  | `ui/mcp/McpAppViews.kt:152` | SurfaceEnv.rpc = ChatController::surfaceRpc -> SocketChatTransport.rpc (adds session_id) |
 | unknown method (gated) | `ui.surface.action` | action, context, profile?, request_id, revision, session_id, surface_id |  | `data/surfaces/SurfaceActions.kt:33` | SurfaceActions.rpc = ChatController::surfaceRpc -> SocketChatTransport.rpc (adds session_id) |
-| unknown method (gated) | `ui.surface.get` | profile?, session_id, surface_id | live: -32601 unknown_method | `data/chat/ChatController.kt:171` | ChatController.surfaceRpc -> SocketChatTransport.rpc -> GatewaySocket.call (adds session_id) |
-| ok | `approval.respond` | choice, execution_generation, profile?, prompt_id, session_id |  | `data/chat/SocketChatTransport.kt:296` | GatewaySocket.call |
-| ok | `clarify.respond` | answer, execution_generation, profile?, prompt_id, session_id |  | `data/chat/SocketChatTransport.kt:340` | GatewaySocket.call |
+| unknown method (gated) | `ui.surface.get` | profile?, session_id, surface_id | live: -32601 unknown_method | `data/chat/ChatController.kt:176` | ChatController.surfaceRpc -> SocketChatTransport.rpc -> GatewaySocket.call (adds session_id) |
+| ok | `approval.respond` | choice, execution_generation, profile?, prompt_id, session_id |  | `data/chat/SocketChatTransport.kt:297` | GatewaySocket.call |
+| ok | `clarify.respond` | answer, execution_generation, profile?, prompt_id, session_id |  | `data/chat/SocketChatTransport.kt:341` | GatewaySocket.call |
 | ok | `client.capabilities` | server_requests |  | `core/network/GatewaySocket.kt:278` | GatewaySocket.call (connect) (scoped = false) |
 | ok | `client.capabilities` | client |  | `core/network/GatewaySocket.kt:281` | GatewaySocket.call (connect) (scoped = false) |
 | ok | `delegation.pause` | paused, profile? |  | `data/threads/ThreadsGateway.kt:59` | SocketThreadsGateway.call -> GatewaySocket.call |
 | ok | `delegation.status` | profile? |  | `data/threads/ThreadsGateway.kt:56` | SocketThreadsGateway.call -> GatewaySocket.call |
-| ok | `file.attach` | data_url, name, path, profile?, session_id |  | `data/chat/SocketChatTransport.kt:183` | GatewaySocket.call |
+| ok | `file.attach` | data_url, name, path, profile?, session_id |  | `data/chat/SocketChatTransport.kt:184` | GatewaySocket.call |
 | ok | `gateway.ping` | (none) |  | `core/network/GatewaySocket.kt:176` | raw ws.send (no profile; any answering frame counts as alive) |
 | ok | `gateway.ping` | (none) |  | `core/network/GatewaySocket.kt:300` | raw ws.send (no profile; any answering frame counts as alive) |
 | ok | `projects.add_folder` | id, is_primary, label, path, profile? |  | `data/files/ProjectFolders.kt:162` | GatewaySocket.call |
-| ok | `projects.archive` | id, profile?, restore? |  | `data/workspace/Workspace.kt:260` | GatewaySocket.call |
+| ok | `projects.archive` | id, profile?, restore? |  | `data/workspace/Workspace.kt:278` | GatewaySocket.call |
 | ok | `projects.create` | description?, folders?, name, primary_path?, profile? |  | `data/files/ProjectFolders.kt:147` | GatewaySocket.call |
-| ok | `projects.create` | description?, name, profile? |  | `data/workspace/Workspace.kt:249` | GatewaySocket.call |
-| ok | `projects.delete` | id, profile? |  | `data/workspace/Workspace.kt:256` | GatewaySocket.call |
-| ok | `projects.list` | profile? |  | `data/workspace/Workspace.kt:229` | GatewaySocket.call |
-| ok | `projects.project_sessions` | profile?, project_id, session_limit |  | `data/workspace/Workspace.kt:283` | GatewaySocket.call |
-| ok | `projects.project_sessions` | profile?, project_id, session_limit |  | `data/workspace/Workspace.kt:300` | GatewaySocket.call |
-| ok | `prompt.submit` | clarify_batch, profile?, session_id, submission_id, text |  | `data/chat/SocketChatTransport.kt:196` | GatewaySocket.call |
-| ok | `session.create` | model?, profile?, project_id? |  | `data/chat/SocketChatTransport.kt:99` | GatewaySocket.call |
-| ok | `session.interrupt` | execution_generation, profile?, session_id |  | `data/chat/SocketChatTransport.kt:214` | GatewaySocket.call |
-| ok | `session.mutate` | expected_generation, expected_revision, operation, payload, profile?, request_id, session_id |  | `data/chat/SocketChatTransport.kt:274` | GatewaySocket.call |
-| ok | `session.mutate` | expected_generation, expected_revision, operation, payload, profile?, request_id, session_id |  | `data/workspace/Workspace.kt:399` | GatewaySocket.call |
-| ok | `session.resume` | defer_history, omit_messages, profile?, session_id |  | `data/chat/SocketChatTransport.kt:117` | GatewaySocket.call |
-| ok | `session.resume` | defer_history, omit_messages, profile?, session_id |  | `data/chat/SocketChatTransport.kt:247` | GatewaySocket.call |
-| ok | `session.resume` | omit_messages, profile?, session_id |  | `data/workspace/Workspace.kt:396` | GatewaySocket.call |
-| ok | `session.steer` | execution_generation, profile?, session_id, text |  | `data/chat/SocketChatTransport.kt:225` | GatewaySocket.call |
+| ok | `projects.create` | description?, name, profile? |  | `data/workspace/Workspace.kt:267` | GatewaySocket.call |
+| ok | `projects.delete` | id, profile? |  | `data/workspace/Workspace.kt:274` | GatewaySocket.call |
+| ok | `projects.list` | profile? |  | `data/workspace/Workspace.kt:247` | GatewaySocket.call |
+| ok | `projects.project_sessions` | profile?, project_id, session_limit |  | `data/workspace/Workspace.kt:301` | GatewaySocket.call |
+| ok | `projects.project_sessions` | profile?, project_id, session_limit |  | `data/workspace/Workspace.kt:318` | GatewaySocket.call |
+| ok | `prompt.submit` | clarify_batch, profile?, session_id, submission_id, text |  | `data/chat/SocketChatTransport.kt:197` | GatewaySocket.call |
+| ok | `session.create` | model?, profile?, project_id? |  | `data/chat/SocketChatTransport.kt:100` | GatewaySocket.call |
+| ok | `session.interrupt` | execution_generation, profile?, session_id |  | `data/chat/SocketChatTransport.kt:215` | GatewaySocket.call |
+| ok | `session.mutate` | expected_generation, expected_revision, operation, payload, profile?, request_id, session_id |  | `data/chat/SocketChatTransport.kt:275` | GatewaySocket.call |
+| ok | `session.mutate` | expected_generation, expected_revision, operation, payload, profile?, request_id, session_id |  | `data/workspace/Workspace.kt:417` | GatewaySocket.call |
+| ok | `session.resume` | defer_history, omit_messages, profile?, session_id |  | `data/chat/SocketChatTransport.kt:118` | GatewaySocket.call |
+| ok | `session.resume` | defer_history, omit_messages, profile?, session_id |  | `data/chat/SocketChatTransport.kt:248` | GatewaySocket.call |
+| ok | `session.resume` | omit_messages, profile?, session_id |  | `data/workspace/Workspace.kt:414` | GatewaySocket.call |
+| ok | `session.steer` | execution_generation, profile?, session_id, text |  | `data/chat/SocketChatTransport.kt:226` | GatewaySocket.call |
 | ok | `subagent.interrupt` | profile?, session_id, subagent_id |  | `data/threads/ThreadsGateway.kt:73` | SocketThreadsGateway.call -> GatewaySocket.call |
 | ok | `subagent.list` | profile?, session_id |  | `data/threads/ThreadsGateway.kt:54` | SocketThreadsGateway.call -> GatewaySocket.call |
 | ok | `subagent.steer` | profile?, session_id, subagent_id, text |  | `data/threads/ThreadsGateway.kt:70` | SocketThreadsGateway.call -> GatewaySocket.call |
@@ -71,7 +71,7 @@ Call-site paths are relative to `app/src/main/java/com/ryderdavid/hermes/`.
 
 ### Details
 
-- `approval.respond` at `data/chat/SocketChatTransport.kt:296`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler; handler requires exactly {choice, execution_generation, prompt_id, session_id} (gateway/session_controls.py); else 4001 invalid_params
+- `approval.respond` at `data/chat/SocketChatTransport.kt:297`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler; handler requires exactly {choice, execution_generation, prompt_id, session_id} (gateway/session_controls.py); else 4001 invalid_params
 - `assist.branch` at `data/assist/AssistClient.kt:118`: neither the session authority nor the legacy sidecar registers it: -32601
 - `assist.capture` at `data/assist/AssistClient.kt:132`: neither the session authority nor the legacy sidecar registers it: -32601
 - `assist.capture.save` at `data/assist/AssistClient.kt:143`: neither the session authority nor the legacy sidecar registers it: -32601; `body` is the local value at line 135
@@ -87,36 +87,36 @@ Call-site paths are relative to `app/src/main/java/com/ryderdavid/hermes/`.
 - `assist.settings.set` at `data/assist/AssistClient.kt:64`: neither the session authority nor the legacy sidecar registers it: -32601; `changes` is a parameter of update(); keys from its 3 caller(s): data/assist/AssistClient.kt:68, data/assist/AssistClient.kt:70, data/assist/AssistClient.kt:72
 - `assist.triage` at `data/assist/AssistClient.kt:108`: neither the session authority nor the legacy sidecar registers it: -32601; `params` is the local value at line 101
 - `assist.wiki.search` at `data/assist/AssistClient.kt:82`: neither the session authority nor the legacy sidecar registers it: -32601
-- `clarify.respond` at `data/chat/SocketChatTransport.kt:340`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler; handler requires exactly {answer, execution_generation, prompt_id, session_id} (gateway/session_controls.py); else 4001 invalid_params
+- `clarify.respond` at `data/chat/SocketChatTransport.kt:341`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler; handler requires exactly {answer, execution_generation, prompt_id, session_id} (gateway/session_controls.py); else 4001 invalid_params
 - `client.capabilities` at `core/network/GatewaySocket.kt:278`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
 - `client.capabilities` at `core/network/GatewaySocket.kt:281`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
 - `delegation.pause` at `data/threads/ThreadsGateway.kt:59`: authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks; handler refuses keys outside {paused, profile, session_id} (gateway/session_tui_ops.py)
 - `delegation.status` at `data/threads/ThreadsGateway.kt:56`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
-- `file.attach` at `data/chat/SocketChatTransport.kt:183`: authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks; handler refuses keys outside {data_url, name, path, profile, session_id, staged_upload} (gateway/session_ancillary.py)
+- `file.attach` at `data/chat/SocketChatTransport.kt:184`: authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks; handler refuses keys outside {data_url, name, path, profile, session_id, staged_upload} (gateway/session_ancillary.py)
 - `gateway.ping` at `core/network/GatewaySocket.kt:176`: answered by the /api/ws read loop itself (tui_gateway/ws.py), params ignored
 - `gateway.ping` at `core/network/GatewaySocket.kt:300`: answered by the /api/ws read loop itself (tui_gateway/ws.py), params ignored
 - `kanban.threads` at `data/threads/ThreadsGateway.kt:97`: neither the session authority nor the legacy sidecar registers it: -32601; params built by scoped() at data/threads/ThreadsGateway.kt:49
-- `keys.list` at `data/workspace/Workspace.kt:311`: neither the session authority nor the legacy sidecar registers it: -32601
-- `keys.test` at `data/workspace/Workspace.kt:417`: neither the session authority nor the legacy sidecar registers it: -32601
+- `keys.list` at `data/workspace/Workspace.kt:329`: neither the session authority nor the legacy sidecar registers it: -32601
+- `keys.test` at `data/workspace/Workspace.kt:435`: neither the session authority nor the legacy sidecar registers it: -32601
 - `projects.add_folder` at `data/files/ProjectFolders.kt:162`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
-- `projects.archive` at `data/workspace/Workspace.kt:260`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
+- `projects.archive` at `data/workspace/Workspace.kt:278`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
 - `projects.create` at `data/files/ProjectFolders.kt:147`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
-- `projects.create` at `data/workspace/Workspace.kt:249`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
-- `projects.delete` at `data/workspace/Workspace.kt:256`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
-- `projects.list` at `data/workspace/Workspace.kt:229`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
-- `projects.project_sessions` at `data/workspace/Workspace.kt:283`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
-- `projects.project_sessions` at `data/workspace/Workspace.kt:300`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
-- `prompt.submit` at `data/chat/SocketChatTransport.kt:196`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
-- `scope.decision.respond` at `data/chat/SocketChatTransport.kt:323`: neither the session authority nor the legacy sidecar registers it: -32601; `payload` is the local value at line 313
-- `session.create` at `data/chat/SocketChatTransport.kt:99`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
-- `session.interrupt` at `data/chat/SocketChatTransport.kt:214`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
+- `projects.create` at `data/workspace/Workspace.kt:267`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
+- `projects.delete` at `data/workspace/Workspace.kt:274`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
+- `projects.list` at `data/workspace/Workspace.kt:247`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
+- `projects.project_sessions` at `data/workspace/Workspace.kt:301`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
+- `projects.project_sessions` at `data/workspace/Workspace.kt:318`: served by the legacy sidecar fallback (authority answers -32601 first); legacy dispatcher: unknown keys answer 4000; missing keys are the handler's to refuse
+- `prompt.submit` at `data/chat/SocketChatTransport.kt:197`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
+- `scope.decision.respond` at `data/chat/SocketChatTransport.kt:324`: neither the session authority nor the legacy sidecar registers it: -32601; `payload` is the local value at line 314
+- `session.create` at `data/chat/SocketChatTransport.kt:100`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
+- `session.interrupt` at `data/chat/SocketChatTransport.kt:215`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
 - `session.mode.set` at `data/threads/ThreadsGateway.kt:89`: neither the session authority nor the legacy sidecar registers it: -32601; params built by scoped() at data/threads/ThreadsGateway.kt:49
-- `session.mutate` at `data/chat/SocketChatTransport.kt:274`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
-- `session.mutate` at `data/workspace/Workspace.kt:399`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
-- `session.resume` at `data/chat/SocketChatTransport.kt:117`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
-- `session.resume` at `data/chat/SocketChatTransport.kt:247`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
-- `session.resume` at `data/workspace/Workspace.kt:396`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
-- `session.steer` at `data/chat/SocketChatTransport.kt:225`: canonical contract: unknown/missing keys answer 4001 invalid_params before the handler; handler refuses keys outside {execution_generation, profile, session_id, text, voice_aside} (gateway/session_busy_controls.py)
+- `session.mutate` at `data/chat/SocketChatTransport.kt:275`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
+- `session.mutate` at `data/workspace/Workspace.kt:417`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
+- `session.resume` at `data/chat/SocketChatTransport.kt:118`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
+- `session.resume` at `data/chat/SocketChatTransport.kt:248`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
+- `session.resume` at `data/workspace/Workspace.kt:414`: `profile` is stripped by dispatch for this method; canonical contract: unknown/missing keys answer 4001 invalid_params before the handler
+- `session.steer` at `data/chat/SocketChatTransport.kt:226`: canonical contract: unknown/missing keys answer 4001 invalid_params before the handler; handler refuses keys outside {execution_generation, profile, session_id, text, voice_aside} (gateway/session_busy_controls.py)
 - `subagent.continue` at `data/threads/ThreadsGateway.kt:86`: neither the session authority nor the legacy sidecar registers it: -32601; params built by scoped() at data/threads/ThreadsGateway.kt:49
 - `subagent.interrupt` at `data/threads/ThreadsGateway.kt:73`: authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks; params built by scoped() at data/threads/ThreadsGateway.kt:49
 - `subagent.list` at `data/threads/ThreadsGateway.kt:54`: authority handler with a shared (TUI) contract: dispatch does not refuse keys; the handler owns its checks; params built by scoped() at data/threads/ThreadsGateway.kt:49
@@ -128,7 +128,7 @@ Call-site paths are relative to `app/src/main/java/com/ryderdavid/hermes/`.
 - `ui.mcp.message` at `ui/mcp/McpAppViews.kt:123`: neither the session authority nor the legacy sidecar registers it: -32601; gesture_age_ms: put on both branches of an if/else; params built by McpViewDecision.messageParams() at data/surfaces/RendererWire.kt:313
 - `ui.mcp.resource` at `ui/mcp/McpAppViews.kt:152`: neither the session authority nor the legacy sidecar registers it: -32601
 - `ui.surface.action` at `data/surfaces/SurfaceActions.kt:33`: neither the session authority nor the legacy sidecar registers it: -32601; params built by SurfaceActionWire.params() at data/surfaces/SurfaceWire.kt:451; `params` is the local value at line 31
-- `ui.surface.get` at `data/chat/ChatController.kt:171`: neither the session authority nor the legacy sidecar registers it: -32601
+- `ui.surface.get` at `data/chat/ChatController.kt:176`: neither the session authority nor the legacy sidecar registers it: -32601
 
 ## Method-name forwarders (method passed through a variable)
 
@@ -140,11 +140,11 @@ Call-site paths are relative to `app/src/main/java/com/ryderdavid/hermes/`.
 | `core/network/GatewayApi.kt:36` | `request(path, …)` | yes |
 | `core/network/GatewaySocket.kt:284` | `call(method, …)` | yes |
 | `data/assist/AssistClient.kt:37` | `rpc(method, …)` | yes |
-| `data/chat/ChatController.kt:97` | `transport.rpc(method, …)` | yes |
-| `data/chat/ChatController.kt:178` | `transport.rpc(method, …)` | yes |
-| `data/chat/ChatEvent.kt:77` | `rpc(method, …)` | yes |
-| `data/chat/SocketChatTransport.kt:382` | `rpc(method, …)` | yes |
-| `data/chat/SocketChatTransport.kt:385` | `socket.call(method, …)` | yes |
+| `data/chat/ChatController.kt:102` | `transport.rpc(method, …)` | yes |
+| `data/chat/ChatController.kt:183` | `transport.rpc(method, …)` | yes |
+| `data/chat/ChatEvent.kt:82` | `rpc(method, …)` | yes |
+| `data/chat/SocketChatTransport.kt:391` | `rpc(method, …)` | yes |
+| `data/chat/SocketChatTransport.kt:394` | `socket.call(method, …)` | yes |
 | `data/kanban/KanbanClient.kt:16` | `request(method, …)` | yes |
 | `data/mindmap/GatewayMindMaps.kt:27` | `rpc(method, …)` | yes |
 | `data/threads/ThreadsGateway.kt:47` | `socket.call(method, …)` | yes |
@@ -175,6 +175,9 @@ Call-site paths are relative to `app/src/main/java/com/ryderdavid/hermes/`.
 | dashboard :9120 | POST | `/api/cron/jobs/$id/resume` | yes (POST) |  | `core/network/DashboardApi.kt:178` |
 | dashboard :9120 | GET | `/api/cron/jobs/$id/runs` | yes (GET) | 200 | `core/network/DashboardApi.kt:183` |
 | dashboard :9120 | POST | `/api/cron/jobs/$id/trigger` | yes (POST) |  | `core/network/DashboardApi.kt:179` |
+| dashboard :9120 | DELETE | `/api/env` | yes (DELETE) |  | `data/providers/ProviderAccounts.kt:129` |
+| dashboard :9120 | GET | `/api/env` | yes (GET) | 200 | `data/providers/ProviderAccounts.kt:105` |
+| dashboard :9120 | PUT | `/api/env` | yes (PUT) |  | `data/providers/ProviderAccounts.kt:123` |
 | dashboard :9120 | GET | `/api/files` | yes (GET) | 200 | `data/files/ProjectFolders.kt:71` |
 | dashboard :9120 | GET | `/api/files` | yes (GET) | 200 | `data/files/ProjectFolders.kt:82` |
 | dashboard :9120 | GET | `/api/files` | yes (GET) | 200 | `data/files/ProjectFolders.kt:91` |
@@ -189,23 +192,34 @@ Call-site paths are relative to `app/src/main/java/com/ryderdavid/hermes/`.
 | dashboard :9120 | POST | `/api/fs/write-text` | yes (POST) |  | `data/files/ProjectFolders.kt:70` |
 | dashboard :9120 | POST | `/api/gemini/key/test` | no (not in the gateway's OpenAPI route table) |  | `data/gemini/GeminiRoutes.kt:163` |
 | dashboard :9120 | GET | `/api/gemini/routes` | no (404 No such API endpoint) | 404 | `data/gemini/GeminiRoutes.kt:155` |
-| dashboard :9120 | GET | `/api/gemini/routes` | no (404 No such API endpoint) | 404 | `data/workspace/Workspace.kt:379` |
+| dashboard :9120 | GET | `/api/gemini/routes` | no (404 No such API endpoint) | 404 | `data/workspace/Workspace.kt:397` |
 | dashboard :9120 | PUT | `/api/gemini/routes` | no (not in the gateway's OpenAPI route table) |  | `data/gemini/GeminiRoutes.kt:158` |
 | dashboard :9120 | POST | `/api/gemini/ultra/signin/complete` | no (not in the gateway's OpenAPI route table) |  | `data/gemini/GeminiRoutes.kt:175` |
 | dashboard :9120 | POST | `/api/gemini/ultra/signin/start` | no (not in the gateway's OpenAPI route table) |  | `data/gemini/GeminiRoutes.kt:171` |
 | dashboard :9120 | POST | `/api/gemini/ultra/signout` | no (not in the gateway's OpenAPI route table) |  | `data/gemini/GeminiRoutes.kt:180` |
+| dashboard :9120 | GET | `/api/git/worktrees` | yes (GET) | 422 | `ui/chat/ChatViewModel.kt:144` |
 | dashboard :9120 | GET | `/api/mcp/servers` | yes (GET) | 200 | `data/surfaces/SurfaceDashboard.kt:37` |
 | dashboard :9120 | GET | `/api/memory` | yes (GET) | 200 | `core/network/DashboardApi.kt:192` |
 | dashboard :9120 | GET | `/api/model/info` | yes (GET) | 200 | `core/network/DashboardApi.kt:148` |
 | dashboard :9120 | GET | `/api/model/options` | yes (GET) | 200 | `core/network/DashboardApi.kt:152` |
 | dashboard :9120 | POST | `/api/model/set` | yes (POST) |  | `core/network/DashboardApi.kt:155` |
-| dashboard :9120 | GET | `/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}` | yes (GET) | 404 | `data/pluginui/PluginUiApi.kt:59` |
-| dashboard :9120 | GET | `/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}/draft` | yes (GET) | 200 | `data/pluginui/PluginUiApi.kt:70` |
-| dashboard :9120 | PUT | `/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}/draft` | yes (PUT) |  | `data/pluginui/PluginUiApi.kt:76` |
-| dashboard :9120 | GET | `/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}/export` | yes (GET) | 404 | `data/pluginui/PluginUiApi.kt:66` |
-| dashboard :9120 | GET | `/api/plugins/hermes-rich-ui/cards/${seg(cardId)}` | yes (GET) | 404 | `data/pluginui/PluginUiApi.kt:53` |
-| dashboard :9120 | GET | `/api/plugins/mock-review/reviews` | yes (GET) | 200 | `data/pluginui/PluginUiApi.kt:85` |
-| dashboard :9120 | GET | `/api/plugins/mock-review/reviews/${seg(reviewId)}/view` | yes (GET) | 404 | `data/pluginui/PluginUiApi.kt:92` |
+| dashboard :9120 | GET | `/api/plugins/atlas-intelligent-ui/canvases` | yes (GET) | 200 | `data/pluginui/PluginUiApi.kt:87` |
+| dashboard :9120 | GET | `/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}` | yes (GET) | 404 | `data/pluginui/PluginUiApi.kt:90` |
+| dashboard :9120 | GET | `/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}/draft` | yes (GET) | 200 | `data/pluginui/PluginUiApi.kt:101` |
+| dashboard :9120 | PUT | `/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}/draft` | yes (PUT) |  | `data/pluginui/PluginUiApi.kt:107` |
+| dashboard :9120 | GET | `/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}/export` | yes (GET) | 404 | `data/pluginui/PluginUiApi.kt:97` |
+| dashboard :9120 | GET | `/api/plugins/hermes-rich-ui/cards/${seg(cardId)}` | yes (GET) | 404 | `data/pluginui/PluginUiApi.kt:78` |
+| dashboard :9120 | GET | `/api/plugins/hermes-rich-ui/views` | yes (GET) | 200 | `data/pluginui/PluginUiApi.kt:84` |
+| dashboard :9120 | GET | `/api/plugins/mock-review/reviews` | yes (GET) | 200 | `data/pluginui/PluginUiApi.kt:116` |
+| dashboard :9120 | GET | `/api/plugins/mock-review/reviews/${seg(reviewId)}/view` | yes (GET) | 404 | `data/pluginui/PluginUiApi.kt:123` |
+| dashboard :9120 | GET | `/api/plugins/open-design/projects` | yes (GET) | 200 | `data/pluginui/PluginUiApi.kt:129` |
+| dashboard :9120 | GET | `/api/plugins/open-design/projects/${seg(projectId)}/preview` | yes (GET) | 404 | `data/pluginui/PluginUiApi.kt:143` |
+| dashboard :9120 | GET | `/api/providers/oauth` | yes (GET) | 200 | `data/providers/ProviderAccounts.kt:55` |
+| dashboard :9120 | DELETE | `/api/providers/oauth/$providerId` | yes (DELETE) |  | `data/providers/ProviderAccounts.kt:100` |
+| dashboard :9120 | GET | `/api/providers/oauth/$providerId/poll/$sessionId` | yes (GET) | 404 | `data/providers/ProviderAccounts.kt:83` |
+| dashboard :9120 | POST | `/api/providers/oauth/$providerId/start` | yes (POST) |  | `data/providers/ProviderAccounts.kt:72` |
+| dashboard :9120 | POST | `/api/providers/oauth/$providerId/submit` | yes (POST) |  | `data/providers/ProviderAccounts.kt:89` |
+| dashboard :9120 | DELETE | `/api/providers/oauth/sessions/$sessionId` | yes (DELETE) |  | `data/providers/ProviderAccounts.kt:96` |
 | dashboard :9120 | GET | `/api/sessions` | yes (GET) | 200 | `core/network/DashboardApi.kt:224` |
 | dashboard :9120 | GET | `/api/sessions/search` | yes (GET) | 200 | `core/network/DashboardApi.kt:217` |
 | dashboard :9120 | GET | `/api/skills` | yes (GET) | 200 | `core/network/DashboardApi.kt:186` |

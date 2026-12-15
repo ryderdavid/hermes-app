@@ -26,6 +26,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import com.ryderdavid.hermes.core.network.SocketState
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -68,6 +71,12 @@ class ChatViewModel(
     /** Branch / worktree and claimed beads, for the title pill (chat-title-context-pill). */
     val work: StateFlow<com.ryderdavid.hermes.data.chat.ChatWorkContext> = _work.asStateFlow()
 
+    /**
+     * Claim and worktree tool calls from history older than the loaded window (the chat loads
+     * its newest 200 messages); read once per session in the background.
+     */
+    private val olderTools = MutableStateFlow<List<com.ryderdavid.hermes.core.model.ToolActivity>>(emptyList())
+
     init {
         viewModelScope.launch {
             chat.map { it.sessionId }.distinctUntilChanged().collect { sid ->
@@ -75,18 +84,48 @@ class ChatViewModel(
             }
         }
         viewModelScope.launch {
-            // Re-read when the folder or the chat's tool calls change, and when a turn ends
-            // (a claim may have closed); a running turn's tool stream is not re-read per event.
+            // Read once the folder, the history or the chat's cards are known, and again when a
+            // turn ends. While a turn runs, re-read on a timer: keying on each tool call would
+            // restart the read on every event and starve it during a long run.
             kotlinx.coroutines.flow.combine(
                 folderPath,
                 chat.map { it.running }.distinctUntilChanged(),
-                chat.map { s -> s.items.filterIsInstance<TranscriptItem.Tools>().sumOf { it.tools.size } }.distinctUntilChanged(),
+                chat.map { s -> s.items.isNotEmpty() }.distinctUntilChanged(),
                 kanbanTasks,
-            ) { folder, running, _, tasks -> Triple(folder, running, tasks) }
+                olderTools,
+            ) { folder, running, _, tasks, _ -> Triple(folder, running, tasks) }
                 .collectLatest { (folder, running, tasks) ->
-                    if (running) kotlinx.coroutines.delay(WorkContextRunningDebounceMs)
+                    refreshAllBeads = !running
                     loadWorkContext(folder, tasks)
+                    while (running) {
+                        kotlinx.coroutines.delay(WorkContextRunningRefreshMs)
+                        loadWorkContext(folder, tasks)
+                    }
                 }
+        }
+        viewModelScope.launch {
+            chat.map { it.sessionId }.distinctUntilChanged().collectLatest { sid ->
+                olderTools.value = emptyList()
+                if (sid != null) olderTools.value = olderWorkTools(sid)
+            }
+        }
+    }
+
+    private suspend fun olderWorkTools(sessionId: String): List<com.ryderdavid.hermes.core.model.ToolActivity> {
+        val pages = mutableListOf<List<kotlinx.serialization.json.JsonObject>>()
+        var offset = HistoryWindow
+        while (pages.size < OlderHistoryPages) {
+            val rows = attempt { workspace.api.messages(sessionId, limit = HistoryWindow, offset = offset) } ?: break
+            if (rows.isEmpty()) break
+            pages += rows
+            if (rows.size < HistoryWindow) break
+            offset += HistoryWindow
+        }
+        // Pages come newest first: map oldest first so the newest worktree mention wins.
+        return withContext(Dispatchers.Default) {
+            pages.asReversed().flatMap { rows ->
+                com.ryderdavid.hermes.data.chat.HistoryMapper.map(rows).filterIsInstance<TranscriptItem.Tools>().flatMap { it.tools }
+            }.filter { com.ryderdavid.hermes.data.chat.isWorkContextTool(it) }
         }
     }
 
@@ -95,22 +134,55 @@ class ChatViewModel(
     }
 
     private suspend fun loadWorkContext(folder: String?, kanbanTaskIds: List<String>) {
-        val tools = chat.value.items.filterIsInstance<TranscriptItem.Tools>().flatMap { it.tools }
+        val tools = olderTools.value + chat.value.items.filterIsInstance<TranscriptItem.Tools>().flatMap { it.tools }
+        // Tool arguments can be whole files: parse off the main thread.
+        val (mentions, claimed) = withContext(Dispatchers.Default) {
+            com.ryderdavid.hermes.data.chat.worktreeMentions(tools, folder) to com.ryderdavid.hermes.data.chat.claimedBeadIds(tools)
+        }
         val worktree = folder?.let { f ->
-            val trees = runCatching {
+            val trees = attempt {
                 com.ryderdavid.hermes.data.chat.parseWorktrees(workspace.dashboard.request("GET", "git/worktrees", mapOf("path" to f)))
-            }.getOrDefault(emptyList())
-            com.ryderdavid.hermes.data.chat.pickWorktree(trees, com.ryderdavid.hermes.data.chat.worktreeMentions(tools, f), f)
+            }.orEmpty()
+            com.ryderdavid.hermes.data.chat.pickWorktree(trees, mentions, f)
         }
-        val claimed = com.ryderdavid.hermes.data.chat.claimedBeadIds(tools)
         val fromCards = kanbanTaskIds.mapNotNull { task ->
-            (runCatching { beadsSource.cardBead(task) }.getOrNull() as? com.ryderdavid.hermes.data.kanban.CardBeadLookup.Linked)?.bead?.link?.beadId
+            (attempt { beadsSource.cardBead(task) } as? com.ryderdavid.hermes.data.kanban.CardBeadLookup.Linked)?.bead?.link?.beadId
         }
-        val beads = (claimed + fromCards).distinct().map { id ->
-            val detail = runCatching { beadsSource.beadDetail(id) }.getOrNull()
-            com.ryderdavid.hermes.data.chat.ChatBead(id, detail?.title?.takeIf { it != id }, detail?.status)
+        val ids = (claimed + fromCards).distinct()
+        fun publish() {
+            _work.value = com.ryderdavid.hermes.data.chat.ChatWorkContext(worktree, ids.map { beadCache[it] ?: com.ryderdavid.hermes.data.chat.ChatBead(it) })
         }
-        _work.value = com.ryderdavid.hermes.data.chat.ChatWorkContext(worktree, beads)
+        // A superseded read (collectLatest cancelled it) must not publish.
+        kotlin.coroutines.coroutineContext.ensureActive()
+        publish()
+        // The bridge runs `bd show` per bead (seconds each): resolve in parallel, after the branch
+        // and ids are already on screen. While a turn runs, only beads not yet resolved are read.
+        val stale = if (refreshAllBeads) ids else ids.filterNot { beadCache.containsKey(it) }
+        if (stale.isEmpty()) return
+        kotlinx.coroutines.coroutineScope {
+            stale.map { id ->
+                async {
+                    attempt { beadsSource.beadDetail(id) }?.let { d ->
+                        beadCache[id] = com.ryderdavid.hermes.data.chat.ChatBead(id, d.title.takeIf { it != id }, d.status)
+                    }
+                }
+            }.awaitAll()
+        }
+        kotlin.coroutines.coroutineContext.ensureActive()
+        publish()
+    }
+
+    /** Resolved beads, by id; refreshed in full when a turn ends. */
+    private val beadCache = java.util.concurrent.ConcurrentHashMap<String, com.ryderdavid.hermes.data.chat.ChatBead>()
+    private var refreshAllBeads = true
+
+    /** [block]'s value, or null on failure; cancellation is never swallowed. */
+    private suspend fun <T> attempt(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     private val _composer = MutableStateFlow(ComposerState())
@@ -205,5 +277,10 @@ internal suspend fun loadAttachmentsFromUris(
     return added to error
 }
 
-/** While a turn runs, wait this long after the last tool call before re-reading the work context. */
-private const val WorkContextRunningDebounceMs = 1500L
+/** The chat loads this many newest messages; older history is paged in the same size. */
+private const val HistoryWindow = 200
+/** At most this many older pages are read for claims and worktrees. */
+private const val OlderHistoryPages = 5
+
+/** While a turn runs, the work context (claims, worktree) is re-read this often. */
+private const val WorkContextRunningRefreshMs = 10_000L

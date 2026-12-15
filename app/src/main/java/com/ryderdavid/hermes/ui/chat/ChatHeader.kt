@@ -109,10 +109,12 @@ fun ChatMetaLine(meta: List<MetaSegment>, modifier: Modifier = Modifier) {
         val dropBeads = beadsIx >= 0 &&
             fixed(false) + minShrink() + gapPx * (shown(false) - 1) > constraints.maxWidth
         val room = (constraints.maxWidth - fixed(dropBeads) - gapPx * (shown(dropBeads) - 1)).coerceAtLeast(0)
-        // The branch keeps its natural width while the folder can still get MinFolder; then both shrink.
-        val folderMin = if (folderIx >= 0) minOf(natural[folderIx], MinFolder.roundToPx()) else 0
-        val branchW = if (branchIx >= 0) minOf(natural[branchIx], (room - folderMin).coerceAtLeast(minOf(natural[branchIx], MinBranch.roundToPx()))) else 0
-        val folderW = if (folderIx >= 0) minOf(natural[folderIx], (room - branchW).coerceAtLeast(0)) else 0
+        val (folderW, branchW) = shareMetaRoom(
+            room,
+            folderNatural = if (folderIx >= 0) natural[folderIx] else 0,
+            branchNatural = if (branchIx >= 0) natural[branchIx] else 0,
+            minFolder = MinFolder.roundToPx(),
+        )
         val placeables = measurables.mapIndexed { i, m ->
             when {
                 dropBeads && i == beadsIx -> null
@@ -134,8 +136,8 @@ fun ChatMetaLine(meta: List<MetaSegment>, modifier: Modifier = Modifier) {
     }
 }
 
-private val MinFolder = 56.dp
-private val MinBranch = 64.dp
+private val MinFolder = 48.dp
+private val MinBranch = 56.dp
 
 private fun MetaSegment.spoken(): String = when (this) {
     is MetaSegment.Folder -> "folder $name"
@@ -443,7 +445,7 @@ private fun ChatMenuContent(menu: ChatMenuModel, onOpenChange: (Boolean) -> Unit
                 menu.beads.forEach { bead ->
                     MenuDetailRow(
                         Icons.Rounded.Token,
-                        listOfNotNull(bead.id, bead.title).joinToString(" · ") + (bead.status?.let { " (${it.replace('_', ' ')})" } ?: ""),
+                        bead.id + (bead.status?.let { " (${it.replace('_', ' ')})" } ?: "") + (bead.title?.let { " · $it" } ?: ""),
                         dim = bead.closed,
                     )
                 }

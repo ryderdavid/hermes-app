@@ -23,6 +23,15 @@ class ChatWorkContextTest {
         assertEquals(listOf("hermes-app-9yb", "hermes-app-x1", "hermes-agent-i48d"), claimedBeadIds(tools))
     }
 
+    @Test fun fileContentsThatMentionClaimsAreNotClaims() {
+        val tools = listOf(
+            tool("write_file", """{"path": "/r/T.kt", "content": "bd update hermes-app-x1 --claim"}"""),
+            tool("mcp__patch", """{"new_string": "bd update hermes-app-x2 --claim"}"""),
+            tool("terminal", """{"command": "echo done"}"""),
+        )
+        assertEquals(emptyList<String>(), claimedBeadIds(tools))
+    }
+
     @Test fun claimWithFlagsBeforeTheId() {
         val tools = listOf(tool("terminal", """{"command": "bd update --claim hermes-app-ab1"}"""))
         assertEquals(listOf("hermes-app-ab1"), claimedBeadIds(tools))
@@ -37,6 +46,13 @@ class ChatWorkContextTest {
         assertEquals(listOf("/Users/r/Code/app/.worktrees/one", "/Users/r/Code/app/.worktrees/two"), worktreeMentions(tools, "/Users/r/Code/app"))
     }
 
+    @Test(timeout = 2_000) fun hugeArgumentsParseQuickly() {
+        val blob = "x".repeat(400_000) + " .worktrees/late " + "y/".repeat(200_000) + " bd update hermes-app-big --claim"
+        val tools = List(20) { tool("terminal", """{"command": "$blob"}""") }
+        assertEquals(listOf("/r/.worktrees/late"), worktreeMentions(tools, "/r"))
+        assertEquals(listOf("hermes-app-big"), claimedBeadIds(tools))
+    }
+
     @Test fun picksTheMostRecentlyMentionedLiveWorktreeElseTheMainTree() {
         val trees = listOf(
             GitWorktree("/Users/r/Code/app", "main", isMain = true, detached = false),
@@ -46,6 +62,14 @@ class ChatWorkContextTest {
         assertEquals(trees[1], pickWorktree(trees, mentions, "/Users/r/Code/app"))
         assertEquals(trees[0], pickWorktree(trees, emptyList(), "/Users/r/Code/app"))
         assertNull(pickWorktree(emptyList(), mentions, "/Users/r/Code/app"))
+    }
+
+    @Test fun olderHistoryKeepsOnlyClaimAndWorktreeTools() {
+        assertEquals(true, isWorkContextTool(tool("terminal", """{"command": "bd update a-1 --claim"}""")))
+        assertEquals(true, isWorkContextTool(tool("read_file", """{"path": "/r/.worktrees/x/a.kt"}""")))
+        assertEquals(true, isWorkContextTool(tool("mcp__beads_claim", """{"id": "a-1"}""")))
+        assertEquals(false, isWorkContextTool(tool("terminal", """{"command": "ls"}""")))
+        assertEquals(false, isWorkContextTool(tool("write_file", """{"content": "bd update a-1 --claim"}""")))
     }
 
     @Test fun parsesWorktreeList() {

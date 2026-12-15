@@ -27,9 +27,16 @@ class ChatHeaderMetaTest {
         assertEquals(emptyList<MetaSegment>(), chatHeaderMeta(null, folder = null, branch = null, beads = emptyList()))
     }
 
-    @Test fun beadsLabelShowsFirstIdAndTheRestAsACount() {
-        assertEquals("hermes-app-9yb", MetaSegment.Beads(listOf("hermes-app-9yb")).label)
-        assertEquals("hermes-app-9yb +2", MetaSegment.Beads(listOf("hermes-app-9yb", "a-1", "b-2")).label)
+    @Test fun beadsLabelShowsFirstShortIdAndTheRestAsACount() {
+        assertEquals("9yb", MetaSegment.Beads(listOf("hermes-app-9yb")).label)
+        assertEquals("9yb +2", MetaSegment.Beads(listOf("hermes-app-9yb", "a-1", "b-2")).label)
+    }
+
+    @Test fun folderAndBranchShareTightRoom() {
+        assertEquals(75 to 120, shareMetaRoom(room = 300, folderNatural = 75, branchNatural = 120, minFolder = 48))
+        assertEquals(48 to 71, shareMetaRoom(room = 119, folderNatural = 75, branchNatural = 120, minFolder = 48))
+        assertEquals(60 to 0, shareMetaRoom(room = 60, folderNatural = 75, branchNatural = 0, minFolder = 48))
+        assertEquals(0 to 50, shareMetaRoom(room = 50, folderNatural = 0, branchNatural = 120, minFolder = 48))
     }
 
     @Test fun contextRingTiers() {

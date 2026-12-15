@@ -563,7 +563,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/ChatController.kt",
-      "line": 171,
+      "line": 176,
       "method": "ui.surface.get",
       "method_source": "constant SurfaceRpc.GET",
       "route": "ChatController.surfaceRpc -> SocketChatTransport.rpc -> GatewaySocket.call (adds session_id)",
@@ -606,7 +606,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
-      "line": 99,
+      "line": 100,
       "method": "session.create",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -682,7 +682,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
-      "line": 117,
+      "line": 118,
       "method": "session.resume",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -741,7 +741,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
-      "line": 183,
+      "line": 184,
       "method": "file.attach",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -798,7 +798,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
-      "line": 196,
+      "line": 197,
       "method": "prompt.submit",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -871,7 +871,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
-      "line": 214,
+      "line": 215,
       "method": "session.interrupt",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -923,7 +923,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
-      "line": 225,
+      "line": 226,
       "method": "session.steer",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -979,7 +979,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
-      "line": 247,
+      "line": 248,
       "method": "session.resume",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -1038,7 +1038,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
-      "line": 274,
+      "line": 275,
       "method": "session.mutate",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -1103,7 +1103,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
-      "line": 296,
+      "line": 297,
       "method": "approval.respond",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -1164,7 +1164,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
-      "line": 323,
+      "line": 324,
       "method": "scope.decision.respond",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -1185,7 +1185,7 @@
       },
       "undetermined": [],
       "notes": [
-        "`payload` is the local value at line 313"
+        "`payload` is the local value at line 314"
       ],
       "snippet": "call(\"scope.decision.respond\", JsonObject(payload + (\"session_id\" to kotlinx.serialization.json.JsonPrimitive(sid))))",
       "check": {
@@ -1211,7 +1211,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/chat/SocketChatTransport.kt",
-      "line": 340,
+      "line": 341,
       "method": "clarify.respond",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2200,7 +2200,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 229,
+      "line": 247,
       "method": "projects.list",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2241,7 +2241,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 249,
+      "line": 267,
       "method": "projects.create",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2298,7 +2298,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 256,
+      "line": 274,
       "method": "projects.delete",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2345,7 +2345,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 260,
+      "line": 278,
       "method": "projects.archive",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2395,7 +2395,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 283,
+      "line": 301,
       "method": "projects.project_sessions",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2448,7 +2448,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 300,
+      "line": 318,
       "method": "projects.project_sessions",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2501,7 +2501,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 311,
+      "line": 329,
       "method": "keys.list",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2540,7 +2540,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 396,
+      "line": 414,
       "method": "session.resume",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2597,7 +2597,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 399,
+      "line": 417,
       "method": "session.mutate",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2662,7 +2662,7 @@
     },
     {
       "file": "app/src/main/java/com/ryderdavid/hermes/data/workspace/Workspace.kt",
-      "line": 417,
+      "line": 435,
       "method": "keys.test",
       "method_source": "literal",
       "route": "GatewaySocket.call",
@@ -2882,7 +2882,7 @@
     },
     {
       "file": "data/chat/ChatController.kt",
-      "line": 97,
+      "line": 102,
       "callee": "rpc",
       "receiver": "transport",
       "arg": "method",
@@ -2890,7 +2890,7 @@
     },
     {
       "file": "data/chat/ChatController.kt",
-      "line": 178,
+      "line": 183,
       "callee": "rpc",
       "receiver": "transport",
       "arg": "method",
@@ -2898,7 +2898,7 @@
     },
     {
       "file": "data/chat/ChatEvent.kt",
-      "line": 77,
+      "line": 82,
       "callee": "rpc",
       "receiver": "",
       "arg": "method",
@@ -2906,7 +2906,7 @@
     },
     {
       "file": "data/chat/SocketChatTransport.kt",
-      "line": 382,
+      "line": 391,
       "callee": "rpc",
       "receiver": "",
       "arg": "method",
@@ -2914,7 +2914,7 @@
     },
     {
       "file": "data/chat/SocketChatTransport.kt",
-      "line": 385,
+      "line": 394,
       "callee": "call",
       "receiver": "socket",
       "arg": "method",
@@ -3462,7 +3462,7 @@
       "method": "GET",
       "path": "/api/plugins/hermes-rich-ui/cards/${seg(cardId)}",
       "file": "data/pluginui/PluginUiApi.kt",
-      "line": 53,
+      "line": 78,
       "probe_path": "/api/plugins/hermes-rich-ui/cards/contract-check-probe",
       "openapi": "/api/plugins/hermes-rich-ui/cards/{card_id}",
       "exists": "yes (GET)",
@@ -3472,9 +3472,33 @@
     {
       "host": "dashboard",
       "method": "GET",
+      "path": "/api/plugins/hermes-rich-ui/views",
+      "file": "data/pluginui/PluginUiApi.kt",
+      "line": 84,
+      "probe_path": "/api/plugins/hermes-rich-ui/views",
+      "openapi": "/api/plugins/hermes-rich-ui/views",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/plugins/atlas-intelligent-ui/canvases",
+      "file": "data/pluginui/PluginUiApi.kt",
+      "line": 87,
+      "probe_path": "/api/plugins/atlas-intelligent-ui/canvases",
+      "openapi": "/api/plugins/atlas-intelligent-ui/canvases",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
       "path": "/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}",
       "file": "data/pluginui/PluginUiApi.kt",
-      "line": 59,
+      "line": 90,
       "probe_path": "/api/plugins/atlas-intelligent-ui/canvases/contract-check-probe",
       "openapi": "/api/plugins/atlas-intelligent-ui/canvases/{id}",
       "exists": "yes (GET)",
@@ -3486,7 +3510,7 @@
       "method": "GET",
       "path": "/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}/export",
       "file": "data/pluginui/PluginUiApi.kt",
-      "line": 66,
+      "line": 97,
       "probe_path": "/api/plugins/atlas-intelligent-ui/canvases/contract-check-probe/export",
       "openapi": "/api/plugins/atlas-intelligent-ui/canvases/{id}/export",
       "exists": "yes (GET)",
@@ -3498,7 +3522,7 @@
       "method": "GET",
       "path": "/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}/draft",
       "file": "data/pluginui/PluginUiApi.kt",
-      "line": 70,
+      "line": 101,
       "probe_path": "/api/plugins/atlas-intelligent-ui/canvases/contract-check-probe/draft",
       "openapi": "/api/plugins/atlas-intelligent-ui/canvases/{id}/draft",
       "exists": "yes (GET)",
@@ -3510,7 +3534,7 @@
       "method": "PUT",
       "path": "/api/plugins/atlas-intelligent-ui/canvases/${seg(canvasId)}/draft",
       "file": "data/pluginui/PluginUiApi.kt",
-      "line": 76,
+      "line": 107,
       "probe_path": "/api/plugins/atlas-intelligent-ui/canvases/contract-check-probe/draft",
       "openapi": "/api/plugins/atlas-intelligent-ui/canvases/{id}/draft",
       "exists": "yes (PUT)"
@@ -3520,7 +3544,7 @@
       "method": "GET",
       "path": "/api/plugins/mock-review/reviews",
       "file": "data/pluginui/PluginUiApi.kt",
-      "line": 85,
+      "line": 116,
       "probe_path": "/api/plugins/mock-review/reviews",
       "openapi": "/api/plugins/mock-review/reviews",
       "exists": "yes (GET)",
@@ -3532,12 +3556,132 @@
       "method": "GET",
       "path": "/api/plugins/mock-review/reviews/${seg(reviewId)}/view",
       "file": "data/pluginui/PluginUiApi.kt",
-      "line": 92,
+      "line": 123,
       "probe_path": "/api/plugins/mock-review/reviews/contract-check-probe/view",
       "openapi": "/api/plugins/mock-review/reviews/{review_id}/view",
       "exists": "yes (GET)",
       "status": 404,
       "body": "{\"detail\":\"review not found\"}"
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/plugins/open-design/projects",
+      "file": "data/pluginui/PluginUiApi.kt",
+      "line": 129,
+      "probe_path": "/api/plugins/open-design/projects",
+      "openapi": "/api/plugins/open-design/projects",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/plugins/open-design/projects/${seg(projectId)}/preview",
+      "file": "data/pluginui/PluginUiApi.kt",
+      "line": 143,
+      "probe_path": "/api/plugins/open-design/projects/contract-check-probe/preview",
+      "openapi": "/api/plugins/open-design/projects/{project_id}/preview",
+      "exists": "yes (GET)",
+      "status": 404,
+      "body": "{\"ok\":false,\"error\":\"OpenDesign preview not available for this project\"}"
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/providers/oauth",
+      "file": "data/providers/ProviderAccounts.kt",
+      "line": 55,
+      "probe_path": "/api/providers/oauth",
+      "openapi": "/api/providers/oauth",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "POST",
+      "path": "/api/providers/oauth/$providerId/start",
+      "file": "data/providers/ProviderAccounts.kt",
+      "line": 72,
+      "probe_path": "/api/providers/oauth/contract-check-probe/start",
+      "openapi": "/api/providers/oauth/{provider_id}/start",
+      "exists": "yes (POST)"
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/providers/oauth/$providerId/poll/$sessionId",
+      "file": "data/providers/ProviderAccounts.kt",
+      "line": 83,
+      "probe_path": "/api/providers/oauth/contract-check-probe/poll/contract-check-probe",
+      "openapi": "/api/providers/oauth/{provider_id}/poll/{session_id}",
+      "exists": "yes (GET)",
+      "status": 404,
+      "body": "{\"detail\":\"Session not found or expired\"}"
+    },
+    {
+      "host": "dashboard",
+      "method": "POST",
+      "path": "/api/providers/oauth/$providerId/submit",
+      "file": "data/providers/ProviderAccounts.kt",
+      "line": 89,
+      "probe_path": "/api/providers/oauth/contract-check-probe/submit",
+      "openapi": "/api/providers/oauth/{provider_id}/submit",
+      "exists": "yes (POST)"
+    },
+    {
+      "host": "dashboard",
+      "method": "DELETE",
+      "path": "/api/providers/oauth/sessions/$sessionId",
+      "file": "data/providers/ProviderAccounts.kt",
+      "line": 96,
+      "probe_path": "/api/providers/oauth/sessions/contract-check-probe",
+      "openapi": "/api/providers/oauth/sessions/{session_id}",
+      "exists": "yes (DELETE)"
+    },
+    {
+      "host": "dashboard",
+      "method": "DELETE",
+      "path": "/api/providers/oauth/$providerId",
+      "file": "data/providers/ProviderAccounts.kt",
+      "line": 100,
+      "probe_path": "/api/providers/oauth/contract-check-probe",
+      "openapi": "/api/providers/oauth/{provider_id}",
+      "exists": "yes (DELETE)"
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/env",
+      "file": "data/providers/ProviderAccounts.kt",
+      "line": 105,
+      "probe_path": "/api/env",
+      "openapi": "/api/env",
+      "exists": "yes (GET)",
+      "status": 200,
+      "body": ""
+    },
+    {
+      "host": "dashboard",
+      "method": "PUT",
+      "path": "/api/env",
+      "file": "data/providers/ProviderAccounts.kt",
+      "line": 123,
+      "probe_path": "/api/env",
+      "openapi": "/api/env",
+      "exists": "yes (PUT)"
+    },
+    {
+      "host": "dashboard",
+      "method": "DELETE",
+      "path": "/api/env",
+      "file": "data/providers/ProviderAccounts.kt",
+      "line": 129,
+      "probe_path": "/api/env",
+      "openapi": "/api/env",
+      "exists": "yes (DELETE)"
     },
     {
       "host": "dashboard",
@@ -3568,16 +3712,28 @@
       "method": "GET",
       "path": "/api/gemini/routes",
       "file": "data/workspace/Workspace.kt",
-      "line": 379,
+      "line": 397,
       "probe_path": "/api/gemini/routes",
       "exists": "no (404 No such API endpoint)",
       "status": 404,
       "body": "{\"detail\":\"No such API endpoint: /api/gemini/routes\"}"
+    },
+    {
+      "host": "dashboard",
+      "method": "GET",
+      "path": "/api/git/worktrees",
+      "file": "ui/chat/ChatViewModel.kt",
+      "line": 144,
+      "probe_path": "/api/git/worktrees",
+      "openapi": "/api/git/worktrees",
+      "exists": "yes (GET)",
+      "status": 422,
+      "body": "{\"detail\":[{\"type\":\"missing\",\"loc\":[\"query\",\"path\"],\"msg\":\"Field required\",\"input\":null}]}"
     }
   ],
   "rest_meta": {
     "openapi_status": 200,
-    "openapi_paths": 428
+    "openapi_paths": 431
   },
   "socket_probes": {
     "assist.notes.get": {

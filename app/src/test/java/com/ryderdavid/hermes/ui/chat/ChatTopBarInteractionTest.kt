@@ -62,7 +62,7 @@ class ChatTopBarInteractionTest {
         composeRule.waitForIdle()
         assertEquals(listOf(true), opens)
         composeRule.onNodeWithText("fix/title-pill-ring · worktree title-pill-ring").assertIsDisplayed()
-        composeRule.onNodeWithText("hermes-app-9yb · Title pill popup (in progress)").assertIsDisplayed()
+        composeRule.onNodeWithText("hermes-app-9yb (in progress) · Title pill popup").assertIsDisplayed()
         composeRule.onNodeWithText("hermes-app-old (closed)").assertIsDisplayed()
     }
 }

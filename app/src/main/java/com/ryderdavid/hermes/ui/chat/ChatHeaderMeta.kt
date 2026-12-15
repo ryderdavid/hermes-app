@@ -12,7 +12,8 @@ sealed interface MetaSegment {
 
     /** Beads the chat claimed that are still open. */
     data class Beads(val ids: List<String>) : MetaSegment {
-        val label: String get() = if (ids.size <= 1) ids.firstOrNull().orEmpty() else "${ids.first()} +${ids.size - 1}"
+        /** Short ids fit the pill (`hermes-app-9yb` -> `9yb`); the chat menu lists full ids. */
+        val label: String get() = ids.firstOrNull()?.substringAfterLast('-').orEmpty() + if (ids.size > 1) " +${ids.size - 1}" else ""
     }
 
     data class Connection(val word: ConnectionWord) : MetaSegment
@@ -32,6 +33,19 @@ internal fun chatHeaderMeta(
     val folderSeg = folder?.takeIf { it.isNotBlank() }?.let { MetaSegment.Folder(it) }
     if (connection != null) return listOfNotNull(MetaSegment.Connection(connection), folderSeg)
     return listOfNotNull(folderSeg, branch, beads.takeIf { it.isNotEmpty() }?.let { MetaSegment.Beads(it) })
+}
+
+/**
+ * Widths for the folder and branch segments in [room]: natural when both fit, else shared in
+ * proportion to their natural widths with the folder kept at [minFolder] or more.
+ */
+internal fun shareMetaRoom(room: Int, folderNatural: Int, branchNatural: Int, minFolder: Int): Pair<Int, Int> {
+    if (folderNatural + branchNatural <= room) return folderNatural to branchNatural
+    if (branchNatural == 0) return minOf(folderNatural, room) to 0
+    if (folderNatural == 0) return 0 to minOf(branchNatural, room)
+    val proportional = room * folderNatural / (folderNatural + branchNatural)
+    val folder = minOf(folderNatural, maxOf(minOf(minFolder, folderNatural), proportional), room)
+    return folder to minOf(branchNatural, (room - folder).coerceAtLeast(0))
 }
 
 /** Share of context left, 0..100; null when the chat has not reported it. */

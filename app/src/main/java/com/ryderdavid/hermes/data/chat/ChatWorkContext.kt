@@ -46,24 +46,39 @@ fun capDotTier(usage: ProviderUsage?): CapDot? = when (usage?.effectiveStatus) {
 }
 
 private val BEAD_ID = Regex("""^[A-Za-z][\w.-]*-[A-Za-z0-9.]+$""")
-private val BD_SUBCOMMAND = Regex("""\bbd\s+(update|claim)\b([^&;|\n"]*)""")
+private val BD_SUBCOMMAND = Regex("""\bbd\s+(update|claim)\b([^&;|\n]*)""")
 private val CLAIM_FLAG = Regex("""--claim\b|--status[= ]in_progress\b|-s\s+in_progress\b""")
+
+/** Whether [tool] can carry a claim or a worktree mention (kept from older history pages). */
+fun isWorkContextTool(tool: ToolActivity): Boolean {
+    val args = tool.args ?: return false
+    return tool.name.substringAfterLast("__").endsWith("beads_claim") || WORKTREES in args ||
+        (tool.name.substringAfterLast("__") in SHELL_TOOLS && "bd " in args)
+}
+
+/** Tools whose `command` argument is a shell command line. */
+private val SHELL_TOOLS = setOf("terminal", "shell", "bash", "run_command", "exec_command", "execute_command")
 
 /**
  * Bead ids this chat claimed, in first-claim order: `bd update <id> --claim`,
- * `bd update <id> --status in_progress`, `bd claim <id>`, and the `beads_claim` tool.
+ * `bd update <id> --status in_progress`, `bd claim <id>` in a shell tool's command, and the
+ * `beads_claim` tool. Only commands are read, never file contents a tool wrote.
  */
 fun claimedBeadIds(tools: List<ToolActivity>): List<String> {
     val out = LinkedHashSet<String>()
     for (tool in tools) {
         val args = tool.args ?: continue
-        if (tool.name.endsWith("beads_claim")) {
-            val o = runCatching { Json.parseToJsonElement(args) as? JsonObject }.getOrNull()
+        val name = tool.name.substringAfterLast("__")
+        val isClaimTool = name.endsWith("beads_claim")
+        if (!isClaimTool && name !in SHELL_TOOLS) continue
+        val o = runCatching { Json.parseToJsonElement(args) as? JsonObject }.getOrNull()
+        if (isClaimTool) {
             listOf("id", "bead_id", "issue_id").firstNotNullOfOrNull { o?.get(it)?.str() }
                 ?.takeIf { BEAD_ID.matches(it) }?.let(out::add)
             continue
         }
-        for (m in BD_SUBCOMMAND.findAll(args)) {
+        val command = o?.get("command")?.str() ?: continue
+        for (m in BD_SUBCOMMAND.findAll(command)) {
             val (sub, rest) = m.destructured
             if (sub == "update" && !CLAIM_FLAG.containsMatchIn(rest)) continue
             rest.trim().split(Regex("""\s+""")).firstOrNull { !it.startsWith("-") && BEAD_ID.matches(it) }?.let(out::add)
@@ -72,28 +87,40 @@ fun claimedBeadIds(tools: List<ToolActivity>): List<String> {
     return out.toList()
 }
 
-private val WORKTREE_REF = Regex("""([^\s"'=(:]*)\.worktrees/([A-Za-z0-9._-]+)""")
+private const val WORKTREES = ".worktrees/"
+private val TOKEN_STOP = setOf(' ', '\t', '\n', '\r', '"', '\'', '=', '(', ':', ',', '`')
 
 /**
  * Worktree folders the chat's tool calls touched, ordered by their last mention (newest last).
- * Relative `.worktrees/<name>` resolves against [folder].
+ * Relative `.worktrees/<name>` resolves against [folder]. Linear in the size of the arguments:
+ * tool arguments can be whole files, so no backtracking regex runs over them.
  */
 fun worktreeMentions(tools: List<ToolActivity>, folder: String?): List<String> {
     val order = LinkedHashSet<String>()
     for (tool in tools) {
         val args = tool.args ?: continue
-        for (m in WORKTREE_REF.findAll(args)) {
-            val (prefix, name) = m.destructured
+        var at = args.indexOf(WORKTREES)
+        while (at >= 0) {
+            var end = at + WORKTREES.length
+            while (end < args.length && (args[end].isLetterOrDigit() || args[end] in "._-")) end++
+            val name = args.substring(at + WORKTREES.length, end)
+            var start = at
+            while (start > 0 && args[start - 1] !in TOKEN_STOP && at - start < 512) start--
+            val prefix = args.substring(start, at)
             val path = when {
+                name.isEmpty() -> null
                 prefix.startsWith("/") || prefix.startsWith("~") -> "${prefix.trimEnd('/')}/.worktrees/$name"
                 folder != null -> {
                     val rel = prefix.trimStart('.', '/').trimEnd('/')
                     "${folder.trimEnd('/')}${if (rel.isEmpty()) "" else "/$rel"}/.worktrees/$name"
                 }
-                else -> continue
+                else -> null
             }
-            order.remove(path)
-            order.add(path)
+            if (path != null) {
+                order.remove(path)
+                order.add(path)
+            }
+            at = args.indexOf(WORKTREES, end)
         }
     }
     return order.toList()
