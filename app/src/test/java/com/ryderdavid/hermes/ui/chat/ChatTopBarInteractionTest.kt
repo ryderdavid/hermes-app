@@ -10,9 +10,13 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import com.ryderdavid.hermes.data.chat.ChatBead
 import com.ryderdavid.hermes.ui.components.MarkConnection
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,5 +69,40 @@ class ChatTopBarInteractionTest {
         composeRule.onNodeWithText("fix/title-pill-ring · worktree title-pill-ring").assertIsDisplayed()
         composeRule.onNodeWithText("hermes-app-9yb (in progress) · Title pill popup").assertIsDisplayed()
         composeRule.onNodeWithText("hermes-app-old (closed)").assertIsDisplayed()
+    }
+
+    @Test
+    fun menuStaysAboveTheComposerAndScrolls() {
+        var floorPx by mutableStateOf(0)
+        var density = 1f
+        composeRule.setContent {
+            density = androidx.compose.ui.platform.LocalDensity.current.density
+            MaterialTheme {
+                SymmetricalChatTopBar(
+                    navigationIcon = { Text("<") },
+                    markId = "s1",
+                    title = "Fix title pill",
+                    meta = emptyList(),
+                    menu = menu(),
+                    busy = false,
+                    connection = MarkConnection.Ok,
+                    menuOpen = floorPx > 0,
+                    onMenuOpenChange = {},
+                    threadsCount = 0,
+                    threadsRunning = false,
+                    onOpenThreads = {},
+                    menuFloorPx = floorPx,
+                )
+            }
+        }
+        val pillBottomPx = (composeRule.onNodeWithContentDescription("Chat menu, Fix title pill")
+            .getBoundsInRoot().bottom.value * density).toInt()
+        val roomPx = 200
+        // The floor is the composer's top; the menu keeps 8dp clear of it.
+        floorPx = pillBottomPx + roomPx + (8 * density).toInt()
+        composeRule.waitForIdle()
+        val menuHeightPx = composeRule.onNodeWithTag(ChatMenuScrollTag).fetchSemanticsNode().size.height
+        assertTrue("menu $menuHeightPx px > room $roomPx px", menuHeightPx in 1..roomPx)
+        composeRule.onNodeWithText("Insert server file").performScrollTo().assertIsDisplayed()
     }
 }
