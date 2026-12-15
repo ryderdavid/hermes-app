@@ -98,17 +98,20 @@ class ChatTopBarInteractionTest {
                 )
             }
         }
-        val pillBottomPx = (composeRule.onNodeWithContentDescription("Chat menu, Fix title pill")
-            .getBoundsInRoot().bottom.value * density).toInt()
+        val pillBounds = composeRule.onNodeWithContentDescription("Chat menu, Fix title pill").getBoundsInRoot()
+        val pillBottomPx = (pillBounds.bottom.value * density).toInt()
+        val pillHeightPx = ((pillBounds.bottom - pillBounds.top).value * density).toInt()
         val roomPx = 200
         // The floor is the composer's top; the menu keeps 8dp clear of it.
         floorPx = pillBottomPx + roomPx + (8 * density).toInt()
         composeRule.waitForIdle()
         val menuHeightPx = composeRule.onNodeWithTag(ChatMenuScrollTag).fetchSemanticsNode().size.height
-        // The scroll area may reach 8dp further: its bottom padding is the last group's shadow room,
-        // and the popup is lifted by the top padding, so the last group still ends above the floor.
+        // The last card ends at least 8dp above the composer: the scroll area (whose bottom padding
+        // is that card's shadow room) ends at or above the floor.
+        val area = composeRule.onNodeWithTag(ChatMenuScrollTag).fetchSemanticsNode()
+        val areaBottom = area.positionOnScreen.y + area.size.height
         val shadowRoomPx = (8 * density).toInt()
-        assertTrue("menu $menuHeightPx px > room $roomPx px", menuHeightPx in 1..(roomPx + shadowRoomPx))
+        assertTrue("menu bottom $areaBottom px > floor $floorPx px", menuHeightPx > 0 && areaBottom <= floorPx + 1)
         composeRule.onNodeWithText("Insert server file").performScrollTo().assertIsDisplayed()
         // Scrolled to the end, the last group's shadow still has room inside the scroll area.
         composeRule.onNodeWithTag(ChatMenuScrollTag).performTouchInput { swipeUp() }

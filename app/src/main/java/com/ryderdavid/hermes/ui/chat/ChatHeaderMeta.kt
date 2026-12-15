@@ -95,6 +95,36 @@ internal fun menuMaxHeightPx(
     return (bottom - anchorBottomPx).coerceAtLeast(160)
 }
 
+/**
+ * Where [p] (the menu morph's spring, 0 = pill, 1 = open, may overshoot) sits in the window
+ * [start]..[end], clamped to 0..1. Fades and slides key off the one spring this way, so an
+ * interrupted open turns around smoothly and the close is the exact reverse.
+ */
+internal fun morphPhase(p: Float, start: Float, end: Float): Float =
+    ((p - start) / (end - start)).coerceIn(0f, 1f)
+
+/** Horizontal placement of the morphing details card, in the open menu's coordinates. */
+internal data class MorphBox(val left: Int, val width: Int)
+
+/** At p = 0 the card covers the pill exactly ([pillLeft], [pillWidth]); at 1 it spans the menu. */
+internal fun morphCardBox(p: Float, pillLeft: Int, pillWidth: Int, openWidth: Int): MorphBox = MorphBox(
+    left = lerpPx(pillLeft, 0, p),
+    width = lerpPx(pillWidth, openWidth, p).coerceAtLeast(1),
+)
+
+/** The card's height: the pill's at p = 0, its content's at p = 1. */
+internal fun morphCardHeight(p: Float, pillHeight: Int, contentHeight: Int): Int =
+    lerpPx(pillHeight, contentHeight, p).coerceAtLeast(1)
+
+/** The open menu's width: the window minus [sideMarginPx] each side, at most [maxWidthPx]. */
+internal fun chatMenuOpenWidthPx(windowWidthPx: Int, sideMarginPx: Int, maxWidthPx: Int): Int =
+    (windowWidthPx - 2 * sideMarginPx).coerceIn(1, maxWidthPx)
+
+/** Once the morph moves, the popup's card stands in for the pill (they match exactly at 0). */
+internal fun titlePillHidden(p: Float): Boolean = p > 0.02f
+
+private fun lerpPx(a: Int, b: Int, p: Float): Int = Math.round(a + (b - a) * p)
+
 /** Combined badge count shown on the always-visible top-bar Threads button. */
 internal fun threadsBadgeCount(branchCount: Int, activeWorkerCount: Int, kanbanCount: Int): Int =
     branchCount.coerceAtLeast(0) + activeWorkerCount.coerceAtLeast(0) + kanbanCount.coerceAtLeast(0)
