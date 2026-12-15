@@ -218,6 +218,10 @@ data class KanbanRun(
     val maxRuntimeSeconds: Long?,
     val changedFiles: List<String> = emptyList(),
     val commit: String? = null,
+    /** A dev-loop app worker's build offer (`metadata.offer`), its version, and the calls an autopilot worker made. */
+    val offerId: String? = null,
+    val version: String? = null,
+    val calls: List<String> = emptyList(),
 ) {
     /** Still going: no end recorded. */
     val active: Boolean get() = endedAt == null
@@ -241,7 +245,24 @@ data class KanbanRun(
                 maxRuntimeSeconds = o["max_runtime_seconds"].num(),
                 changedFiles = meta?.get("changed_files").texts(),
                 commit = meta?.get("commit").text(),
+                offerId = meta?.get("offer").text(),
+                version = meta?.get("version").text(),
+                calls = meta?.get("calls").texts(),
             )
+        }
+    }
+}
+
+/** A parent or child card as `GET /tasks/{id}` names it in `link_tasks`. */
+@Immutable
+data class KanbanLinkedTask(val id: String, val title: String, val status: String) {
+    /** Not finished: a child waiting on it still waits. */
+    val open: Boolean get() = status != "done" && status != "archived"
+
+    companion object {
+        fun parse(o: JsonObject): KanbanLinkedTask? {
+            val id = o["id"].text() ?: return null
+            return KanbanLinkedTask(id, o["title"].text() ?: id, o["status"].text() ?: "todo")
         }
     }
 }
@@ -255,7 +276,21 @@ data class KanbanTaskDetail(
     val runs: List<KanbanRun>,
     val parentIds: List<String> = emptyList(),
     val childIds: List<String> = emptyList(),
+    /** Titles and statuses of the parents and children. */
+    val linkTasks: List<KanbanLinkedTask> = emptyList(),
 ) {
+    /** The open parent cards this one waits on. */
+    val openParents: List<KanbanLinkedTask>
+        get() = parentIds.mapNotNull { id -> linkTasks.firstOrNull { it.id == id } ?: KanbanLinkedTask(id, id, "todo").takeIf { linkTasks.isEmpty() } }
+            .filter { it.open }
+
+    /** Why the card stopped, as its newest `blocked` / `dependency_wait` event says. */
+    val blockReason: String?
+        get() = events.asSequence()
+            .filter { it.kind == "blocked" || it.kind == "dependency_wait" }
+            .maxByOrNull { it.id }
+            ?.payload?.get("reason").text()
+
     /** The run a Stop ends: the card's current run while it has not ended. */
     val activeRun: KanbanRun? get() = runs.firstOrNull { it.active && (task.currentRunId == null || it.id == task.currentRunId) }
 
@@ -296,6 +331,7 @@ data class KanbanTaskDetail(
                 runs = o["runs"].maps().mapNotNull(KanbanRun::parse).sortedByDescending { it.id },
                 parentIds = links?.get("parents").texts(),
                 childIds = links?.get("children").texts(),
+                linkTasks = o["link_tasks"].maps().mapNotNull(KanbanLinkedTask::parse),
             )
         }
     }

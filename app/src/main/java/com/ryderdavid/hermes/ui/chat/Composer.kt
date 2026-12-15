@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.DropdownMenuGroup
@@ -131,20 +132,30 @@ fun Composer(
     contextPercentLeft: Int? = null,
     visualMode: Boolean? = null,
     onToggleVisualMode: (() -> Unit)? = null,
+    /** Autopilot (project-chat-autopilot): null hides the pill; true sends to a worker on [autopilotBoard]. */
+    autopilot: Boolean? = null,
+    onToggleAutopilot: (() -> Unit)? = null,
+    autopilotBoard: String? = null,
 ) {
     val isFolded = folded && !listening
     val showStop = running && !canSend
+    val autopilotOn = autopilot == true && !showStop
     val sendColors = when {
         showStop -> IconButtonDefaults.filledIconButtonColors(
             containerColor = MaterialTheme.colorScheme.inverseSurface,
             contentColor = MaterialTheme.colorScheme.inverseOnSurface,
         )
+        autopilotOn -> IconButtonDefaults.filledIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.tertiary,
+            contentColor = MaterialTheme.colorScheme.onTertiary,
+        )
         else -> IconButtonDefaults.filledIconButtonColors()
     }
-    val sendState = if (showStop) 2 else 0
+    val sendState = if (showStop) 2 else if (autopilotOn) 1 else 0
     val sendIcon: @Composable (Int) -> Unit = { state ->
         when (state) {
             2 -> Icon(Icons.Rounded.Stop, "Stop")
+            1 -> Icon(Icons.Rounded.RocketLaunch, "Send to a worker")
             else -> Icon(Icons.Rounded.ArrowUpward, "Send")
         }
     }
@@ -186,6 +197,11 @@ fun Composer(
             q.isEmpty() || cmd.lowercase().contains(q) || desc.lowercase().contains(q)
         }
     }
+    Column(modifier.widthIn(max = 840.dp).fillMaxWidth()) {
+    // Autopilot's one-line explainer sits above the composer while the pill is on.
+    AnimatedVisibility(autopilotOn && !isFolded) {
+        AutopilotHint(autopilotBoard, Modifier.padding(bottom = 8.dp))
+    }
     Surface(
         color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
         // One shape in both states: extraLarge's 28 dp clamps to a stadium on the 52 dp pill, so the
@@ -194,10 +210,12 @@ fun Composer(
         // Keep animateContentSize() off the outer Surface so its clipToBounds() never slices
         // the drop shadow into a rectangular box.
         shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
-        // Dictation outlines the composer in primary so the listening state reads at a glance.
+        // Dictation outlines the composer in primary so the listening state reads at a glance;
+        // Autopilot gives it a tertiary edge.
         border = if (listening) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            else if (autopilotOn) BorderStroke(2.dp, MaterialTheme.colorScheme.tertiary)
             else com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
-        modifier = modifier.widthIn(max = 840.dp).fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         // The pill's press is drawn on this wrapper, not on the folded row: a tap unfolds the
         // composer at once, and the sparkle keeps spreading across the opening composer instead
@@ -379,10 +397,13 @@ fun Composer(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Box(Modifier.weight(1f, fill = false)) {
-                                        ModelPill(modelLabel, modelProvider, compact = onOpenStarters != null || visualMode != null, subscriptionUsage = subscriptionUsage, contextPercentLeft = contextPercentLeft, onOpenModels = onOpenModels)
+                                        ModelPill(modelLabel, modelProvider, compact = onOpenStarters != null || visualMode != null || autopilot != null, subscriptionUsage = subscriptionUsage, contextPercentLeft = contextPercentLeft, onOpenModels = onOpenModels)
                                     }
                                     if (visualMode != null && onToggleVisualMode != null) {
                                         VisualModePill(enabled = visualMode, onClick = onToggleVisualMode)
+                                    }
+                                    if (autopilot != null && onToggleAutopilot != null) {
+                                        AutopilotPill(enabled = autopilot, onClick = onToggleAutopilot)
                                     }
                                 }
                             }
@@ -402,7 +423,61 @@ fun Composer(
             }
         }
     }
+    }
 }
+
+/** The pill that turns Autopilot on: tertiary container when on (styled like [VisualModePill]). */
+@Composable
+private fun AutopilotPill(enabled: Boolean, onClick: () -> Unit) {
+    val bg = if (enabled) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest
+    val fg = if (enabled) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = bg,
+        contentColor = fg,
+        modifier = Modifier.semantics { contentDescription = if (enabled) "Autopilot on" else "Autopilot off" },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(Icons.Rounded.RocketLaunch, contentDescription = null, modifier = Modifier.size(14.dp))
+            Text(
+                text = if (enabled) "Autopilot" else "Autopilot off",
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** One line above the composer saying what Autopilot does with the message. */
+@Composable
+private fun AutopilotHint(board: String?, modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        shape = MaterialTheme.shapes.large,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.RocketLaunch, null, Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                autopilotHintText(board),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+internal fun autopilotHintText(board: String?): String =
+    "Autopilot: a worker on the ${board ?: "project"} board plans, specs and builds this, makes the small calls itself, and comes back when there's a build to test."
 
 /**
  * Whether the composer shows as the folded pill. The chat folds it when the

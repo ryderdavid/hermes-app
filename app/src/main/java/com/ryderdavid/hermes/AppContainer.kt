@@ -28,6 +28,7 @@ class AppContainer(val context: Context) {
     val serverNotices = com.ryderdavid.hermes.service.ServerNoticeNotifier(context)
     init { com.ryderdavid.hermes.data.chat.TurnJournals.installed = com.ryderdavid.hermes.data.chat.DataStoreTurnJournal(context) }
     init { com.ryderdavid.hermes.data.chat.Drafts.installed = com.ryderdavid.hermes.data.chat.SharedPrefsDraftStore(context) }
+    init { com.ryderdavid.hermes.data.autopilot.AutopilotLinks.installed = com.ryderdavid.hermes.data.autopilot.SharedPrefsAutopilotLinkStore(context) }
     init { com.ryderdavid.hermes.data.models.ModelPins.installed = com.ryderdavid.hermes.data.models.SharedPrefsModelPinStore(context) }
     init { com.ryderdavid.hermes.data.projects.ProjectFavorites.installed = com.ryderdavid.hermes.data.projects.SharedPrefsProjectFavoriteStore(context) }
     init { com.ryderdavid.hermes.data.devloop.PendingBuildMemories.installed = com.ryderdavid.hermes.data.devloop.SharedPrefsPendingBuildMemory(context) }
