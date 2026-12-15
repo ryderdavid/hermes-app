@@ -86,6 +86,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
@@ -397,7 +398,7 @@ fun Composer(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Box(Modifier.weight(1f, fill = false)) {
-                                        ModelPill(modelLabel, modelProvider, compact = onOpenStarters != null || visualMode != null || autopilot != null, subscriptionUsage = subscriptionUsage, contextPercentLeft = contextPercentLeft, onOpenModels = onOpenModels)
+                                        ModelPill(modelLabel, modelProvider, compact = modelPillCompact(starters = onOpenStarters != null, toggles = listOfNotNull(visualMode?.takeIf { onToggleVisualMode != null }, autopilot?.takeIf { onToggleAutopilot != null }).size), subscriptionUsage = subscriptionUsage, contextPercentLeft = contextPercentLeft, onOpenModels = onOpenModels)
                                     }
                                     if (visualMode != null && onToggleVisualMode != null) {
                                         VisualModePill(enabled = visualMode, onClick = onToggleVisualMode)
@@ -426,30 +427,50 @@ fun Composer(
     }
 }
 
-/** The pill that turns Autopilot on: tertiary container when on (styled like [VisualModePill]). */
+/** The round toggle that turns Autopilot on: tertiary container when on. */
 @Composable
 private fun AutopilotPill(enabled: Boolean, onClick: () -> Unit) {
-    val bg = if (enabled) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest
-    val fg = if (enabled) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(
+    ToggleCircle(
+        enabled = enabled,
         onClick = onClick,
-        shape = MaterialTheme.shapes.extraLarge,
-        color = bg,
-        contentColor = fg,
-        modifier = Modifier.semantics { contentDescription = if (enabled) "Autopilot on" else "Autopilot off" },
+        icon = Icons.Rounded.RocketLaunch,
+        label = if (enabled) "Autopilot on" else "Autopilot off",
+        onColor = MaterialTheme.colorScheme.tertiaryContainer,
+        onContent = MaterialTheme.colorScheme.onTertiaryContainer,
+    )
+}
+
+/**
+ * Whether the model pill caps its label short. The toggles beside it are 40dp icon circles,
+ * so it only needs to when the row is crowded: starters plus a toggle, or two toggles.
+ */
+internal fun modelPillCompact(starters: Boolean, toggles: Int): Boolean = toggles >= 2 || (starters && toggles >= 1)
+
+/**
+ * A 40dp icon-only circle (the model pill's height) that switches a composer mode on and off.
+ * Off is surfaceContainerHighest; on uses [onColor]. TalkBack reads [label] as a switch.
+ */
+@Composable
+private fun ToggleCircle(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onColor: androidx.compose.ui.graphics.Color,
+    onContent: androidx.compose.ui.graphics.Color,
+) {
+    Surface(
+        shape = CircleShape,
+        color = if (enabled) onColor else MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = if (enabled) onContent else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .toggleable(value = enabled, role = Role.Switch, onValueChange = { onClick() })
+            .semantics { contentDescription = label },
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Icon(Icons.Rounded.RocketLaunch, contentDescription = null, modifier = Modifier.size(14.dp))
-            Text(
-                text = if (enabled) "Autopilot" else "Autopilot off",
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -486,38 +507,20 @@ internal fun autopilotHintText(board: String?): String =
  */
 internal fun composerFolds(chatFolded: Boolean, inWorkspace: Boolean): Boolean = chatFolded && !inWorkspace
 
-/** Compact pill toggling visual-first answers (defaults ON on Home). */
+/** Round toggle for visual-first answers (defaults ON on Home); primary container when on. */
 @Composable
 private fun VisualModePill(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val bg = if (enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest
-    val fg = if (enabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(
+    ToggleCircle(
+        enabled = enabled,
         onClick = onClick,
-        shape = MaterialTheme.shapes.extraLarge,
-        color = bg,
-        contentColor = fg,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.GridView,
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-            )
-            Text(
-                text = if (enabled) "Visual" else "Visual off",
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+        icon = Icons.Rounded.GridView,
+        label = if (enabled) "Visual mode on" else "Visual mode off",
+        onColor = MaterialTheme.colorScheme.primaryContainer,
+        onContent = MaterialTheme.colorScheme.onPrimaryContainer,
+    )
 }
 
 /**
