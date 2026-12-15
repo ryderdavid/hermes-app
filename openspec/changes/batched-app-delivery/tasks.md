@@ -21,28 +21,28 @@ Review focus (each pinned by a test in its task):
 
 ## 2. Plugin: merge tool (`devloop/merges.py`)
 
-- [ ] 2.1 Test + implement `Merges.merge(app_dir: str, card: str, summary: str, changes: list[str] = [], bead: str | None = None) -> dict` returning `{ok, merge_commit, steps}` or `{ok: False, error, steps}`; refuses non-`.worktrees/<name>` dirs, dirty worktree, branch not `dev/*`
-- [ ] 2.2 Test: `main` merged into branch first; conflict -> `git merge --abort`, `{ok: False, error: "conflict: <files>"}`, `main` untouched; checks (`GRADLE_CHECKS`) run after that merge and their failure stops it
-- [ ] 2.3 Test + implement the lock (`fcntl` on `<data_dir>/main.lock`): ancestor re-check under the lock, up to 3 retries; dirty main checkout -> `{ok: False, error: "main checkout has uncommitted changes"}`; two concurrent merges both land
-- [ ] 2.4 Record `{card, bead, summary, changes, merge_commit, merged_at}` under `store["merges"]`; register tool `dev_merge_app_change` in `__init__.py`; commit
+- [x] 2.1 Test + implement `Merges.merge(app_dir: str, card: str, summary: str, changes: list[str] = [], bead: str | None = None) -> dict` returning `{ok, merge_commit, steps}` or `{ok: False, error, steps}`; refuses non-`.worktrees/<name>` dirs, dirty worktree, branch not `dev/*`
+- [x] 2.2 Test: `main` merged into branch first; conflict -> `git merge --abort`, `{ok: False, error: "conflict: <files>"}`, `main` untouched; checks (`GRADLE_CHECKS`) run after that merge and their failure stops it
+- [x] 2.3 Test + implement the lock (`fcntl` on `<data_dir>/main.lock`): ancestor re-check under the lock, up to 3 retries; dirty main checkout -> `{ok: False, error: "main checkout has uncommitted changes"}`; two concurrent merges both land
+- [x] 2.4 Record `{card, bead, summary, changes, merge_commit, merged_at}` under `store["merges"]`; register tool `dev_merge_app_change` in `__init__.py`; commit
 
 ## 3. Plugin: pending build (`devloop/pending.py`)
 
-- [ ] 3.1 Test + implement `Pending.view() -> dict` = `{base: {version, commit} | None, main, changes: [{commit, title, card?, bead?, changes?}], build}` per design decision 2 (first-parent, version-bump commits skipped, card summary for recorded merges)
-- [ ] 3.2 Test: base commit not on `main` uses merge-base; no approved offer -> base `None` and changes since the latest `v3.0.0-compose.*` tag
-- [ ] 3.3 Route `GET /pending` in `dashboard/plugin_api.py` (`pending_view(lp=None)`); commit
+- [x] 3.1 Test + implement `Pending.view() -> dict` = `{base: {version, commit} | None, main, changes: [{commit, title, card?, bead?, changes?}], build}` per design decision 2 (first-parent, version-bump commits skipped, card summary for recorded merges)
+- [x] 3.2 Test: base commit not on `main` uses merge-base; no approved offer -> base `None` and changes since the latest `v3.0.0-compose.*` tag
+- [x] 3.3 Route `GET /pending` in `dashboard/plugin_api.py` (`pending_view(lp=None)`); commit
 
 ## 4. Plugin: build on approval
 
-- [ ] 4.1 Test + implement `Pending.start_build(by: str) -> dict`: `409` while a build runs; `400` when there are no changes; otherwise persists `build={state: "building", main, started_at, steps: []}` and starts a daemon thread
-- [ ] 4.2 Refactor `Offers.build` steps into a function taking `(worktree, n)` reused by the pending build; detached worktree `.worktrees/release` reset to the pending `main` commit; N = max(tag N, main versionCode) + 1, then `check-free.sh`
-- [ ] 4.3 Test: steps order checks -> bump -> release -> verify -> test-phone install/start/pidof (serial `RFCX40K712T` only) -> tag -> push tag -> file APK -> offer `approved` with `changes` and `cards` -> bump back to `main` under the lock; failure before tag leaves no tag; dirty main at the last step keeps tag and reports
-- [ ] 4.4 Test: a store with `build.state == "building"` at plugin load becomes `failed` "interrupted"; route `POST /pending/build` (`build_view(payload, client, lp=None)`); commit
+- [x] 4.1 Test + implement `Pending.start_build(by: str) -> dict`: `409` while a build runs; `400` when there are no changes; otherwise persists `build={state: "building", main, started_at, steps: []}` and starts a daemon thread
+- [x] 4.2 Refactor `Offers.build` steps into a function taking `(worktree, n)` reused by the pending build; detached worktree `.worktrees/release` reset to the pending `main` commit; N = max(tag N, main versionCode) + 1, then `check-free.sh`
+- [x] 4.3 Test: steps order checks -> bump -> release -> verify -> test-phone install/start/pidof (serial `RFCX40K712T` only) -> tag -> push tag -> file APK -> offer `approved` with `changes` and `cards` -> bump back to `main` under the lock; failure before tag leaves no tag; dirty main at the last step keeps tag and reports
+- [x] 4.4 Test: a store with `build.state == "building"` at plugin load becomes `failed` "interrupted"; route `POST /pending/build` (`build_view(payload, client, lp=None)`); commit
 
 ## 5. Plugin: skill and docs
 
-- [ ] 5.1 app-worker skill: replace steps 4-5 with debug install on `RFCX40K712T` (`.dev` package), then `dev_merge_app_change`; finish summary "merged into main; pending build has N changes"; on merge conflict resolve in the worktree and call again; never call `dev_offer_app_build`
-- [ ] 5.2 `docs/CLIENT.md`: `GET /pending`, `POST /pending/build`, offer fields `changes`/`cards`, the "What the app implements" section rewritten for the pending card; bump plugin version to 0.3.0; commit
+- [x] 5.1 app-worker skill: replace steps 4-5 with debug install on `RFCX40K712T` (`.dev` package), then `dev_merge_app_change`; finish summary "merged into main; pending build has N changes"; on merge conflict resolve in the worktree and call again; never call `dev_offer_app_build`
+- [x] 5.2 `docs/CLIENT.md`: `GET /pending`, `POST /pending/build`, offer fields `changes`/`cards`, the "What the app implements" section rewritten for the pending card; bump plugin version to 0.3.0; commit
 
 ## 6. App: client and card
 
