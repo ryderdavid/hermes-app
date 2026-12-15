@@ -1,10 +1,13 @@
 package com.ryderdavid.hermes.data.kanban
 
 import com.ryderdavid.hermes.core.model.PendingRequest
+import com.ryderdavid.hermes.core.model.Role
 import com.ryderdavid.hermes.core.model.ToolActivity
 import com.ryderdavid.hermes.core.model.ToolState
+import com.ryderdavid.hermes.core.model.TranscriptItem
 import com.ryderdavid.hermes.data.chat.Attachment
 import com.ryderdavid.hermes.data.chat.ChatEvent
+import com.ryderdavid.hermes.data.chat.ChatHistorySource
 import com.ryderdavid.hermes.data.chat.ChatTransport
 import com.ryderdavid.hermes.data.chat.RequestAnswer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -14,6 +17,9 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -239,17 +245,22 @@ class KanbanWorkerThreadControllerTest {
 
         val items = controller.state.value.items
         assertEquals(2, items.size)
-        assertEquals("Checking files...", (items[0] as WorkerThreadItem.Assistant).text)
-        val tool = (items[1] as WorkerThreadItem.Tools).tools.single()
+        val reply = items[0] as TranscriptItem.Message
+        assertEquals("Checking files...", reply.text)
+        assertEquals(Role.Assistant, reply.role)
+        assertFalse(reply.streaming)
+        val tool = (items[1] as TranscriptItem.Tools).tools.single()
         assertEquals(ToolState.Done, tool.state)
 
         val queued = controller.steer("Skip the lint step for now")
         assertTrue(queued)
         assertEquals(listOf("Skip the lint step for now"), transport.steered)
         assertEquals(KanbanWorkerThreadController.STEER_QUEUED_SNACKBAR, controller.state.value.snackbarMessage)
-        val steerItem = controller.state.value.items.last() as WorkerThreadItem.Steer
+        // A steer shows the way the chat shows a message sent mid-turn: the person's bubble.
+        val steerItem = controller.state.value.items.last() as TranscriptItem.Message
+        assertEquals(Role.User, steerItem.role)
         assertEquals("Skip the lint step for now", steerItem.text)
-        assertEquals(1234L, steerItem.timestampMs)
+        assertEquals(1234L, steerItem.timestamp)
 
         // When worker finishes, steering is disabled.
         source.detail = detail.copy(task = detail.task.copy(status = "done"))
@@ -278,37 +289,41 @@ class KanbanWorkerThreadControllerTest {
         controller.refresh()
         runCurrent()
 
-        // Duplicate MessageStart does not add a second item; Interim with blank text drops empty streaming item
+        // MessageStart draws nothing (the chat's working line covers it); no empty bubble.
         transport.flow.emit(ChatEvent.MessageStart)
         transport.flow.emit(ChatEvent.MessageStart)
         runCurrent()
-        assertEquals(1, controller.state.value.items.size)
-        assertTrue((controller.state.value.items[0] as WorkerThreadItem.Assistant).streaming)
+        assertTrue(controller.state.value.items.isEmpty())
+        assertTrue(controller.state.value.showWorking)
 
+        // A blank interim leaves nothing behind.
         transport.flow.emit(ChatEvent.Interim("   "))
         runCurrent()
         assertTrue(controller.state.value.items.isEmpty())
 
-        // Interim with text when not streaming appends finalized Assistant item
+        // Interim with text appends a finished reply
         transport.flow.emit(ChatEvent.Interim("Interim thought"))
         runCurrent()
-        val interimItem = controller.state.value.items.single() as WorkerThreadItem.Assistant
+        val interimItem = controller.state.value.items.single() as TranscriptItem.Message
         assertEquals("Interim thought", interimItem.text)
         assertFalse(interimItem.streaming)
 
-        // TextDelta without MessageStart starts streaming; MessageComplete finalizes & clears statusLine
+        // TextDelta starts streaming (the working line hides); MessageComplete finalizes & clears statusLine
         transport.flow.emit(ChatEvent.Status("Thinking..."))
-        transport.flow.emit(ChatEvent.TextDelta("Hello"))
         runCurrent()
         assertEquals("Thinking...", controller.state.value.statusLine)
-        assertTrue((controller.state.value.items.last() as WorkerThreadItem.Assistant).streaming)
+        transport.flow.emit(ChatEvent.TextDelta("Hello"))
+        runCurrent()
+        assertTrue((controller.state.value.items.last() as TranscriptItem.Message).streaming)
+        assertFalse(controller.state.value.showWorking)
 
         transport.flow.emit(ChatEvent.MessageComplete("Hello world"))
         runCurrent()
-        val completed = controller.state.value.items.last() as WorkerThreadItem.Assistant
+        val completed = controller.state.value.items.last() as TranscriptItem.Message
         assertEquals("Hello world", completed.text)
         assertFalse(completed.streaming)
         assertNull(controller.state.value.statusLine)
+        assertTrue(controller.state.value.showWorking)
 
         // Consecutive tools group together; ToolUpdated updates preview/purpose; ToolFinished with error marks Failed
         transport.flow.emit(ChatEvent.ToolStarted(ToolActivity(id = "t1", name = "terminal", purpose = "Run tests")))
@@ -317,7 +332,7 @@ class KanbanWorkerThreadControllerTest {
         transport.flow.emit(ChatEvent.ToolFinished(id = "t1", summary = null, error = "exit 1", durationSeconds = 1.5))
         runCurrent()
 
-        val toolsGroup = controller.state.value.items.last() as WorkerThreadItem.Tools
+        val toolsGroup = controller.state.value.items.last() as TranscriptItem.Tools
         assertEquals(2, toolsGroup.tools.size)
         val t1 = toolsGroup.tools[0]
         assertEquals("Running...", t1.preview)
@@ -334,10 +349,10 @@ class KanbanWorkerThreadControllerTest {
 
         assertNull(controller.state.value.statusLine)
         val items = controller.state.value.items
-        val infoNotice = items[items.size - 2] as WorkerThreadItem.Notice
+        val infoNotice = items[items.size - 2] as TranscriptItem.Notice
         assertEquals("Info note", infoNotice.text)
         assertFalse(infoNotice.isError)
-        val errNotice = items.last() as WorkerThreadItem.Notice
+        val errNotice = items.last() as TranscriptItem.Notice
         assertEquals("Connection lost", errNotice.text)
         assertTrue(errNotice.isError)
 
@@ -485,9 +500,10 @@ class KanbanWorkerThreadControllerTest {
         unattachedController.refresh()
         assertTrue(unattachedController.steer("  Leave a comment  "))
         assertEquals(listOf("Leave a comment"), source.comments)
-        val steerItem = unattachedController.state.value.items.single() as WorkerThreadItem.Steer
+        val steerItem = unattachedController.state.value.items.single() as TranscriptItem.Message
+        assertEquals(Role.User, steerItem.role)
         assertEquals("Leave a comment", steerItem.text)
-        assertEquals(6000L, steerItem.timestampMs)
+        assertEquals(6000L, steerItem.timestamp)
         assertEquals(KanbanWorkerThreadController.STEER_QUEUED_SNACKBAR, unattachedController.state.value.snackbarMessage)
 
         unattachedController.close()
@@ -595,6 +611,223 @@ class KanbanWorkerThreadControllerTest {
         advanceTimeBy(2_500)
         runCurrent()
         assertEquals(3, source.taskCalls)
+
+        controller.close()
+    }
+
+    // -------------------------------------------------------------------------
+    // Stored session history (workers run in their own process, so their
+    // deltas never reach the phone's stream)
+    // -------------------------------------------------------------------------
+
+    private class FakeHistory(var rows: List<JsonObject> = emptyList()) : ChatHistorySource {
+        val calls = mutableListOf<String>()
+        var error: Throwable? = null
+        override suspend fun rows(sessionId: String): List<JsonObject> {
+            calls += sessionId
+            error?.let { throw it }
+            return rows
+        }
+        override suspend fun title(sessionId: String): String? = null
+    }
+
+    private fun userRow(id: Int, text: String, ts: Double = 100.0 + id) = buildJsonObject {
+        put("id", id); put("role", "user"); put("content", text); put("timestamp", ts)
+    }
+
+    private fun assistantRow(id: Int, text: String, callIds: List<String> = emptyList(), ts: Double = 100.0 + id) = buildJsonObject {
+        put("id", id); put("role", "assistant"); put("content", text); put("timestamp", ts)
+        if (callIds.isNotEmpty()) {
+            put("tool_calls", buildJsonArray {
+                callIds.forEach { cid ->
+                    add(buildJsonObject {
+                        put("id", cid)
+                        put("function", buildJsonObject { put("name", "read_file"); put("arguments", "{}") })
+                    })
+                }
+            })
+        }
+    }
+
+    private fun toolRow(id: Int, callId: String, out: String) = buildJsonObject {
+        put("id", id); put("role", "tool"); put("tool_call_id", callId); put("content", out)
+    }
+
+    private fun historyController(
+        source: FakeKanbanSource,
+        history: FakeHistory,
+        scope: kotlinx.coroutines.CoroutineScope,
+        transport: FakeTransport? = null,
+        clock: () -> Long = { 0L },
+    ) = KanbanWorkerThreadController(
+        source = source,
+        events = { _, _ -> emptyFlow() },
+        transportFactory = { transport },
+        board = "hermes-android",
+        taskId = "t_1",
+        scope = scope,
+        historySource = history,
+        historyPollMs = 3_000,
+        clock = clock,
+    )
+
+    @Test
+    fun `history loads on open, oldest first, in the chat's own transcript items`() = runTest {
+        val source = FakeKanbanSource(runningDetail())
+        val history = FakeHistory(
+            listOf(
+                userRow(1, "work kanban task t_1"),
+                assistantRow(2, "Reading the controller", listOf("c1")),
+                toolRow(3, "c1", "file contents"),
+                assistantRow(4, "Now patching"),
+            ),
+        )
+        val controller = historyController(source, history, this)
+
+        assertFalse(controller.state.value.historyLoaded)
+        controller.refresh()
+        runCurrent()
+
+        assertEquals(listOf("sess-live-5"), history.calls)
+        val s = controller.state.value
+        assertTrue(s.historyLoaded)
+        assertEquals(4, s.items.size)
+        assertEquals(Role.User, (s.items[0] as TranscriptItem.Message).role)
+        assertEquals("Reading the controller", (s.items[1] as TranscriptItem.Message).text)
+        assertEquals("c1", (s.items[2] as TranscriptItem.Tools).tools.single().id)
+        assertEquals(ToolState.Done, (s.items[2] as TranscriptItem.Tools).tools.single().state)
+        assertEquals("Now patching", (s.items[3] as TranscriptItem.Message).text)
+        assertEquals(s.items.size, s.items.map { it.key }.toSet().size)
+
+        controller.close()
+    }
+
+    @Test
+    fun `history is reloaded every few seconds while the card runs and stops when it ends`() = runTest {
+        val source = FakeKanbanSource(runningDetail())
+        val history = FakeHistory(listOf(assistantRow(1, "Starting")))
+        val controller = historyController(source, history, this)
+
+        controller.refresh()
+        controller.setVisible(true)
+        runCurrent()
+        assertEquals(1, history.calls.size)
+
+        history.rows = history.rows + assistantRow(2, "Running tests")
+        advanceTimeBy(3_050)
+        runCurrent()
+        assertEquals(2, history.calls.size)
+        assertEquals(listOf("Starting", "Running tests"), controller.state.value.items.map { (it as TranscriptItem.Message).text })
+
+        advanceTimeBy(3_000)
+        runCurrent()
+        assertEquals(3, history.calls.size)
+
+        // The card ends: one last load, then no more polling.
+        history.rows = history.rows + assistantRow(3, "Done")
+        source.detail = source.detail.copy(task = source.detail.task.copy(status = "done"))
+        controller.refresh()
+        runCurrent()
+        assertEquals(4, history.calls.size)
+        assertEquals("Done", (controller.state.value.items.last() as TranscriptItem.Message).text)
+
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(4, history.calls.size)
+
+        controller.close()
+    }
+
+    @Test
+    fun `history is not polled while the screen is hidden`() = runTest {
+        val source = FakeKanbanSource(runningDetail())
+        val history = FakeHistory(listOf(assistantRow(1, "Starting")))
+        val controller = historyController(source, history, this)
+
+        controller.refresh()
+        controller.setVisible(true)
+        runCurrent()
+        controller.setVisible(false)
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(1, history.calls.size)
+
+        controller.close()
+    }
+
+    @Test
+    fun `a live event and a reload carrying the same item show it once`() = runTest {
+        val source = FakeKanbanSource(runningDetail())
+        val history = FakeHistory(emptyList())
+        val transport = FakeTransport()
+        val controller = historyController(source, history, this, transport = transport, clock = { 500_000L })
+
+        controller.refresh()
+        controller.setVisible(true)
+        runCurrent()
+        assertTrue(controller.state.value.historyLoaded)
+        assertTrue(controller.state.value.items.isEmpty())
+
+        // Streamed live first.
+        transport.flow.emit(ChatEvent.MessageStart)
+        transport.flow.emit(ChatEvent.TextDelta("Reading the controller"))
+        transport.flow.emit(ChatEvent.MessageComplete("Reading the controller"))
+        transport.flow.emit(ChatEvent.ToolStarted(ToolActivity(id = "c1", name = "read_file")))
+        transport.flow.emit(ChatEvent.ToolFinished(id = "c1", summary = "ok", error = null, durationSeconds = 0.1))
+        runCurrent()
+        assertTrue(controller.steer("Skip lint"))
+        assertEquals(3, controller.state.value.items.size)
+
+        // The reload carries the same message and tool call.
+        history.rows = listOf(
+            assistantRow(1, "Reading the controller", listOf("c1"), ts = 100.0),
+            toolRow(2, "c1", "ok"),
+        )
+        advanceTimeBy(3_050)
+        runCurrent()
+        advanceTimeBy(3_000)
+        runCurrent()
+
+        val items = controller.state.value.items
+        assertEquals(1, items.count { it is TranscriptItem.Message && it.role == Role.Assistant })
+        assertEquals(1, items.filterIsInstance<TranscriptItem.Tools>().flatMap { it.tools }.count { it.id == "c1" })
+        assertEquals(1, items.count { it is TranscriptItem.Message && it.role == Role.User })
+        assertEquals(items.size, items.map { it.key }.toSet().size)
+        // The steer (sent after the stored rows) stays last.
+        assertEquals("Skip lint", (items.last() as TranscriptItem.Message).text)
+
+        // A live tool after the reload still lands in the thread.
+        transport.flow.emit(ChatEvent.ToolStarted(ToolActivity(id = "c2", name = "patch")))
+        runCurrent()
+        assertEquals("c2", (controller.state.value.items.last() as TranscriptItem.Tools).tools.single().id)
+
+        controller.close()
+    }
+
+    @Test
+    fun `mergeHistory places an older steer among history rows by time`() {
+        val history = listOf(
+            TranscriptItem.Message("m-1", Role.Assistant, "first", timestamp = 1_000),
+            TranscriptItem.Tools("tools-2", listOf(ToolActivity(id = "c1", name = "x"))),
+            TranscriptItem.Message("m-3", Role.Assistant, "second", timestamp = 3_000),
+        )
+        val steer = TranscriptItem.Message("steer-1", Role.User, "go left", timestamp = 2_000)
+        val merged = KanbanWorkerThreadController.mergeHistory(history, listOf(steer))
+        assertEquals(listOf("m-1", "tools-2", "steer-1", "m-3"), merged.map { it.key })
+    }
+
+    @Test
+    fun `a failed history load keeps the thread usable`() = runTest {
+        val source = FakeKanbanSource(runningDetail())
+        val history = FakeHistory().apply { error = IOException("offline") }
+        val controller = historyController(source, history, this)
+
+        controller.refresh()
+        runCurrent()
+
+        assertTrue(controller.state.value.historyLoaded)
+        assertNull(controller.state.value.error)
+        assertTrue(controller.state.value.items.isEmpty())
 
         controller.close()
     }

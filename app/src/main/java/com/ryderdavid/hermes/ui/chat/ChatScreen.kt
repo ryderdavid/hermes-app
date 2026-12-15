@@ -919,8 +919,9 @@ private fun rememberElapsed(running: Boolean, startedAt: Long?): String {
     return if (seconds < 60) "${seconds}s" else "${seconds / 60}m ${seconds % 60}s"
 }
 
+/** The chat's working line: the expressive loading indicator, the status (or "Working") and the elapsed time. */
 @Composable
-private fun WorkingLine(status: String?, startedAt: Long?, modifier: Modifier) {
+internal fun WorkingLine(status: String?, startedAt: Long?, modifier: Modifier) {
     val elapsed = rememberElapsed(true, startedAt)
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         LoadingIndicator(Modifier.size(32.dp))
