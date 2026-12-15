@@ -42,6 +42,9 @@ sealed interface AutopilotPhase {
 
 object Autopilot {
     /** The process skills every autopilot card pins (the worker still brainstorms, specs, files a bead, builds and tests). */
+    /** The Hermes profile that runs autopilot cards (the one dev-loop's cards use). */
+    const val WORKER = "default"
+
     val SKILLS = listOf("superpowers:brainstorming", "openspec:openspec-propose", "dev-loop:app-worker")
 
     /** The live card's steps, in order (the approved mock). */
@@ -89,7 +92,7 @@ object Autopilot {
         append(project?.let { "the $it project chat" } ?: "a project chat")
         append(" in the Hermes app with Autopilot on. Run the whole process yourself: brainstorm, write the OpenSpec change, ")
         append("file and claim a bead, build test-first and pass the checks. Do not ask the owner to start or approve anything; ")
-        append("make the small design calls yourself and record them. Finish by offering a test build with dev_offer_app_build. ")
+        append("make the small design calls yourself and record them. Land the work on main through the merge queue, as your worker skill says. ")
         append("Block with kind needs_input only for one question neither the request nor the repository can answer.\n\n")
         append("The owner's words:\n\n")
         append(text.trim())

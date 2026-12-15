@@ -32,7 +32,7 @@ class KanbanBoardControllerTest {
         override suspend fun log(board: String, taskId: String, tailBytes: Int) = KanbanLog.NONE
         override suspend fun run(board: String, runId: Long) = error("unused")
         override suspend fun activeWorkers(board: String) = mapOf("t_c78504ba" to KanbanWorker(4, "t_c78504ba", "default", 1, 1797198269, 1797198276))
-        override suspend fun createTask(board: String, title: String, body: String?, assignee: String?, priority: Int, parents: List<String>, goalMode: Boolean, skills: List<String>, workspaceKind: String?) = "t_new"
+        override suspend fun createTask(board: String, title: String, body: String?, assignee: String?, priority: Int, parents: List<String>, goalMode: Boolean, skills: List<String>, workspaceKind: String?, workspacePath: String?) = "t_new"
         override suspend fun comment(board: String, taskId: String, body: String) = Unit
         override suspend fun terminateRun(board: String, runId: Long, reason: String?) = Unit
     }

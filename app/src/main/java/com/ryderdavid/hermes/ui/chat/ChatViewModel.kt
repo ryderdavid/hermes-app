@@ -217,7 +217,7 @@ class ChatViewModel(
         controller.updateDraft("")
         autopilotAction {
             try {
-                val link = workspace.autopilot.start(sid, target.slug, target.project, text)
+                val link = workspace.autopilot.start(sid, target.slug, target.project, text, target.folder)
                 controller.rename(link.title)
                 _autopilotArmed.value = false
             } catch (e: Exception) {

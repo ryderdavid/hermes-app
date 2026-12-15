@@ -115,8 +115,12 @@ class AutopilotTracker(
 
     fun linkFor(sessionId: String?): AutopilotLink? = sessionId?.let { s -> links.value.firstOrNull { it.sessionId == s } }
 
-    /** Creates the goal-mode card for [request] on [board] and links it to the chat [sessionId]. */
-    suspend fun start(sessionId: String, board: String, project: String?, request: String): AutopilotLink {
+    /**
+     * Creates the goal-mode card for [request] on [board] and links it to the chat [sessionId]. The card
+     * is assigned to the [Autopilot.WORKER] profile and runs in the project's [folder]: an unassigned
+     * card is never started, and a scratch workspace has no repository to work in.
+     */
+    suspend fun start(sessionId: String, board: String, project: String?, request: String, folder: String? = null): AutopilotLink {
         val title = Autopilot.cardTitle(request)
         val taskId = source.createTask(
             board = board,
@@ -124,6 +128,9 @@ class AutopilotTracker(
             body = Autopilot.cardBody(request, project),
             goalMode = true,
             skills = Autopilot.SKILLS,
+            assignee = Autopilot.WORKER,
+            workspaceKind = folder?.takeIf { it.isNotBlank() }?.let { "dir" },
+            workspacePath = folder?.takeIf { it.isNotBlank() },
         )
         val link = AutopilotLink(connectionId, sessionId, board, taskId, title, request.trim(), clock())
         persist { it.filterNot { l -> l.sessionId == sessionId } + link }

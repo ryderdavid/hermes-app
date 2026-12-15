@@ -55,7 +55,7 @@ import com.ryderdavid.hermes.data.devloop.OfferProgress
 import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 
 /** The board a new project chat's Autopilot sends to: its slug, display name, and the project's name. */
-data class AutopilotTarget(val slug: String, val name: String, val project: String?)
+data class AutopilotTarget(val slug: String, val name: String, val project: String?, val folder: String? = null)
 
 /**
  * [projectId]'s own board ([Autopilot.boardFor]) as an Autopilot target; null when it has none or
@@ -68,7 +68,7 @@ suspend fun autopilotTargetFor(workspace: com.ryderdavid.hermes.data.workspace.W
     } else {
         val boards = com.ryderdavid.hermes.data.kanban.KanbanClient(workspace.dashboard).boards()
         Autopilot.boardFor(projectId, project.primaryPath, boards)?.let { s ->
-            AutopilotTarget(s, boards.boards.firstOrNull { it.slug == s }?.name ?: s, project.name)
+            AutopilotTarget(s, boards.boards.firstOrNull { it.slug == s }?.name ?: s, project.name, project.primaryPath)
         }
     }
 } catch (e: kotlinx.coroutines.CancellationException) {
