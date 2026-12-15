@@ -299,7 +299,9 @@ fun SessionRow(
                         }
                         Text(s.displayTitle, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    val rawSub = s.preview?.takeIf { it.isNotBlank() && it != s.title } ?: s.model
+                    val autopilotNeed = attention.firstOrNull { it.autopilot != null && it.sessionId == s.id }?.autopilot
+                    val rawSub = autopilotNeed?.let { com.ryderdavid.hermes.ui.chat.autopilotNeedLine(it) }
+                        ?: s.preview?.takeIf { it.isNotBlank() && it != s.title } ?: s.model
                     val sub = rawSub?.replace(Regex("""^\s*#{1,6}\s+"""), "")?.replace(Regex("""[*`]+"""), "")?.trim()
                     if (!sub.isNullOrBlank()) {
                         Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
