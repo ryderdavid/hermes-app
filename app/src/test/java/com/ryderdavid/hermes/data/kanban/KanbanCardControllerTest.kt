@@ -35,7 +35,7 @@ class KanbanCardControllerTest {
         }
         override suspend fun run(board: String, runId: Long) = error("unused")
         override suspend fun activeWorkers(board: String) = emptyMap<String, KanbanWorker>()
-        override suspend fun createTask(board: String, title: String, body: String?, assignee: String?, priority: Int, parents: List<String>) = "t"
+        override suspend fun createTask(board: String, title: String, body: String?, assignee: String?, priority: Int, parents: List<String>, goalMode: Boolean, skills: List<String>, workspaceKind: String?) = "t"
         override suspend fun comment(board: String, taskId: String, body: String) {
             if (failComment) throw java.io.IOException("offline")
             comments += body

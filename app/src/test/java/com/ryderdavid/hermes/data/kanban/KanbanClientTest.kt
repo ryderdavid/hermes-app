@@ -140,6 +140,45 @@ class KanbanClientTest {
         assertEquals("Stopped from the Hermes app", HermesJson.parseToJsonElement(stop.body.readUtf8()).obj!!.str("reason"))
     }
 
+    private fun taskReply() = MockResponse().setBody(KanbanFixtures.text("task-running.json").let { full ->
+        """{"task": ${HermesJson.parseToJsonElement(full).obj!!["task"]}}"""
+    })
+
+    @Test fun aGoalModeCardCarriesItsSkillsAndWorkspace() = runBlocking {
+        server.enqueue(taskReply())
+        client.createTask(
+            "hermes-android", "Bead id in the header", "[autopilot] ...",
+            goalMode = true, skills = listOf("superpowers:brainstorming", "dev-loop:app-worker"), workspaceKind = "worktree",
+        )
+        val body = HermesJson.parseToJsonElement(server.takeRequest().body.readUtf8()).obj!!
+        assertEquals("true", body["goal_mode"]!!.jsonPrimitive.content)
+        assertEquals(
+            listOf("superpowers:brainstorming", "dev-loop:app-worker"),
+            (body["skills"] as kotlinx.serialization.json.JsonArray).map { it.jsonPrimitive.content },
+        )
+        assertEquals("worktree", body.str("workspace_kind"))
+    }
+
+    @Test fun aPlainCardSendsNoGoalFields() = runBlocking {
+        server.enqueue(taskReply())
+        client.createTask("ext-trial", "Plain", null)
+        val body = HermesJson.parseToJsonElement(server.takeRequest().body.readUtf8()).obj!!
+        assertNull(body["goal_mode"])
+        assertNull(body["skills"])
+        assertNull(body["workspace_kind"])
+    }
+
+    @Test fun setStatusPatchesTheCard() = runBlocking {
+        server.enqueue(taskReply())
+        client.setStatus("ext-trial", "t_c78504ba", "blocked", blockReason = "Stopped from the chat")
+        val patch = server.takeRequest()
+        assertEquals("PATCH", patch.method)
+        assertEquals("/api/plugins/kanban/tasks/t_c78504ba?board=ext-trial", patch.path)
+        val body = HermesJson.parseToJsonElement(patch.body.readUtf8()).obj!!
+        assertEquals("blocked", body.str("status"))
+        assertEquals("Stopped from the chat", body.str("block_reason"))
+    }
+
     @Test fun updateTaskPatchesTheCard() = runBlocking {
         server.enqueue(MockResponse().setBody("""{"task": null}"""))
         client.updateTask("ext-trial", "t_c78504ba", KanbanTaskUpdate(status = "ready", modelOverride = "claude-opus-5-5", providerOverride = "anthropic"))
@@ -155,6 +194,17 @@ class KanbanClientTest {
         client.updateTask("ext-trial", "t_c78504ba", KanbanTaskUpdate(status = "archived"))
         val close = HermesJson.parseToJsonElement(server.takeRequest().body.readUtf8()).obj!!
         assertEquals(setOf("status"), close.keys)
+    }
+
+    @Test fun aRunCarriesItsOfferAndCalls() {
+        val run = KanbanRun.parse(
+            HermesJson.parseToJsonElement(
+                """{"id": 7, "metadata": {"offer": "off_abc", "version": "3.0.0-compose.83", "calls": ["Chip after the title", "Hidden without a bead"]}}""",
+            ).obj!!,
+        )!!
+        assertEquals("off_abc", run.offerId)
+        assertEquals("3.0.0-compose.83", run.version)
+        assertEquals(listOf("Chip after the title", "Hidden without a bead"), run.calls)
     }
 
     @Test fun theEventFramesParse() {

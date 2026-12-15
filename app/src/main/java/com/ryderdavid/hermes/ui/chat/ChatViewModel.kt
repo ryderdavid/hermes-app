@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.collectLatest
 import com.ryderdavid.hermes.data.kanban.requester
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import com.ryderdavid.hermes.core.network.SocketState
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.async
@@ -62,10 +63,65 @@ class ChatViewModel(
     /** The chat's working folder (its project's path); null outside a project. */
     val folderPath: StateFlow<String?> = _folderPath.asStateFlow()
 
-    private val kanbanTasks = MutableStateFlow<List<String>>(emptyList())
+    private val threadTasks = MutableStateFlow<List<String>>(emptyList())
 
-    /** Kanban cards this chat launched; their linked beads count as the chat's. */
-    fun setKanbanTasks(taskIds: List<String>) { kanbanTasks.value = taskIds.distinct() }
+    /** Kanban cards this chat launched (threads) plus its autopilot card; their linked beads count as the chat's. */
+    fun setKanbanTasks(taskIds: List<String>) { threadTasks.value = taskIds.distinct() }
+
+    // ── Autopilot (project-chat-autopilot) ────────────────────────────────
+
+    /** The project's own Kanban board for a new project chat; null when none (no pill). */
+    private val _autopilotBoard = MutableStateFlow<AutopilotTarget?>(null)
+    val autopilotBoard: StateFlow<AutopilotTarget?> = _autopilotBoard.asStateFlow()
+
+    private val _autopilotArmed = MutableStateFlow(false)
+    /** The composer's Autopilot pill; off for every new chat. */
+    val autopilotArmed: StateFlow<Boolean> = _autopilotArmed.asStateFlow()
+    fun toggleAutopilot() { _autopilotArmed.update { !it } }
+
+    /** This chat's autopilot card, once it has one. */
+    val autopilot: StateFlow<com.ryderdavid.hermes.data.autopilot.AutopilotCard?> =
+        kotlinx.coroutines.flow.combine(chat.map { it.sessionId }.distinctUntilChanged(), workspace.autopilot.cards) { sid, cards -> sid?.let { cards[it] } }
+            .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+
+    private val _autopilotBusy = MutableStateFlow(false)
+    /** A card is being created or an action is on its way. */
+    val autopilotBusy: StateFlow<Boolean> = _autopilotBusy.asStateFlow()
+
+    private val _autopilotErrors = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val autopilotErrors: kotlinx.coroutines.flow.SharedFlow<String> = _autopilotErrors
+
+    private val kanbanTasks = kotlinx.coroutines.flow.combine(threadTasks, autopilot.map { it?.link?.taskId }.distinctUntilChanged()) { t, a ->
+        (t + listOfNotNull(a)).distinct()
+    }
+
+    private fun autopilotAction(block: suspend () -> Unit) {
+        if (_autopilotBusy.value) return
+        _autopilotBusy.value = true
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _autopilotErrors.tryEmit(e.friendlyMessage())
+            } finally {
+                _autopilotBusy.value = false
+            }
+        }
+    }
+
+    fun stopAutopilot() = state()?.let { sid -> autopilotAction { workspace.autopilot.stop(sid) } }
+    fun answerAutopilot(text: String) = state()?.let { sid -> autopilotAction { workspace.autopilot.answer(sid, text) } }
+    fun sendBackAutopilot(text: String) = state()?.let { sid ->
+        autopilotAction {
+            val offerId = (autopilot.value?.phase as? com.ryderdavid.hermes.data.autopilot.AutopilotPhase.ReadyToTest)?.offerId
+            workspace.devLoop.offers.value.firstOrNull { it.id == offerId && it.state == com.ryderdavid.hermes.data.devloop.OfferState.Offered }
+                ?.let { workspace.devLoop.refuse(it) }
+            workspace.autopilot.sendBack(sid, text)
+        }
+    }
+
+    private fun state(): String? = chat.value.sessionId
 
     private val _work = MutableStateFlow(com.ryderdavid.hermes.data.chat.ChatWorkContext())
     /** Branch / worktree and claimed beads, for the title pill (chat-title-context-pill). */
@@ -107,6 +163,15 @@ class ChatViewModel(
             chat.map { it.sessionId }.distinctUntilChanged().collectLatest { sid ->
                 olderTools.value = emptyList()
                 if (sid != null) olderTools.value = olderWorkTools(sid)
+            }
+        }
+        // A new project chat: find the project's own board, for the Autopilot pill.
+        controller.projectId?.let { pid ->
+            viewModelScope.launch {
+                val project = attempt { workspace.projects() }?.firstOrNull { it.id == pid } ?: return@launch
+                val boards = attempt { com.ryderdavid.hermes.data.kanban.KanbanClient(workspace.dashboard).boards() } ?: return@launch
+                val slug = com.ryderdavid.hermes.data.autopilot.Autopilot.boardFor(pid, project.primaryPath, boards) ?: return@launch
+                _autopilotBoard.value = AutopilotTarget(slug, boards.boards.firstOrNull { it.slug == slug }?.name ?: slug, project.name)
             }
         }
     }
@@ -191,11 +256,60 @@ class ChatViewModel(
     private val _models = MutableStateFlow(ModelsState())
     val models: StateFlow<ModelsState> = _models.asStateFlow()
 
+    /**
+     * Sends [text]: a chat turn, or with Autopilot on in a new project chat a goal-mode card on
+     * the project's board, or in a chat that already follows a card a steer comment on it.
+     */
     fun send(text: String) {
-        val attachments = _composer.value.attachments
-        controller.send(text, attachments)
-        _composer.update { it.copy(attachments = emptyList()) }
+        val s = chat.value
+        val route = com.ryderdavid.hermes.data.autopilot.Autopilot.route(
+            armed = _autopilotArmed.value && autopilotOffered(),
+            linkedTask = autopilot.value?.link?.taskId,
+            hasMessages = s.items.isNotEmpty(),
+            board = _autopilotBoard.value?.slug,
+        )
+        val sid = s.sessionId
+        when {
+            route == com.ryderdavid.hermes.data.autopilot.AutopilotRoute.Chat || sid == null || text.isBlank() -> {
+                val attachments = _composer.value.attachments
+                controller.send(text, attachments)
+                _composer.update { it.copy(attachments = emptyList()) }
+            }
+            route == com.ryderdavid.hermes.data.autopilot.AutopilotRoute.CreateCard -> {
+                val target = _autopilotBoard.value ?: return
+                controller.updateDraft("")
+                autopilotAction {
+                    try {
+                        val link = workspace.autopilot.start(sid, target.slug, target.project, text)
+                        controller.rename(link.title)
+                        _autopilotArmed.value = false
+                    } catch (e: Exception) {
+                        if (controller.draft.value.text.isEmpty()) controller.updateDraft(text)
+                        throw e
+                    }
+                }
+            }
+            else -> {
+                controller.updateDraft("")
+                autopilotAction {
+                    try {
+                        workspace.autopilot.comment(sid, text)
+                    } catch (e: Exception) {
+                        if (controller.draft.value.text.isEmpty()) controller.updateDraft(text)
+                        throw e
+                    }
+                }
+            }
+        }
     }
+
+    /** Whether the composer shows the Autopilot pill now. */
+    fun autopilotOffered(): Boolean = com.ryderdavid.hermes.data.autopilot.Autopilot.offered(
+        projectId = controller.projectId,
+        board = _autopilotBoard.value?.slug,
+        hasMessages = chat.value.items.isNotEmpty() || chat.value.running,
+        linkedTask = autopilot.value?.link?.taskId,
+    ) && chat.value.sessionId != null
 
     fun stop() = controller.stop()
     fun answer(item: TranscriptItem.Request, answer: RequestAnswer, label: String) = controller.answer(item, answer, label)

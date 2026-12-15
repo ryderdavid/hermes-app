@@ -19,6 +19,8 @@ data class KanbanTaskUpdate(
     val providerOverride: String? = null,
     /** The hand-off recorded with `status: done`. */
     val summary: String? = null,
+    /** Why the card stopped, recorded with `status: blocked`. */
+    val blockReason: String? = null,
 )
 
 /** [DashboardApi] as a [DashboardRequester]: its auth, 401 sign-in retry and error messages; no profile scoping (boards are shared by every profile). */
@@ -33,7 +35,7 @@ interface KanbanSource {
     suspend fun log(board: String, taskId: String, tailBytes: Int = DEFAULT_LOG_TAIL): KanbanLog
     suspend fun run(board: String, runId: Long): KanbanRun
     suspend fun activeWorkers(board: String): Map<String, KanbanWorker>
-    /** The new card's id. */
+    /** The new card's id. [goalMode], [skills] and [workspaceKind] are sent only when set (stock `CreateTaskBody`). */
     suspend fun createTask(
         board: String,
         title: String,
@@ -41,13 +43,20 @@ interface KanbanSource {
         assignee: String? = null,
         priority: Int = 0,
         parents: List<String> = emptyList(),
+        goalMode: Boolean = false,
+        skills: List<String> = emptyList(),
+        workspaceKind: String? = null,
     ): String
     /** A comment is how the owner steers a run: the worker reads the card's comments. */
     suspend fun comment(board: String, taskId: String, body: String)
     suspend fun terminateRun(board: String, runId: Long, reason: String?)
-    /** `PATCH /tasks/{id}`: unblock (`ready`), complete (`done`) or close (`archived`), optionally with a model override. */
+    /** `PATCH /tasks/{id}`: unblock (`ready`), complete (`done`), close (`archived`) or park (`blocked` with a reason), optionally with a model override. */
     suspend fun updateTask(board: String, taskId: String, update: KanbanTaskUpdate): Unit =
         throw UnsupportedOperationException("updateTask")
+
+    /** [updateTask] with just a status: `ready` re-opens a blocked card, `blocked` parks it with [blockReason]. */
+    suspend fun setStatus(board: String, taskId: String, status: String, blockReason: String? = null) =
+        updateTask(board, taskId, KanbanTaskUpdate(status = status, blockReason = blockReason))
 
     companion object {
         const val DEFAULT_LOG_TAIL = 64 * 1024
@@ -94,6 +103,9 @@ class KanbanClient(private val http: DashboardRequester) : KanbanSource {
         assignee: String?,
         priority: Int,
         parents: List<String>,
+        goalMode: Boolean,
+        skills: List<String>,
+        workspaceKind: String?,
     ): String {
         val reply = post(
             "tasks",
@@ -106,6 +118,11 @@ class KanbanClient(private val http: DashboardRequester) : KanbanSource {
                 if (parents.isNotEmpty()) {
                     put("parents", kotlinx.serialization.json.JsonArray(parents.map { kotlinx.serialization.json.JsonPrimitive(it) }))
                 }
+                if (goalMode) put("goal_mode", true)
+                if (skills.isNotEmpty()) {
+                    put("skills", kotlinx.serialization.json.JsonArray(skills.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+                }
+                workspaceKind?.takeIf { it.isNotBlank() }?.let { put("workspace_kind", it) }
             },
         )
         val task = reply["task"] as? JsonObject ?: throw KanbanFormatException("the card was not created")
@@ -130,6 +147,7 @@ class KanbanClient(private val http: DashboardRequester) : KanbanSource {
                 update.modelOverride?.let { put("model_override", it) }
                 update.providerOverride?.let { put("provider_override", it) }
                 update.summary?.let { put("summary", it) }
+                update.blockReason?.let { put("block_reason", it) }
             },
         )
     }
