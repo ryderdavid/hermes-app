@@ -87,6 +87,7 @@ import com.ryderdavid.hermes.ui.chat.WorkingLine
 import com.ryderdavid.hermes.ui.chat.chatListBottomPaddingDp
 import com.ryderdavid.hermes.ui.components.HeaderToast
 import com.ryderdavid.hermes.ui.components.HeaderToastOverlay
+import com.ryderdavid.hermes.ui.components.HeaderEdge
 import com.ryderdavid.hermes.ui.components.LocalHeaderToastHost
 import com.ryderdavid.hermes.ui.components.LoadingState
 import com.ryderdavid.hermes.ui.components.MessageState
@@ -346,7 +347,7 @@ private fun WorkerThreadTopBar(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ),
-            modifier = Modifier.size(44.dp).headerToastSide(toast),
+            modifier = Modifier.size(44.dp).headerToastSide(toast, HeaderEdge.Start),
         ) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
         }
@@ -393,7 +394,7 @@ private fun WorkerThreadTopBar(
                 disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
             ),
-            modifier = Modifier.size(44.dp).headerToastSide(toast),
+            modifier = Modifier.size(44.dp).headerToastSide(toast, HeaderEdge.End),
         ) {
             if (stopping) {
                 LoadingIndicator(Modifier.size(18.dp))

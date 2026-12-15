@@ -2,8 +2,6 @@ package com.ryderdavid.hermes.ui.components
 
 import androidx.compose.material3.SnackbarDuration
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HermesSnackbarTest {
@@ -44,9 +42,12 @@ class HermesSnackbarTest {
         assertEquals(Long.MAX_VALUE, toastDurationMillis(SnackbarDuration.Indefinite, hasAction = false, accessibility = null))
     }
 
-    @Test fun onlyNoticesWithAnActionWiden() {
-        assertTrue(toastWidens("Retry"))
-        assertFalse(toastWidens(null))
-        assertFalse(toastWidens(" "))
+    @Test fun barAppearsAsTheTitlePillThenStretches() {
+        // Fully drawn after the first quarter of the morph: it grows out of the title pill rather than fading in at full width.
+        assertEquals(0f, toastShapeAlpha(0f), 0.001f)
+        assertEquals(0.5f, toastShapeAlpha(0.125f), 0.001f)
+        assertEquals(1f, toastShapeAlpha(0.25f), 0.001f)
+        assertEquals(1f, toastShapeAlpha(1f), 0.001f)
+        assertEquals(0f, toastShapeAlpha(-0.1f), 0.001f)
     }
 }

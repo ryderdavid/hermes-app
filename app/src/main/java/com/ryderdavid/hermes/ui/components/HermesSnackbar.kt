@@ -37,12 +37,14 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -60,6 +62,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ryderdavid.hermes.ui.theme.toastPalette
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -95,8 +98,15 @@ internal fun toastDurationMillis(duration: SnackbarDuration, hasAction: Boolean,
         ?: original
 }
 
-/** Auto width: only a notice with an action widens over the header's side buttons. */
-internal fun toastWidens(actionLabel: String?): Boolean = !actionLabel.isNullOrBlank()
+/**
+ * How opaque the notification's bar is at morph progress [morph] (0 = the header, 1 = the bar
+ * spans the row): fully drawn after the first quarter, so it first appears as the title pill
+ * and then stretches over the side buttons (header-morphs-into-toast).
+ */
+internal fun toastShapeAlpha(morph: Float): Float = (morph * 4f).coerceIn(0f, 1f)
+
+/** Which edge of the header a side button sits on; it is pulled inward, into the bar. */
+enum class HeaderEdge { Start, End }
 
 /**
  * The screen's notification channel for code that is not handed a [SnackbarHostState]
@@ -122,9 +132,9 @@ fun CoroutineScope.postHeaderNotice(host: SnackbarHostState?, message: String) {
 }
 
 /**
- * The header's notification state: which [SnackbarData] shows, how far it has swapped in
- * ([on], 0 = title, 1 = notification), how far it has widened over the side buttons ([widen])
- * and how much of its time is left ([remaining], for the countdown pie).
+ * The header's notification state: which [SnackbarData] shows, how far the header has morphed
+ * into its bar ([widen], 0 = header, 1 = the bar spans the row over the side buttons), how far
+ * its content has faded in ([on]) and how much of its time is left ([remaining], for the pie).
  */
 @Stable
 class HeaderToast internal constructor(val hostState: SnackbarHostState) {
@@ -139,20 +149,23 @@ class HeaderToast internal constructor(val hostState: SnackbarHostState) {
 /**
  * Drives a [HeaderToast] from [hostState]: shows its current snackbar one at a time, runs
  * its countdown and dismisses it when the time is up (the job M3's SnackbarHost did).
- * Reduced motion snaps the swap and the widening.
+ *
+ * The whole header morphs into each notice: the bar grows out of the title pill over the side
+ * buttons ([HeaderToast.widen]), then its content fades in ([HeaderToast.on]). When it ends the
+ * content fades out first, then the bar retracts and the header comes back. Reduced motion snaps.
  */
 @Composable
 fun rememberHeaderToast(hostState: SnackbarHostState): HeaderToast {
     val toast = remember(hostState) { HeaderToast(hostState) }
     val current = hostState.currentSnackbarData
     val reduced = reducedMotion()
-    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    val spec: AnimationSpec<Float> = if (reduced) snap() else spatial
+    val shape: AnimationSpec<Float> = if (reduced) snap() else MaterialTheme.motionScheme.defaultSpatialSpec()
+    val fade: AnimationSpec<Float> = if (reduced) snap() else MaterialTheme.motionScheme.defaultEffectsSpec()
     val accessibility = LocalAccessibilityManager.current
     LaunchedEffect(current) {
         if (current == null) {
-            launch { toast.widen.animateTo(0f, spec) }
-            toast.on.animateTo(0f, spec)
+            toast.on.animateTo(0f, fade)
+            toast.widen.animateTo(0f, shape)
             toast.shown = null
             return@LaunchedEffect
         }
@@ -160,8 +173,12 @@ fun rememberHeaderToast(hostState: SnackbarHostState): HeaderToast {
         val ms = toastDurationMillis(current.visuals.duration, current.visuals.actionLabel != null, accessibility)
         toast.timed = ms != Long.MAX_VALUE
         toast.remaining = 1f
-        launch { toast.on.animateTo(1f, spec) }
-        launch { toast.widen.animateTo(if (toastWidens(current.visuals.actionLabel)) 1f else 0f, spec) }
+        launch {
+            launch { toast.widen.animateTo(1f, shape) }
+            // The content fades in once the bar has mostly formed, not during the spring's tail.
+            snapshotFlow { toast.widen.value }.first { it >= 0.6f }
+            toast.on.animateTo(1f, fade)
+        }
         if (!toast.timed) return@LaunchedEffect
         // The countdown runs on the frame clock, so the pie and the dismissal agree.
         val start = withFrameMillis { it }
@@ -174,28 +191,34 @@ fun rememberHeaderToast(hostState: SnackbarHostState): HeaderToast {
     return toast
 }
 
-/** The title pill's own content: slides up out of the pill and fades while a notification shows. */
+/** The title pill's own content: slides up out of the pill and fades as the bar forms over it. */
 fun Modifier.headerToastTitle(toast: HeaderToast?): Modifier =
     if (toast == null) this else graphicsLayer {
-        val o = toast.on.value.coerceIn(0f, 1f)
+        val o = toast.widen.value.coerceIn(0f, 1f)
         translationY = -o * 24.dp.toPx()
         alpha = 1f - o
     }
 
-/** A header side button: scales and fades away while a widened notification covers it. */
-fun Modifier.headerToastSide(toast: HeaderToast?): Modifier =
+/**
+ * A header side button on [edge]: shrinks toward the bar (about its inner edge, drawn a little
+ * inward) and fades while the header morphs into a notification, and grows back after.
+ */
+fun Modifier.headerToastSide(toast: HeaderToast?, edge: HeaderEdge): Modifier =
     if (toast == null) this else graphicsLayer {
         val w = toast.widen.value.coerceIn(0f, 1f)
         alpha = 1f - w
-        val s = 1f - 0.3f * w
+        val s = 1f - 0.4f * w
         scaleX = s
         scaleY = s
+        val inward = if (edge == HeaderEdge.Start) 1f else -1f
+        transformOrigin = TransformOrigin(if (edge == HeaderEdge.Start) 1f else 0f, 0.5f)
+        translationX = inward * w * 12.dp.toPx()
     }
 
 /**
  * The notification, drawn over the header row (give it `Modifier.matchParentSize()` in the
- * row's box). A plain notice sits in the title pill's slot, [plainStart] and [plainEnd] in
- * from the row's edges; a notice with an action springs out to the whole row.
+ * row's box). Its bar starts in the title pill's slot, [plainStart] and [plainEnd] in from the
+ * row's edges, and springs out to the whole row as the header morphs into it.
  */
 @Composable
 fun HeaderToastOverlay(
@@ -230,7 +253,7 @@ fun HeaderToastOverlay(
                 border = floatingChromeBorder(),
                 modifier = Modifier
                     .testTag(HeaderToastTag)
-                    .graphicsLayer { alpha = toast.on.value.coerceIn(0f, 1f) }
+                    .graphicsLayer { alpha = toastShapeAlpha(toast.widen.value) }
                     .pointerInput(data) {
                         var dragged = 0f
                         detectVerticalDragGestures(
@@ -247,7 +270,11 @@ fun HeaderToastOverlay(
                     Modifier
                         .fillMaxSize()
                         .background(color.copy(alpha = 0.07f))
-                        .graphicsLayer { translationY = (1f - toast.on.value.coerceIn(0f, 1f)) * 24.dp.toPx() }
+                        .graphicsLayer {
+                            val on = toast.on.value.coerceIn(0f, 1f)
+                            alpha = on
+                            translationY = (1f - on) * 12.dp.toPx()
+                        }
                         .padding(start = 8.dp, end = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
