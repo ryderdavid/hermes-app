@@ -15,6 +15,8 @@ The chat menu SHALL open below the title pill and SHALL NOT cover it, including 
 - **WHEN** the owner opens the chat menu on a screen where its details and actions do not fit between the title pill and the composer
 - **THEN** the menu opens below the pill, ends at least 8dp above the composer, and scrolls to reach the last action
 
+## ADDED Requirements
+
 ### Requirement: Chat menu shadows are not cut
 The chat menu's group shadows SHALL fade out softly on every side, with no hard edge where the menu's scroll area ends, whether or not the menu scrolls.
 
