@@ -140,6 +140,23 @@ class KanbanClientTest {
         assertEquals("Stopped from the Hermes app", HermesJson.parseToJsonElement(stop.body.readUtf8()).obj!!.str("reason"))
     }
 
+    @Test fun updateTaskPatchesTheCard() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"task": null}"""))
+        client.updateTask("ext-trial", "t_c78504ba", KanbanTaskUpdate(status = "ready", modelOverride = "claude-opus-5-5", providerOverride = "anthropic"))
+        val patch = server.takeRequest()
+        assertEquals("PATCH", patch.method)
+        assertEquals("/api/plugins/kanban/tasks/t_c78504ba?board=ext-trial", patch.path)
+        val body = HermesJson.parseToJsonElement(patch.body.readUtf8()).obj!!
+        assertEquals("ready", body.str("status"))
+        assertEquals("claude-opus-5-5", body.str("model_override"))
+        assertEquals("anthropic", body.str("provider_override"))
+
+        server.enqueue(MockResponse().setBody("""{"task": null}"""))
+        client.updateTask("ext-trial", "t_c78504ba", KanbanTaskUpdate(status = "archived"))
+        val close = HermesJson.parseToJsonElement(server.takeRequest().body.readUtf8()).obj!!
+        assertEquals(setOf("status"), close.keys)
+    }
+
     @Test fun theEventFramesParse() {
         val history = KanbanEventsFrame.parse(HermesJson.parseToJsonElement(KanbanFixtures.text("events-history-frame.json")).obj!!)
         assertEquals(24, history.cursor)
