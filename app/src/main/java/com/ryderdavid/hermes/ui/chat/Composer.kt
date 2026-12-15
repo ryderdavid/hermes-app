@@ -137,6 +137,8 @@ fun Composer(
     autopilot: Boolean? = null,
     onToggleAutopilot: (() -> Unit)? = null,
     autopilotBoard: String? = null,
+    /** False hides the model pill (the live worker's Steer composer steers a worker whose model is fixed). */
+    showModelPill: Boolean = true,
 ) {
     val isFolded = folded && !listening
     val showStop = running && !canSend
@@ -398,7 +400,7 @@ fun Composer(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Box(Modifier.weight(1f, fill = false)) {
-                                        ModelPill(modelLabel, modelProvider, compact = modelPillCompact(starters = onOpenStarters != null, toggles = listOfNotNull(visualMode?.takeIf { onToggleVisualMode != null }, autopilot?.takeIf { onToggleAutopilot != null }).size), subscriptionUsage = subscriptionUsage, contextPercentLeft = contextPercentLeft, onOpenModels = onOpenModels)
+                                        if (showModelPill) ModelPill(modelLabel, modelProvider, compact = modelPillCompact(starters = onOpenStarters != null, toggles = listOfNotNull(visualMode?.takeIf { onToggleVisualMode != null }, autopilot?.takeIf { onToggleAutopilot != null }).size), subscriptionUsage = subscriptionUsage, contextPercentLeft = contextPercentLeft, onOpenModels = onOpenModels)
                                     }
                                     if (visualMode != null && onToggleVisualMode != null) {
                                         VisualModePill(enabled = visualMode, onClick = onToggleVisualMode)

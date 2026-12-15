@@ -1,14 +1,16 @@
 package com.ryderdavid.hermes.ui.boards
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -20,16 +22,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -43,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,6 +49,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -57,27 +66,36 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ryderdavid.hermes.core.model.Role
 import com.ryderdavid.hermes.core.model.TranscriptItem
+import com.ryderdavid.hermes.data.chat.ApiHistorySource
 import com.ryderdavid.hermes.data.chat.SocketChatTransport
 import com.ryderdavid.hermes.data.kanban.KanbanServices
 import com.ryderdavid.hermes.data.kanban.KanbanWorkerThreadController
 import com.ryderdavid.hermes.data.kanban.KanbanWorkerThreadState
-import com.ryderdavid.hermes.data.kanban.WorkerThreadItem
+import com.ryderdavid.hermes.data.prefs.ChatDensity
+import com.ryderdavid.hermes.data.prefs.ClientPreferences
+import com.ryderdavid.hermes.data.prefs.ClientSettings
+import com.ryderdavid.hermes.data.prefs.Settings
 import com.ryderdavid.hermes.data.workspace.Workspace
-import com.ryderdavid.hermes.ui.chat.MarkdownText
+import com.ryderdavid.hermes.ui.chat.AssistantMessage
+import com.ryderdavid.hermes.ui.chat.Composer
+import com.ryderdavid.hermes.ui.chat.NoticeRow
 import com.ryderdavid.hermes.ui.chat.ToolGroup
+import com.ryderdavid.hermes.ui.chat.UserMessage
+import com.ryderdavid.hermes.ui.chat.WorkingLine
+import com.ryderdavid.hermes.ui.chat.chatListBottomPaddingDp
 import com.ryderdavid.hermes.ui.components.HeaderToast
 import com.ryderdavid.hermes.ui.components.HeaderToastOverlay
 import com.ryderdavid.hermes.ui.components.LocalHeaderToastHost
+import com.ryderdavid.hermes.ui.components.LoadingState
+import com.ryderdavid.hermes.ui.components.MessageState
 import com.ryderdavid.hermes.ui.components.headerToastSide
 import com.ryderdavid.hermes.ui.components.headerToastTitle
 import com.ryderdavid.hermes.ui.components.rememberHeaderToast
-import com.ryderdavid.hermes.ui.components.HermesTextField
-import com.ryderdavid.hermes.ui.components.LoadingState
-import com.ryderdavid.hermes.ui.components.MessageState
-import com.ryderdavid.hermes.ui.components.ReadableWidth
 import com.ryderdavid.hermes.ui.navigation.KanbanWorkerThreadRoute
 import com.ryderdavid.hermes.ui.theme.LocalHermesColors
+import com.ryderdavid.hermes.ui.util.LocalAppContainer
 import com.ryderdavid.hermes.ui.util.LocalWorkspace
 import kotlinx.coroutines.launch
 
@@ -94,6 +112,8 @@ class KanbanWorkerThreadViewModel(
         taskId = route.taskId,
         initialSessionId = route.sessionId,
         scope = viewModelScope,
+        // The worker runs in its own process: its transcript is the session's stored history.
+        historySource = ApiHistorySource(workspace.api),
     )
 
     init {
@@ -108,9 +128,9 @@ class KanbanWorkerThreadViewModel(
 }
 
 /**
- * Live Worker Thread screen: attaches to a running Kanban worker's gateway `session_id`,
- * streams assistant messages and tool-call cards in real time, and provides an amber-accented
- * mid-turn Steer composer.
+ * Live Worker Thread screen: the running Kanban worker's gateway session drawn exactly as a chat
+ * transcript (the chat's own message, tool and notice views, working line and composer), with the
+ * Steer composer sending mid-turn guidance.
  */
 @Composable
 fun KanbanWorkerThreadScreen(
@@ -127,6 +147,10 @@ fun KanbanWorkerThreadScreen(
         controller.setVisible(true)
         onStopOrDispose { controller.setVisible(false) }
     }
+    val container = LocalAppContainer.current
+    val settings by container.preferences.settings.collectAsStateWithLifecycle(initialValue = Settings())
+    val context = LocalContext.current
+    val client by remember { ClientPreferences(context) }.settings.collectAsStateWithLifecycle(initialValue = ClientSettings())
 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -138,6 +162,26 @@ fun KanbanWorkerThreadScreen(
             controller.clearSnackbar()
         }
     }
+
+    // The composer folds to its one-line pill like the chat's: a tap opens it, scrolling folds it.
+    var composerFolded by rememberSaveable { mutableStateOf(true) }
+    var text by remember { mutableStateOf(TextFieldValue("")) }
+    val focusManager = LocalFocusManager.current
+    val foldOnScroll = remember(focusManager) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && kotlin.math.abs(available.y) > 4f && !composerFolded) {
+                    composerFolded = true
+                    focusManager.clearFocus()
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    val density = LocalDensity.current
+    var composerAreaPx by remember { mutableIntStateOf(0) }
+    val composerArea = with(density) { composerAreaPx.toDp() }
+    val surface = MaterialTheme.colorScheme.surface
 
     // Notifications take over the header's title pill (toast-in-title-pill).
     val toast = rememberHeaderToast(snackbar)
@@ -155,30 +199,98 @@ fun KanbanWorkerThreadScreen(
                 toast = toast,
             )
         },
-        bottomBar = {
-            SteerComposerBar(
-                running = state.running,
-                terminalStatus = state.terminalStatus,
-                steering = state.steering,
-                onSteer = { text -> controller.steer(text) },
-            )
-        },
+        // The chat's own background.
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
-        when {
-            state.loading && state.detail == null -> LoadingState(Modifier.padding(padding))
-            state.error != null && state.detail == null -> MessageState(
-                Icons.Rounded.ErrorOutline,
-                "Couldn't load live worker",
-                body = state.error,
-                actionLabel = "Retry",
-                onAction = vm::refresh,
-                isError = true,
-                modifier = Modifier.padding(padding),
+        Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding()) {
+            when {
+                state.loading && state.detail == null -> Box(Modifier.padding(bottom = composerArea)) { LoadingState() }
+                state.error != null && state.detail == null -> Box(Modifier.padding(bottom = composerArea)) {
+                    MessageState(
+                        Icons.Rounded.ErrorOutline,
+                        "Couldn't load live worker",
+                        body = state.error,
+                        actionLabel = "Retry",
+                        onAction = vm::refresh,
+                        isError = true,
+                    )
+                }
+                else -> WorkerThreadTranscript(
+                    state = state,
+                    showReasoning = settings.showReasoning,
+                    showToolActivity = settings.showToolActivity,
+                    density = client.chatDensity,
+                    showMetadata = client.showMessageMetadata,
+                    bottomPadding = chatListBottomPaddingDp(composerArea.value).dp,
+                    modifier = Modifier.nestedScroll(foldOnScroll),
+                )
+            }
+            // The chat's bottom fade, raised to cover the steer hint so the transcript never
+            // shows through its text: it fades in above the hint and is solid behind it.
+            val fadeHeight = composerArea + 20.dp
+            val solidFrom = if (fadeHeight.value > 0f) (28.dp / fadeHeight).coerceIn(0.05f, 0.6f) else 0.6f
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(fadeHeight)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to surface.copy(alpha = 0f),
+                            solidFrom to surface,
+                            1f to surface,
+                        ),
+                    ),
             )
-            else -> WorkerThreadTranscript(
-                state = state,
-                modifier = Modifier.padding(padding),
-            )
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { composerAreaPx = it.height },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(Modifier.widthIn(max = 840.dp).fillMaxWidth()) {
+                        SteerHint(state.running, state.terminalStatus, Modifier.padding(start = 16.dp, bottom = 6.dp))
+                        val canSteer = state.running && !state.steering
+                        Composer(
+                            text = text,
+                            onTextChange = { if (canSteer) text = it },
+                            attachments = emptyList(),
+                            attaching = false,
+                            // Never the Stop button: the header's Stop ends the worker, with a confirmation.
+                            running = false,
+                            canSend = canSteer && text.text.isNotBlank(),
+                            sendOnEnter = settings.sendOnEnter,
+                            modelLabel = null,
+                            onSend = {
+                                val toSend = text.text
+                                scope.launch {
+                                    if (controller.steer(toSend) && text.text == toSend) text = TextFieldValue("")
+                                }
+                            },
+                            onStop = {},
+                            onPickImages = {},
+                            onPickFiles = {},
+                            onRemoveAttachment = {},
+                            onOpenModels = {},
+                            folded = composerFolded || !state.running,
+                            onUnfold = { if (state.running) composerFolded = false },
+                            // No attachments or slash commands: a steer is plain text.
+                            launcher = true,
+                            showModelPill = false,
+                            placeholder = if (state.running) "Steer the worker…" else "Run finished — steering disabled",
+                        )
+                    }
+                }
+            }
         }
     }
     }
@@ -297,219 +409,99 @@ private fun WorkerThreadTopBar(
     }
 }
 
+/** The worker's transcript, laid out and drawn exactly as a chat's (ChatScreen's list). */
 @Composable
 private fun WorkerThreadTranscript(
     state: KanbanWorkerThreadState,
+    showReasoning: Boolean,
+    showToolActivity: Boolean,
+    density: ChatDensity,
+    showMetadata: Boolean,
+    bottomPadding: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier,
 ) {
-    val listState = rememberLazyListState()
-    LaunchedEffect(state.items.size) {
-        if (state.items.isNotEmpty()) {
-            listState.animateScrollToItem(state.items.lastIndex)
-        }
+    // A reply with no text (and no reasoning) is never drawn: the working line covers it.
+    val visible = state.items.filterNot {
+        it is TranscriptItem.Message && it.text.isBlank() && it.reasoning.isNullOrBlank() && it.imageUris.isEmpty()
     }
-
+    val reversed = visible.asReversed()
+    val listState = rememberLazyListState()
+    // Newest at the bottom; follow it as it grows, unless the reader scrolled up.
+    LaunchedEffect(visible.lastOrNull()?.key, visible.size, state.showWorking) {
+        if (listState.firstVisibleItemIndex <= 2) listState.scrollToItem(0)
+    }
+    if (visible.isEmpty() && !state.running) {
+        Box(modifier.fillMaxSize().padding(bottom = bottomPadding), contentAlignment = Alignment.Center) {
+            when {
+                state.sessionId != null && !state.historyLoaded -> LoadingState()
+                else -> Text(
+                    text = when {
+                        !state.running -> "Worker run ended (${statusLabel(state.terminalStatus ?: "done")})."
+                        else -> "Waiting for worker session to attach…"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        return
+    }
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        reverseLayout = true,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+        verticalArrangement = Arrangement.spacedBy(if (density == ChatDensity.Compact) 6.dp else 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.fillMaxSize(),
     ) {
-        if (state.items.isEmpty()) {
-            item(key = "empty") {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.widthIn(max = ReadableWidth.dp).fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        if (state.running) {
-                            LoadingIndicator(Modifier.size(20.dp))
-                        }
-                        Text(
-                            text = when {
-                                !state.running -> "Worker run ended (${statusLabel(state.terminalStatus ?: "done")})."
-                                state.sessionId == null -> "Waiting for worker session to attach…"
-                                else -> state.statusLine ?: "Listening to live worker output…"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-
-        items(state.items, key = { it.key }) { item ->
-            val m = Modifier.widthIn(max = ReadableWidth.dp).fillMaxWidth()
-            when (item) {
-                is WorkerThreadItem.Assistant -> {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = m,
-                    ) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (item.text.isNotBlank()) {
-                                MarkdownText(item.text)
-                            } else if (item.streaming) {
-                                LoadingIndicator(Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                }
-                is WorkerThreadItem.Tools -> {
-                    ToolGroup(
-                        item = TranscriptItem.Tools(item.key, item.tools),
-                        modifier = m,
+        // One stable slot at the bottom while the worker runs, so the list's scroll anchor never
+        // jumps; it holds the chat's working line unless reply text is streaming.
+        if (state.running) {
+            item(key = "status") {
+                if (state.showWorking) {
+                    WorkingLine(
+                        status = state.statusLine ?: if (state.sessionId != null && !state.historyLoaded) "Loading worker activity…" else null,
+                        startedAt = state.detail?.activeRun?.startedAt?.let { it * 1000 },
+                        modifier = Modifier.widthIn(max = 840.dp),
                     )
+                } else {
+                    Spacer(Modifier.height(0.dp))
                 }
-                is WorkerThreadItem.Steer -> {
-                    SteerBubble(item.text, modifier = m)
-                }
-                is WorkerThreadItem.Notice -> {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (item.isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = if (item.isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = m,
-                    ) {
-                        Text(
-                            text = item.text,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        )
+            }
+        }
+        items(reversed, key = { it.key }, contentType = { it::class }) { item ->
+            val m = Modifier.widthIn(max = 840.dp)
+            when (item) {
+                is TranscriptItem.Message -> if (item.role == Role.User) {
+                    Box(m) { UserMessage(item, Modifier, density, showMetadata) }
+                } else {
+                    Column(m, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AssistantMessage(item, showReasoning, Modifier, showMetadata)
                     }
                 }
+                is TranscriptItem.Tools -> if (showToolActivity) Column(m) { ToolGroup(item) }
+                is TranscriptItem.Notice -> NoticeRow(item, m)
+                else -> Unit
             }
         }
     }
 }
 
-/** Right-aligned amber-accented bubble for a queued mid-turn steer. */
+/** The Steer composer's hint: what sending does while the worker runs, or how the run ended. */
 @Composable
-private fun SteerBubble(text: String, modifier: Modifier = Modifier) {
+private fun SteerHint(running: Boolean, terminalStatus: String?, modifier: Modifier = Modifier) {
     val hermes = LocalHermesColors.current
-    Box(modifier = modifier, contentAlignment = Alignment.CenterEnd) {
-        Surface(
-            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 6.dp),
-            color = hermes.warningContainer,
-            contentColor = hermes.onWarningContainer,
-            modifier = Modifier.widthIn(max = 320.dp),
-        ) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.AltRoute, null, modifier = Modifier.size(14.dp))
-                    Text("Steer queued", style = MaterialTheme.typography.labelSmall)
-                }
-                Text(text, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-    }
-}
-
-/**
- * Distinct amber-accented Steer composer replacing the normal chat compose box.
- * Disabled when the worker run has ended.
- */
-@Composable
-private fun SteerComposerBar(
-    running: Boolean,
-    terminalStatus: String?,
-    steering: Boolean,
-    onSteer: suspend (String) -> Boolean,
-) {
-    val hermes = LocalHermesColors.current
-    var text by rememberSaveable { mutableStateOf("") }
-    val scope = rememberCoroutineScope()
-
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 2.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .imePadding(),
+    val color = if (running) hermes.warning else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.AltRoute,
-                    contentDescription = null,
-                    tint = if (running) hermes.warning else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = if (running) {
-                        "Mid-turn steer · injects after next tool call"
-                    } else {
-                        "Worker ended · ${statusLabel(terminalStatus ?: "done")}"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (running) hermes.warning else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                HermesTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    enabled = running && !steering,
-                    placeholder = {
-                        Text(
-                            if (running) "Steer the worker mid-turn…" else "Run finished — steering disabled",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    shape = MaterialTheme.shapes.extraLarge,
-                    maxLines = 4,
-                    accent = hermes.warning,
-                    modifier = Modifier.weight(1f),
-                )
-
-                Button(
-                    onClick = {
-                        val toSend = text
-                        scope.launch {
-                            if (onSteer(toSend) && text == toSend) {
-                                text = ""
-                            }
-                        }
-                    },
-                    enabled = running && !steering && text.isNotBlank(),
-                    shape = CircleShape,
-                    border = if (running) BorderStroke(1.dp, hermes.warning.copy(alpha = 0.35f)) else null,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = hermes.warningContainer,
-                        contentColor = hermes.onWarningContainer,
-                    ),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    if (steering) {
-                        LoadingIndicator(Modifier.size(18.dp))
-                    } else {
-                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Steer", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            }
-        }
+        Icon(Icons.AutoMirrored.Rounded.AltRoute, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+        Text(
+            text = if (running) "Mid-turn steer · injects after next tool call" else "Worker ended · ${statusLabel(terminalStatus ?: "done")}",
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+        )
     }
 }
