@@ -3,6 +3,7 @@ package com.ryderdavid.hermes.ui.chat
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -95,6 +96,13 @@ class RequestCardsTest {
         composeRule.onNodeWithText("Approve once").performClick()
         composeRule.onNodeWithText("Deny").performClick()
         assertEquals(listOf<RequestAnswer>(RequestAnswer.Approval("once"), RequestAnswer.Approval("deny")), answers.map { it.first })
+    }
+
+    @Test fun choiceTextLinesUpWithTheFreeTextRow() {
+        show(clarify)
+        val choice = composeRule.onNodeWithText("Skip it", useUnmergedTree = true).getUnclippedBoundsInRoot().left
+        val other = composeRule.onNodeWithText("Something else…", useUnmergedTree = true).getUnclippedBoundsInRoot().left
+        assertEquals(other.value, choice.value, 0.5f)
     }
 
     @Test fun clarifyAnswerRules() {

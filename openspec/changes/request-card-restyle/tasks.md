@@ -5,4 +5,4 @@
 - [x] 1.4 Home `NeedsYou` passes chat name and open action into each card
 - [x] 1.5 Material Expressive conformance check against openspec/specs/material-expressive-design
 - [x] 1.6 `testDebugUnitTest assembleDebug lintDebug` and contract check pass
-- [ ] 1.7 Device check on the test phone (light and dark, Home and chat) with an evidence board. Build installed and running on RFCX40K712T; a live pending request is not yet seen on a device (none waiting); evidence uses Robolectric renders
+- [x] 1.7 Device check on the test phone (light and dark, Home and chat): live clarify on RFCX40K712T (build 246bb96), pending, picked and answered states seen; a 4dp text offset found there is fixed with a bounds test
