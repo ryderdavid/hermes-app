@@ -498,6 +498,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
         subtitle = "Project",
         onBack = onBack,
         collapsible = false,
+        snackbarHostState = snackbar,
         actions = {
             TooltipIconButton(FluentIcons.FolderRegular, "Project files", {
                 coroutines.launch {
@@ -545,10 +546,6 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
                     )
                 }
             }
-            androidx.compose.material3.SnackbarHost(
-                hostState = snackbar,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp),
-            )
         }
     }
 

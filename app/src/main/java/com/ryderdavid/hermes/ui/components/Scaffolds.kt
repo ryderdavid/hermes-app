@@ -272,7 +272,8 @@ fun HermesScaffold(
     Scaffold(
         modifier = modifier.nestedScroll(header.connection),
         floatingActionButton = floatingActionButton,
-        snackbarHost = { HermesSnackbarHost(snackbarHostState) },
+        // Pushed screens (a project) can sit under the shell's floating dock; lift the snackbar over it.
+        snackbarHost = { HermesSnackbarHost(snackbarHostState, Modifier.padding(bottom = LocalBottomBarInset.current)) },
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = contentWindowInsets,
     ) { padding ->
