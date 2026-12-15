@@ -28,8 +28,9 @@ detail sheet's content, or any server API.
    Blocked with an error-container tile keeps Active to things that are moving.
 6. **Card-only rows reuse `KanbanCardTile`** unchanged. They count as tickets for the kind filter.
 7. **Default pill**: the first of Active, Up next, Blocked, Done that has rows.
-8. **Wide layout**: three lanes (Active, Up next, Blocked) and a Done link to the full board,
-   replacing the old queue lanes.
+8. **Wide layout**: three lanes (Active, Up next, Blocked) replace the old queue lanes. "Show
+   done" and a lane's "N more" list that stage in full below the lanes; the full board has no
+   beads, so it cannot be where Done lives.
 9. **Running rows offer "Open card" and "Watch live"**, not the mock's "Steer": steering already
    lives inside the live worker thread, so a second entry point would duplicate it.
 
@@ -41,8 +42,8 @@ Components: `ToggleButton` with `ToggleButtonShapes` (stage pills), `SplitButton
 queued, `errorContainer` blocked, `LocalHermesColors.warningContainer` needs review,
 `tertiaryContainer` in a chat); type `titleSmall` / `labelMedium` / `labelSmall` / `bodySmall`.
 Motion: `animateItem()` (spring) on rows; the existing `PulsingLiveDot` is reused unchanged.
-Touch targets: tiles and pills are at least 48dp tall; action buttons keep the existing 36dp drawn
-height inside a 48dp minimum interactive size.
+Touch targets: tiles are at least 48dp tall; stage pills were 43dp and are raised to a 48dp
+minimum here; action buttons keep the Material minimum interactive size.
 
 Deviations: none new. `PulsingLiveDot` uses a fixed `tween(900)`; it predates this change and is
 reused as is.

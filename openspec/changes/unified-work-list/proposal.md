@@ -15,7 +15,8 @@ the three mocked options.
   matching action (Watch live, Review, Open card).
 - A Kanban card that did not come from a bead still appears in the list, as the existing card tile.
 - "Run in Kanban" is renamed "Hand to a worker"; after a hand-off the list shows Active.
-- Wide windows show Active, Up next and Blocked as side-by-side lanes.
+- Wide windows show Active, Up next and Blocked as side-by-side lanes, with Done listed below on request.
+- The Done pill lists every closed bead (the old Closed tab stopped at 12).
 - **BREAKING** (UI only): the separate Kanban queue tabs (Running / Queued / Review / Done) and the
   bead bucket pills (Ready / Blocked / Closed, In progress) leave the Project page. The full board
   screen is unchanged.

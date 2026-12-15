@@ -37,8 +37,7 @@ Each row SHALL be in exactly one stage, chosen with one row of pills that show l
 - **Blocked**: the card is blocked, or the bead is blocked;
 - **Done**: the bead is closed, or a card with no bead is done.
 
-A closed bead SHALL be Done whatever its card says. Within Active, rows SHALL be ordered running,
-needs review, in progress in a chat, queued. The list SHALL open on the first stage that has rows.
+A closed bead SHALL be Done whatever its card says.
 
 #### Scenario: Stage counts
 - **GIVEN** one running bead, one queued bead, two open beads and one blocked card
@@ -48,6 +47,20 @@ needs review, in progress in a chat, queued. The list SHALL open on the first st
 #### Scenario: Choosing a stage
 - **WHEN** the owner taps "Up next"
 - **THEN** the list shows only the Up next rows
+
+### Requirement: Active order and the opening stage
+Within Active, rows SHALL be ordered running, needs review, in progress in a chat, queued, then by
+bead priority. The list SHALL open on the first stage that has rows.
+
+#### Scenario: A running bead and a queued bead
+- **GIVEN** a queued P0 bead and a running P3 bead
+- **WHEN** the owner looks at Active
+- **THEN** the running bead is first
+
+#### Scenario: Nothing active
+- **GIVEN** only open beads with no cards
+- **WHEN** the owner opens the Project page
+- **THEN** the list opens on Up next
 
 ### Requirement: A row offers the action its state needs
 A running row SHALL offer "Watch live" and "Open card". A row needing review SHALL offer "Review",
@@ -66,8 +79,8 @@ SHALL open the card.
 - **THEN** the list switches to Active and the bead is there as queued
 
 ### Requirement: Wide windows show stages side by side
-At medium width and wider the list SHALL show Active, Up next and Blocked as three lanes, with a
-link to the full board for Done.
+At medium width and wider the list SHALL show Active, Up next and Blocked as three lanes, with
+Done (and any lane's overflow) listed below them on request.
 
 #### Scenario: Unfolded phone
 - **WHEN** the Project page is at least medium width
