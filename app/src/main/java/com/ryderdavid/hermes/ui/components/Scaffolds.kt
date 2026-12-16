@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
@@ -186,10 +187,18 @@ fun PaddingValues.aboveBottomChrome(): PaddingValues {
     )
 }
 
-/** Bottom padding of [bottomChromePadding], for scrolling forms built with a Column. */
+/**
+ * Bottom padding of [bottomChromePadding], for scrolling forms built with a Column that pads
+ * itself for the keyboard (`imePadding()`): the part of the bottom chrome the open keyboard
+ * already covers is not added again (the same rule as `keyboardOverlap`).
+ */
 @Suppress("ModifierFactoryExtensionFunction", "ComposableModifierFactory")
 @Composable
-fun Modifier.aboveBottomChrome(): Modifier = padding(bottom = bottomChromePadding())
+fun Modifier.aboveBottomChrome(): Modifier {
+    val ime = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val chrome = (LocalBottomBarInset.current - ime).coerceAtLeast(0.dp)
+    return padding(bottom = chrome + LocalFabClearance.current + ListEndGap)
+}
 
 /** The frame's action button, lifted above the bottom chrome; reports its height as [LocalFabClearance]. */
 @Composable

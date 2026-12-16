@@ -183,7 +183,6 @@ fun KanbanWorkerThreadScreen(
     }
     val density = LocalDensity.current
     var composerAreaPx by remember { mutableIntStateOf(0) }
-    var composerBoxPx by remember { mutableIntStateOf(0) }
     val composerArea = with(density) { composerAreaPx.toDp() }
     val surface = MaterialTheme.colorScheme.surface
 
@@ -234,12 +233,11 @@ fun KanbanWorkerThreadScreen(
                 onStop = { confirmStop = true },
                 toast = toast,
             )
-            // The shared bottom fade. The steer hint above the chat box counts as solid, so the
-            // transcript never shows through its text; it dissolves behind the box's upper half.
-            val composerBox = with(LocalDensity.current) { composerBoxPx.toDp() }
+            // The shared bottom fade. The steer hint sits above the chat box, so the whole steer
+            // column is solid (the transcript never shows through the hint's text) and the fade
+            // rises above it, overlapping the column's top padding.
             com.ryderdavid.hermes.ui.components.BottomFade(
-                solid = composerArea - composerBox,
-                floating = composerBox,
+                solid = (composerArea - 8.dp).coerceAtLeast(0.dp),
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
             Column(
@@ -261,7 +259,6 @@ fun KanbanWorkerThreadScreen(
                         val canSteer = state.running && !state.steering
                         Composer(
                             text = text,
-                            modifier = Modifier.onSizeChanged { composerBoxPx = it.height },
                             onTextChange = { if (canSteer) text = it },
                             attachments = emptyList(),
                             attaching = false,
