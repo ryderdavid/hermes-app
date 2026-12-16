@@ -12,4 +12,4 @@
 
 - [x] 3.1 Failing Robolectric Compose tests: Waiting build badge 1 and header 1; Building build no badge, card listed; build + question chat + worker question shows 3 on both
 - [x] 3.2 Home draws its Needs you section from the summary (inline sum removed); shell badge reads the summary count
-- [ ] 3.3 Checks pass; debug build on the test phone shows the Home badge from Chats with a build ready to install
+- [x] 3.3 Checks pass; debug build on the test phone shows the Home badge from Chats with a build ready to install
