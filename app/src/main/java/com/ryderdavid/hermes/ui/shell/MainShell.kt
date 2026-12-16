@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -114,7 +115,8 @@ fun shouldShowBottomNav(top: NavKey?, compact: Boolean): Boolean =
 fun shouldShowShellComposer(top: NavKey?, currentTopLevel: TopLevel): Boolean = when (top) {
     is ChatRoute, is ProjectBoardRoute -> false
     is ProjectRoute -> true
-    else -> currentTopLevel == ChatsRoute
+    is TopLevel -> top == HomeRoute || top == ChatsRoute
+    else -> false
 }
 
 fun shouldShowStackedFab(top: NavKey?): AdjacentFabKind =
@@ -184,42 +186,51 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
     val density = LocalDensity.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var newProjectAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-    var quickComposerFolded by remember { mutableStateOf(true) }
-    var quickDraft by remember { mutableStateOf(TextFieldValue()) }
-    var quickAttachments by remember { mutableStateOf<List<Attachment>>(emptyList()) }
-    var quickAttaching by remember { mutableStateOf(false) }
-    var quickModel by remember { mutableStateOf<ModelOption?>(null) }
     var quickModels by remember { mutableStateOf(ModelsState()) }
     var showQuickModels by remember { mutableStateOf(false) }
+    // One chat box state per route key (home, chats, project:<id>), so a draft typed on one
+    // route never shows on another. Home's draft is persisted under the key it always had.
+    val homeDraft = com.ryderdavid.hermes.ui.components.rememberPersistedDraft(
+        com.ryderdavid.hermes.data.chat.Drafts.key(workspace.connection.id, "home"),
+    )
+    val composerStates = remember(workspace.connection.id) {
+        ShellComposerStates { key -> if (key == "home") homeDraft else null }
+    }
+    val composerConfig = shellComposerConfig(top, current)
+    val quick = composerConfig?.let { composerStates.forKey(it.key) }
     // The project page's box starts a new chat in that project: it offers the Autopilot pill when
     // the project has its own board (project-chat-autopilot, hermes-app-5nz).
-    val quickProjectId = (top as? ProjectRoute)?.id
+    val quickProjectId = composerConfig?.projectId
     val quickAutopilotTarget by androidx.compose.runtime.produceState<com.ryderdavid.hermes.ui.chat.AutopilotTarget?>(null, quickProjectId) {
         value = null
         value = quickProjectId?.let { com.ryderdavid.hermes.ui.chat.autopilotTargetFor(workspace, it) }
     }
-    var quickAutopilot by remember(quickProjectId) { mutableStateOf(false) }
     val defaultModel by workspace.defaultModel.collectAsStateWithLifecycle()
     val subscriptionUsage by workspace.subscriptionUsage.collectAsStateWithLifecycle()
+    val extensions = com.ryderdavid.hermes.ui.extensions.LocalExtensions.current
+    val hasStarters = remember(extensions) { extensions.starters.any { !it.starter.ongoing } }
+    val haptics = com.ryderdavid.hermes.ui.util.LocalHaptics.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pickQuickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(8)) { uris ->
-        if (uris.isNotEmpty()) {
-            quickAttaching = true
+        val target = quick
+        if (uris.isNotEmpty() && target != null) {
+            target.attaching = true
             scope.launch {
                 val (added, _) = loadAttachmentsFromUris(context, uris)
-                quickAttachments = quickAttachments + added
-                quickAttaching = false
+                target.attachments = target.attachments + added
+                target.attaching = false
             }
         }
     }
     val pickQuickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) {
-            quickAttaching = true
+        val target = quick
+        if (uris.isNotEmpty() && target != null) {
+            target.attaching = true
             scope.launch {
                 val (added, _) = loadAttachmentsFromUris(context, uris)
-                quickAttachments = quickAttachments + added
-                quickAttaching = false
+                target.attachments = target.attachments + added
+                target.attaching = false
             }
         }
     }
@@ -244,97 +255,61 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
             showNav = showNav,
             navBar = { m -> HermesNavBar(current = current, showLabels = showNavLabels, icon = icon, onSelect = onSelect, modifier = m) },
             composer = {
-                Composer(
-                    text = quickDraft,
-                    onTextChange = {
-                        quickDraft = it
-                        if (it.text.isNotEmpty()) quickComposerFolded = false
-                    },
-                    attachments = quickAttachments,
-                    attaching = quickAttaching,
-                    running = false,
-                    canSend = quickDraft.text.isNotBlank() || quickAttachments.isNotEmpty(),
-                    sendOnEnter = false,
-                    modelLabel = ModelPicker.pillLabel(
-                        quickModel,
-                        ModelPicker.defaultName(defaultModel, quickModels.providers),
-                    ),
-                    modelProvider = ModelPicker.pillProvider(quickModel, defaultModel),
-                    subscriptionUsage = subscriptionUsage?.forProvider(
-                        ModelPicker.pillProvider(quickModel, defaultModel),
-                    ),
-                    onSend = {
-                        val prompt = quickDraft.text.trim()
-                        if (prompt.isNotEmpty() || quickAttachments.isNotEmpty()) {
-                            val attachmentsToSend = quickAttachments
-                            val modelToUse = quickModel
-                            val autopilotToUse = quickAutopilot && quickAutopilotTarget != null
-                            quickDraft = TextFieldValue()
-                            quickAttachments = emptyList()
-                            quickAutopilot = false
-                            quickComposerFolded = true
-                            focusManager.clearFocus()
-                            backStack.add(
-                                ChatRoute(
-                                    projectId = quickProjectId,
-                                    kickoff = Kickoffs.put(
-                                        prompt = prompt,
-                                        model = modelToUse,
-                                        attachments = attachmentsToSend,
-                                        autopilot = autopilotToUse,
-                                    ),
-                                ),
-                            )
-                        }
-                    },
-                    onStop = {},
-                    onPickImages = {
-                        pickQuickImages.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        )
-                    },
-                    onPickFiles = { pickQuickFiles.launch(arrayOf("*/*")) },
-                    onRemoveAttachment = { a -> quickAttachments = quickAttachments - a },
-                    onOpenModels = {
-                        showQuickModels = true
-                        if (quickModels.providers.isEmpty() && !quickModels.loading) {
-                            quickModels = ModelsState(loading = true)
-                            scope.launch {
-                                quickModels = try {
-                                    ModelsState(providers = workspace.modelProviders())
-                                } catch (e: Throwable) {
-                                    if (e is kotlinx.coroutines.CancellationException) throw e
-                                    ModelsState(error = e.friendlyMessage())
+                if (composerConfig != null && quick != null) {
+                    ShellComposerBox(
+                        config = composerConfig,
+                        state = quick,
+                        onStartChat = { route -> backStack.add(route) },
+                        onPickImages = {
+                            pickQuickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        onPickFiles = { pickQuickFiles.launch(arrayOf("*/*")) },
+                        onOpenModels = {
+                            showQuickModels = true
+                            if (quickModels.providers.isEmpty() && !quickModels.loading) {
+                                quickModels = ModelsState(loading = true)
+                                scope.launch {
+                                    quickModels = try {
+                                        ModelsState(providers = workspace.modelProviders())
+                                    } catch (e: Throwable) {
+                                        if (e is kotlinx.coroutines.CancellationException) throw e
+                                        ModelsState(error = e.friendlyMessage())
+                                    }
                                 }
                             }
-                        }
-                    },
-                    listening = false,
-                    folded = quickComposerFolded && quickDraft.text.isEmpty() && quickAttachments.isEmpty(),
-                    onUnfold = { quickComposerFolded = false },
-                    autopilot = if (quickAutopilotTarget != null) quickAutopilot else null,
-                    onToggleAutopilot = { quickAutopilot = !quickAutopilot },
-                    autopilotBoard = quickAutopilotTarget?.name,
-                )
+                        },
+                        modelLabel = ModelPicker.pillLabel(quick.model, ModelPicker.defaultName(defaultModel, quickModels.providers)),
+                        modelProvider = ModelPicker.pillProvider(quick.model, defaultModel),
+                        subscriptionUsage = subscriptionUsage?.forProvider(ModelPicker.pillProvider(quick.model, defaultModel)),
+                        autopilotBoard = quickAutopilotTarget?.name,
+                        hasStarters = hasStarters,
+                        onSent = {
+                            haptics.confirm()
+                            focusManager.clearFocus()
+                        },
+                        modifier = Modifier.widthIn(max = com.ryderdavid.hermes.ui.components.ReadableWidth.dp),
+                    )
+                }
             },
             onNewProject = { newProjectAction?.invoke() },
             onContentScroll = {
-                if (!quickComposerFolded) {
-                    quickComposerFolded = true
+                if (quick != null && !quick.folded) {
+                    quick.folded = true
                     focusManager.clearFocus()
                 }
             },
         ) {
             CompositionLocalProvider(
                 com.ryderdavid.hermes.ui.components.LocalNewProjectAction provides { newProjectAction = it },
+                LocalShellComposer provides if (isBar) quick else null,
             ) { HermesNavDisplay(backStack) }
         }
     }
-    if (showQuickModels) {
+    if (showQuickModels && quick != null) {
         ModelSheet(
             state = quickModels,
-            selected = quickModel,
-            onSelect = { quickModel = it; showQuickModels = false },
+            selected = quick.model,
+            onSelect = { quick.model = it; showQuickModels = false },
             onDismiss = { showQuickModels = false },
             title = "Model for the new chat",
         )

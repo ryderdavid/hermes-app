@@ -63,3 +63,9 @@ One release. No data migration: the removed preference key is simply not read. R
 ## Open Questions
 
 None blocking. Whether to archive the six older bottom-bar changes is left to the owner.
+
+## Implementation notes (t_0ccbca75)
+
+- 3.4: `LocalHasFloatingBottomBar` stays as the one switch between the shell's dock (phones) and a screen's own launcher (rail layouts), which the constraints keep. `LocalNewProjectAction` stays: the New project dialog's state lives in `ProjectsScreen`, so the shell cannot open it without the callback. No screen re-creates dock content on phones any more.
+- Home on a rail layout: its own button opens a new chat, and a Knowledge work card opens a new chat pre-filled with its text (the shell's chat box, which those used before, is not on a rail).
+- The shell's chat box on Home gains the attach button Chats has (Home's own box passed no-op attach handlers).

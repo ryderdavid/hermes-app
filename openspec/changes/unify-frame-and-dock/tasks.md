@@ -12,10 +12,10 @@
 
 ## 3. Shell-owned launcher on Home
 
-- [ ] 3.1 Failing interaction tests on the shell chat box in Home configuration: tap unfolds; Send starts a chat with the text and visual mode; starters button opens the sheet; a Chats draft does not appear on Home or a project page
-- [ ] 3.2 Per-route configuration and per-route state key for the shell chat box; `shouldShowShellComposer` true for Home; Home's draft stays under its persisted key
-- [ ] 3.3 Delete Home's own chat box, button, fade and `composerSpace` padding; delete `HomeComposerStyle`, its preference accessors and the Appearance row
-- [ ] 3.4 Remove `LocalHasFloatingBottomBar` gates on phone layouts and `LocalNewProjectAction`'s round trip where the shell can call the action directly; rail layouts keep the screens' own buttons
+- [x] 3.1 Failing interaction tests on the shell chat box in Home configuration: tap unfolds; Send starts a chat with the text and visual mode; starters button opens the sheet; a Chats draft does not appear on Home or a project page
+- [x] 3.2 Per-route configuration and per-route state key for the shell chat box; `shouldShowShellComposer` true for Home; Home's draft stays under its persisted key
+- [x] 3.3 Delete Home's own chat box, button, fade and `composerSpace` padding; delete `HomeComposerStyle`, its preference accessors and the Appearance row
+- [x] 3.4 Remove `LocalHasFloatingBottomBar` gates on phone layouts and `LocalNewProjectAction`'s round trip where the shell can call the action directly; rail layouts keep the screens' own buttons
 
 ## 4. Padding and insets from the frame
 
