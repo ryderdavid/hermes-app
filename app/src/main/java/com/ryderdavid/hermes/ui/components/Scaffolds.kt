@@ -33,7 +33,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -88,20 +87,17 @@ import kotlin.math.roundToInt
 val LocalHeaderInset = compositionLocalOf { 0.dp }
 
 /**
- * How far a bottom navigation bar (plus the system navigation area under it) reaches up
- * the screen on top-level pages; lists add it to their bottom padding ([belowHeader]) so
- * their last item scrolls clear of the bar. Zero on pushed pages.
+ * How far the shell's bottom chrome (tab bar, chat box or action button, plus the system
+ * navigation area under it) reaches up the screen; lists add it to their bottom padding
+ * ([belowHeader]) so their last item scrolls clear of it.
  */
 val LocalBottomBarInset = compositionLocalOf { 0.dp }
 
-/** True when MainShell is rendering the floating bottom bubble bar (phone layout). */
+/** True when MainShell draws a bottom dock (phone layout), so a screen must not draw its own launcher. */
 val LocalHasFloatingBottomBar = compositionLocalOf { false }
 
-/** Registers a callback for the adjacent New Project FAB on the Projects tab. */
+/** Registers a callback for the shell's New project button on the Projects tab. */
 val LocalNewProjectAction = compositionLocalOf<(() -> Unit) -> Unit> { {} }
-
-/** Registers a top-level screen's FAB to dock beside the floating bubble bar. */
-val LocalTopLevelFabHost = compositionLocalOf<((@Composable () -> Unit)?) -> Unit> { {} }
 
 /**
  * Concave edge-dissolve alpha stops for [HeaderScrim], matching [SoftEdge]'s tight
@@ -120,11 +116,7 @@ fun headerScrimAlphaStops(solidDp: Float, fadeDp: Float, isDark: Boolean): List<
     )
 }
 
-/** Where a soft edge starts: 45% surface in light theme, 30% in dark (a dark fade over lighter cards reads as a shadow). */
-@Composable
-fun softEdgeAlpha(): Float = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) 0.30f else 0.45f
-
-/** Length of the soft edge below a bar or above the navigation bar. */
+/** Length of [SoftEdge]'s fall-off. */
 val SoftEdgeLength = 10.dp
 
 /**
@@ -237,8 +229,7 @@ class HeaderScrollState(initialOffset: Float = 0f) {
  * [LocalHeaderInset] to its top content padding ([belowHeader]); the [PaddingValues]
  * passed to [content] carry no top padding. Form screens pass [collapsible] = false
  * for a header that is always folded, since the keyboard scrolls a focused field
- * into view. [enterAlways] is kept for call-site compatibility and has no effect: the
- * header never leaves the screen.
+ * into view. The header never leaves the screen.
  */
 @Composable
 fun HermesScaffold(
@@ -252,7 +243,6 @@ fun HermesScaffold(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     contentWindowInsets: WindowInsets = androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
     collapsible: Boolean = true,
-    @Suppress("UNUSED_PARAMETER") enterAlways: Boolean = true,
     topLevel: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
@@ -385,14 +375,11 @@ fun HermesScaffold(
     }
 }
 
-/** Height of the nav-tab bar's row, below the status bar. */
-private val TopBarHeight = 64.dp
-
 /**
- * Frame for the nav-tab pages (Home, Chats, Projects, More): a full-width bar that never
- * hides, solid behind its text with a [SoftEdge] below, over content that scrolls under it.
- * The bottom navigation bar is drawn by the shell over the same content; [LocalBottomBarInset]
- * lifts the FAB and snackbar above it and pads lists through [belowHeader].
+ * Frame for the tabs (Home, Chats, Projects, Artifacts, More): floating header pills over a
+ * [HeaderScrim], over content that scrolls under them. The bottom dock is drawn by the shell
+ * over the same content; [LocalBottomBarInset] lifts the FAB above it and pads lists through
+ * [belowHeader].
  */
 @Composable
 private fun TopLevelScaffold(
@@ -635,13 +622,11 @@ val ReadableWidth = 760
  * its text's semantics, so without this the button has no spoken name.
  */
 @Composable
-fun HermesExtendedFab(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, expanded: Boolean = true) {
+fun HermesExtendedFab(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
     androidx.compose.material3.ExtendedFloatingActionButton(
         onClick = onClick,
         icon = { Icon(icon, null) },
         text = { Text(label) },
-        // Collapses to its icon while the list under it is scrolled.
-        expanded = expanded,
         modifier = modifier.semantics { contentDescription = label },
     )
 }

@@ -399,8 +399,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     }
                 }
             }
-            // The launcher: either a morphing New Chat FAB (default) or a stacked floating
-            // composer bar, selectable in Settings > Appearance.
+            // Home's own chat box: shown when unfolded, with a draft, or with the "Stacked bar" setting.
             if (showComposerBox) {
                 SoftEdge(solid = maxOf(bottomBar, ime) + composerSpace * 0.5f, fromTop = false, modifier = Modifier.align(Alignment.BottomCenter))
             }

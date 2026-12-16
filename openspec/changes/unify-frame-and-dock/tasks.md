@@ -1,7 +1,7 @@
 ## 1. Clear the ground
 
-- [ ] 1.1 Remove the dead dock code and unused imports listed in `audit/01-frames-chrome.md` section 3; fix the stale comments; rename `BubbleBarDockTest` and drop its assertions on removed code
-- [ ] 1.2 `:app:testDebugUnitTest :app:assembleDebug` pass; commit
+- [x] 1.1 Remove the dead dock code and unused imports listed in `audit/01-frames-chrome.md` section 3; fix the stale comments; rename `BubbleBarDockTest` and drop its assertions on removed code
+- [x] 1.2 `:app:testDebugUnitTest :app:assembleDebug` pass; commit
 
 ## 2. One bottom fade
 

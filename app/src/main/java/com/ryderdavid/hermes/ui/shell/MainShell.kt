@@ -4,21 +4,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,13 +18,9 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -49,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -69,7 +52,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ryderdavid.hermes.ui.components.LocalBottomBarInset
-import com.ryderdavid.hermes.ui.components.SoftEdge
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -120,28 +102,10 @@ internal val destinations = listOf(
     Destination(MoreRoute, "More", FluentIcons.MoreRegular, FluentIcons.MoreFilled),
 )
 
-/** Layout contract for the floating bottom bubble bar and optional adjacent FAB. */
-data class BubbleBarLayoutSpec(
-    val showLabels: Boolean,
-    val collapsesOnScroll: Boolean,
-    val barHeightDp: Int,
-    val fabBesideBar: Boolean,
-    val fabStackedAboveBar: Boolean,
-    val fabSizeDp: Int,
-    val dockGapDp: Int,
-)
+/** Size of the shell's round action button above the tab bar (New project on Projects). */
+internal val ShellFabSize = 58.dp
 
-fun bubbleBarLayoutSpec(hasAdjacentFab: Boolean): BubbleBarLayoutSpec = BubbleBarLayoutSpec(
-    showLabels = false,
-    collapsesOnScroll = false,
-    barHeightDp = 58,
-    fabBesideBar = false,
-    fabStackedAboveBar = hasAdjacentFab,
-    fabSizeDp = 58,
-    dockGapDp = 12,
-)
-
-/** Scroll-under bottom scrim matching ChatScreen's composer fade so cards pass under the bubble bar. */
+/** Scroll-under bottom scrim so cards pass under the shell's dock. */
 data class BottomBubbleScrimSpec(
     val fadeHeightDp: Float,
     val alphaStops: List<Pair<Float, Float>>,
@@ -172,26 +136,8 @@ fun bottomBubbleScrimSpec(
     )
 }
 
-enum class AdjacentFabKind { None, NewChat, NewProject }
-
-/** 4-state morphing FAB for the slide-up compose bubble on Home & Chats. */
-enum class ComposeFabState { ClosedEmpty, OpenEmpty, OpenWithDraft, ClosedWithDraft }
-
-fun composeFabState(open: Boolean, draft: String, hasAttachments: Boolean = false): ComposeFabState {
-    val hasDraft = draft.isNotBlank() || hasAttachments
-    return when {
-        !open && !hasDraft -> ComposeFabState.ClosedEmpty
-        open && !hasDraft -> ComposeFabState.OpenEmpty
-        open && hasDraft -> ComposeFabState.OpenWithDraft
-        else -> ComposeFabState.ClosedWithDraft
-    }
-}
-
-fun adjacentFabKind(route: TopLevel): AdjacentFabKind = when (route) {
-    HomeRoute, ChatsRoute -> AdjacentFabKind.NewChat
-    ProjectsRoute -> AdjacentFabKind.NewProject
-    else -> AdjacentFabKind.None
-}
+/** What the shell stacks above the tab bar besides a chat box. */
+enum class AdjacentFabKind { None, NewProject }
 
 fun shouldShowBottomNav(top: NavKey?, compact: Boolean): Boolean =
     !compact || top is TopLevel || top is ProjectRoute || top is ProjectBoardRoute || top is ChatRoute
@@ -202,22 +148,11 @@ fun shouldShowShellComposer(top: NavKey?, currentTopLevel: TopLevel): Boolean = 
     else -> currentTopLevel == ChatsRoute
 }
 
-fun shouldShowStackedFab(top: NavKey?, currentTopLevel: TopLevel): AdjacentFabKind = when (top) {
-    is ProjectsRoute -> AdjacentFabKind.NewProject
-    else -> if (top is TopLevel && currentTopLevel == ProjectsRoute) AdjacentFabKind.NewProject else AdjacentFabKind.None
-}
+fun shouldShowStackedFab(top: NavKey?): AdjacentFabKind =
+    if (top is ProjectsRoute) AdjacentFabKind.NewProject else AdjacentFabKind.None
 
 fun shouldHideBottomNavForIme(top: NavKey?, imeVisible: Boolean): Boolean =
     imeVisible && (top is ChatRoute || top is ProjectRoute || top is HomeRoute || top is ChatsRoute)
-
-fun adjacentFabKindForRoute(top: NavKey?, currentTopLevel: TopLevel): AdjacentFabKind = when (top) {
-    is ChatRoute, is ProjectBoardRoute -> AdjacentFabKind.None
-    is ProjectRoute -> AdjacentFabKind.NewChat
-    else -> adjacentFabKind(currentTopLevel)
-}
-
-fun shouldShowAdjacentNewChatFab(route: TopLevel): Boolean =
-    adjacentFabKind(route) == AdjacentFabKind.NewChat
 
 /** The back stack always starts at Home; another tab sits on top of it, so Back returns Home. */
 fun NavBackStack<NavKey>.selectTopLevel(route: TopLevel) {
@@ -273,15 +208,14 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
         }
     }
 
-    // Phones: the suite draws no bar; ours floats over the content's bottom edge on a soft
-    // fade, so lists scroll underneath it and the system navigation buttons sit on the same
-    // surface (no system scrim; see MainActivity). One tree for every case, so the nav
-    // display keeps its state when the bar comes and goes.
+    // Phones: the suite draws no bar; ours (HermesNavBar, solid) is drawn over the content's
+    // bottom edge with a fade above it, so lists scroll underneath it and the system navigation
+    // buttons sit on the same surface (no system scrim; see MainActivity). One tree for every
+    // case, so the nav display keeps its state when the bar comes and goes.
     val density = LocalDensity.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var navRowPx by remember { mutableIntStateOf(0) }
     var dockPx by remember { mutableIntStateOf(0) }
-    var topLevelFab by remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
     var newProjectAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var quickComposerFolded by remember { mutableStateOf(true) }
     var quickDraft by remember { mutableStateOf(TextFieldValue()) }
@@ -326,7 +260,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
     val hideNavForIme = shouldHideBottomNavForIme(top, imeVisible)
     val showShellComposer = isBar && shouldShowShellComposer(top, current)
-    val stackedFab = if (isBar) shouldShowStackedFab(top, current) else AdjacentFabKind.None
+    val stackedFab = if (isBar) shouldShowStackedFab(top) else AdjacentFabKind.None
     val showNavRow = isBar && !hideNavForIme
     val showBottomDock = showNavRow || showShellComposer || stackedFab != AdjacentFabKind.None
     val bottomInset = when {
@@ -380,11 +314,9 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
             CompositionLocalProvider(
                 LocalBottomBarInset provides bottomInset,
                 com.ryderdavid.hermes.ui.components.LocalHasFloatingBottomBar provides showBottomDock,
-                com.ryderdavid.hermes.ui.components.LocalTopLevelFabHost provides { topLevelFab = it },
                 com.ryderdavid.hermes.ui.components.LocalNewProjectAction provides { newProjectAction = it },
             ) { HermesNavDisplay(backStack) }
             if (showBottomDock) {
-                val spec = bubbleBarLayoutSpec(hasAdjacentFab = stackedFab != AdjacentFabKind.None)
                 val barAreaDp = with(density) { (if (top is ChatRoute) navRowPx else dockPx).toDp() }
                 val solidFloorDp = if (showNavRow) with(density) { navRowPx.toDp().value } else navInset.value
                 val scrimSpec = bottomBubbleScrimSpec(barAreaDp.value, navInset.value, solidFloorDp)
@@ -514,7 +446,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                                     shape = CircleShape,
                                     containerColor = MaterialTheme.colorScheme.primary,
                                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(spec.fabSizeDp.dp),
+                                    modifier = Modifier.size(ShellFabSize),
                                 ) {
                                     Icon(FluentIcons.FolderAddFilled, contentDescription = "New project")
                                 }
