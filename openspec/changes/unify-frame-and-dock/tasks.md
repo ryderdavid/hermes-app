@@ -27,8 +27,8 @@
 
 ## 5. Headers
 
-- [ ] 5.1 Chat uses the shared header metric instead of `statusTop + 68.dp`
-- [ ] 5.2 Worker thread header uses the floating chrome tokens and 52dp pills; transcript scrolls under it with `HeaderScrim`
+- [x] 5.1 Chat uses the shared header metric instead of `statusTop + 68.dp`
+- [x] 5.2 Worker thread header uses the floating chrome tokens and 52dp pills; transcript scrolls under it with `HeaderScrim`
 
 ## 6. Verify
 

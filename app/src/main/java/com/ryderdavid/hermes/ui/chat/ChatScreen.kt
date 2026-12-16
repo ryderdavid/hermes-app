@@ -491,7 +491,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
         // The header floats over the transcript (no bar): back + title share one pill, the
         // menu sits in its own, and the transcript scrolls underneath both.
         val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val headerInset = statusTop + 68.dp
+        val headerInset = com.ryderdavid.hermes.ui.components.floatingHeaderInset(statusTop)
         Box(Modifier.fillMaxSize().imePadding()) {
             Box(
                 Modifier

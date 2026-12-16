@@ -214,6 +214,18 @@ private val HeadlineGap = 12.dp
 /** Scroll distance over which the big title folds into the lead pill. */
 private val MorphRange = 84.dp
 
+/** Height of the floating header's pills and round buttons. */
+val HeaderPillHeight: Dp get() = PillHeight
+
+/** Gap between the status bar and the floating header's pills. */
+val HeaderPillTopGap: Dp get() = HeaderTopGap
+
+/**
+ * How far a folded floating header reaches down the screen, for content that scrolls under it
+ * (the tabs' frame, Chat, the worker thread): the pill row below the status bar plus 8dp.
+ */
+fun floatingHeaderInset(statusTop: Dp): Dp = statusTop + HeaderTopGap + PillHeight + 8.dp
+
 /**
  * Tracks how far the content under the header has scrolled, from the scroll it
  * actually consumed, so the big title can fold into the lead pill. Overscroll at the
@@ -442,7 +454,7 @@ private fun TopLevelScaffold(
         val dir = LocalLayoutDirection.current
         val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val contentPadding = PaddingValues(start = padding.calculateStartPadding(dir), end = padding.calculateEndPadding(dir))
-        val headerInset = statusTop + HeaderTopGap + PillHeight + 8.dp
+        val headerInset = floatingHeaderInset(statusTop)
         Box(Modifier.fillMaxSize()) {
             CompositionLocalProvider(LocalHeaderInset provides headerInset, LocalFabClearance provides fabClearance) { content(contentPadding) }
             HeaderScrim(statusTop) { 1f }
