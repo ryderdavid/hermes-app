@@ -609,6 +609,7 @@ class ChatController(
             is ChatEvent.ToolFinished -> updateAnyTool(event.id) { t ->
                 t.copy(
                     summary = event.summary ?: t.summary,
+                    result = event.result ?: t.result,
                     error = event.error,
                     durationSeconds = event.durationSeconds,
                     state = if (event.error.isNullOrBlank()) ToolState.Done else ToolState.Failed,

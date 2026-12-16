@@ -282,6 +282,8 @@ fun SymmetricalChatTopBar(
     menuFloorPx: Int = 0,
     /** Notifications that take over the title pill (toast-in-title-pill); null = none. */
     toast: com.ryderdavid.hermes.ui.components.HeaderToast? = null,
+    /** A Kanban job this chat started is blocked: the badge turns orange (kanban-jobs-in-chat). */
+    threadsBlocked: Boolean = false,
 ) {
     // The menu is placed against the window as it is when it opens. With the keyboard up that
     // window is too short for it below the pill, so Material's positioner falls back to the top
@@ -413,8 +415,17 @@ fun SymmetricalChatTopBar(
                 }
             }
             if (threadsCount > 0) {
-                val badgeBg = if (threadsRunning) MaterialTheme.colorScheme.primary else com.ryderdavid.hermes.ui.theme.LocalHermesColors.current.success
-                val badgeFg = if (threadsRunning) MaterialTheme.colorScheme.onPrimary else androidx.compose.ui.graphics.Color.White
+                val tone = threadsBadgeTone(threadsRunning, threadsBlocked)
+                val hermesColors = com.ryderdavid.hermes.ui.theme.LocalHermesColors.current
+                val badgeBg = when (tone) {
+                    ThreadsBadgeTone.Blocked -> hermesColors.warning
+                    ThreadsBadgeTone.Running -> MaterialTheme.colorScheme.primary
+                    ThreadsBadgeTone.Done -> hermesColors.success
+                }
+                val badgeFg = when (tone) {
+                    ThreadsBadgeTone.Running -> MaterialTheme.colorScheme.onPrimary
+                    else -> androidx.compose.ui.graphics.Color.White
+                }
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -422,7 +433,7 @@ fun SymmetricalChatTopBar(
                         .background(badgeBg, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (threadsRunning) {
+                    if (tone != ThreadsBadgeTone.Done) {
                         Text(
                             text = if (threadsCount > 9) "9+" else "$threadsCount",
                             style = MaterialTheme.typography.labelSmall,

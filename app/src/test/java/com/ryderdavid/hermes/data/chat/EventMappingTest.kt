@@ -43,6 +43,16 @@ class EventMappingTest {
         )
     }
 
+    @Test fun toolCompleteKeepsAResultThatCanNameAKanbanJob() {
+        val done = mapGatewayEvent(
+            "tool.complete",
+            json("""{"tool_id":"t2","name":"dev_request","summary":"done","result":{"ok":true,"request_id":"req_1","cards":[{"card":"t_1"}]}}"""),
+        ).single() as ChatEvent.ToolFinished
+        assertEquals("""{"ok":true,"request_id":"req_1","cards":[{"card":"t_1"}]}""", done.result)
+        val other = mapGatewayEvent("tool.complete", json("""{"tool_id":"t3","name":"read_file","result":{"content":"a big file"}}""")).single() as ChatEvent.ToolFinished
+        assertEquals(null, other.result)
+    }
+
     @Test fun compactionStatus() {
         assertEquals(listOf(ChatEvent.Status("Compacting context…")), mapGatewayEvent("status.update", json("""{"kind":"compacting"}""")))
         assertEquals(listOf(ChatEvent.Status(null)), mapGatewayEvent("status.update", json("""{"kind":"compacted"}""")))

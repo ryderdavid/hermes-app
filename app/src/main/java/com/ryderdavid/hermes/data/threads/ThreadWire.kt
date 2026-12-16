@@ -625,10 +625,20 @@ enum class KanbanCreateSignal {
 
 /** Status of a chat-launched Kanban card, as `kanban.threads` reports it. */
 enum class KanbanThreadStatus(val wire: String) {
-    Running("running"), Queued("queued"), Blocked("blocked"), Review("review"), Done("done");
+    Running("running"), Queued("queued"), Blocked("blocked"), Review("review"), Done("done"),
+    /** Archived, or gone from its board. */
+    Closed("closed"),
+    /** The board could not be read: shown with no status (a chat job only, never on the wire). */
+    Unknown("");
+
+    /** Nothing more will happen to the card. */
+    val finished: Boolean get() = this == Done || this == Closed
 
     companion object {
-        fun parse(value: JsonElement?): KanbanThreadStatus? = entries.firstOrNull { it.wire == value.optionalString() }
+        fun parse(value: JsonElement?): KanbanThreadStatus? {
+            val wire = value.optionalString()?.takeIf { it.isNotEmpty() } ?: return null
+            return entries.firstOrNull { it.wire == wire }
+        }
     }
 }
 
@@ -667,6 +677,8 @@ data class KanbanThread(
     /** Newest first. */
     val runs: List<KanbanThreadRun> = emptyList(),
     val runsTotal: Int = 0,
+    /** The bead the card works on, when known (a chat job's dev-loop card). */
+    val bead: String? = null,
 ) {
     /** Unique per chat: a task id is unique only within its board. */
     val key: String get() = "$board/$taskId"

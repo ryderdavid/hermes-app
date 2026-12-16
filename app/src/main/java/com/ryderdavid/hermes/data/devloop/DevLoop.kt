@@ -119,6 +119,20 @@ class DevLoop(
     /** The board for a request card's Kanban screen. */
     suspend fun board(): String = board ?: (runCatching { currentBoard() }.getOrNull() ?: DEFAULT_BOARD).also { board = it }
 
+    /**
+     * Reads the requests alone (a chat's Kanban jobs, kanban-jobs-in-chat): null when the plugin
+     * is absent or the read failed, so the caller asks the Kanban plugin instead.
+     */
+    suspend fun readRequests(): List<DevRequest>? {
+        if (_present.value == false) return null
+        return try {
+            source.requests().also { _requests.value = it }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            null
+        }
+    }
+
     /** The first message of a new development chat for [text]: the plugin's wording, else the same built here. */
     suspend fun chatMessage(text: String): String = try {
         source.requestMessage(text.trim()).takeIf { it.isNotBlank() } ?: requestMessage(text)

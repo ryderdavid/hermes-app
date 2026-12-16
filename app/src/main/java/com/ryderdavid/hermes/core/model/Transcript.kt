@@ -19,6 +19,8 @@ data class ToolActivity(
     val error: String? = null,
     val durationSeconds: Double? = null,
     val state: ToolState = ToolState.Running,
+    /** The tool's result as JSON text, from a live `tool.complete` (history keeps it in [summary]). */
+    val result: String? = null,
 ) {
     val headline: String
         get() = when (state) {

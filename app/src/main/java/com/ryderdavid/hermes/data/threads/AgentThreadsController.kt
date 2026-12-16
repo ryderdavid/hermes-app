@@ -600,7 +600,7 @@ class AgentThreadsController(
     }
 
     private fun scheduleKanbanPoll() {
-        val unfinished = kanban.any { it.status != KanbanThreadStatus.Done }
+        val unfinished = kanban.any { !it.status.finished }
         if (!unfinished) {
             kanbanPoll?.cancel()
             kanbanPoll = null
@@ -807,12 +807,14 @@ class AgentThreadsController(
             else -> minOf(a, b)
         }
 
-        private fun kanbanRank(status: KanbanThreadStatus) = when (status) {
+        fun kanbanRank(status: KanbanThreadStatus) = when (status) {
             KanbanThreadStatus.Running -> 0
             KanbanThreadStatus.Blocked -> 1
             KanbanThreadStatus.Review -> 2
             KanbanThreadStatus.Queued -> 3
-            KanbanThreadStatus.Done -> 4
+            KanbanThreadStatus.Unknown -> 4
+            KanbanThreadStatus.Done -> 5
+            KanbanThreadStatus.Closed -> 6
         }
 
         /** Running first, then blocked, in review, queued and done, each newest update first; one row per card. */

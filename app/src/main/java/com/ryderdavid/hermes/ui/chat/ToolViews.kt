@@ -161,8 +161,9 @@ fun ToolGroup(item: TranscriptItem.Tools, modifier: Modifier = Modifier) {
     detail?.let { ToolDetailSheet(it) { detail = null } }
 }
 
+/** The tool-use shimmer: a light band sweeping across the content while [active]. Shared by job hook lines. */
 @Composable
-private fun Modifier.toolShimmer(active: Boolean): Modifier {
+internal fun Modifier.toolShimmer(active: Boolean): Modifier {
     if (!active) return this
     val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "toolShimmer")
     val progress by transition.animateFloat(

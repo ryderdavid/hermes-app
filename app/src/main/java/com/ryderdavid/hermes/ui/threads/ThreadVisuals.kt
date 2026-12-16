@@ -3,6 +3,7 @@ package com.ryderdavid.hermes.ui.threads
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.HelpOutline
@@ -10,6 +11,7 @@ import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.StopCircle
+import androidx.compose.material.icons.rounded.ViewKanban
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -104,13 +106,7 @@ fun ThreadStateMark(state: AgentThreadState, modifier: Modifier = Modifier, size
 fun reportState(status: String?): AgentThreadState =
     com.ryderdavid.hermes.data.threads.ThreadOutcome.finishedState(status)
 
-fun kanbanStatusLabel(status: KanbanThreadStatus) = when (status) {
-    KanbanThreadStatus.Running -> "Running"
-    KanbanThreadStatus.Queued -> "Queued"
-    KanbanThreadStatus.Blocked -> "Blocked"
-    KanbanThreadStatus.Review -> "In review"
-    KanbanThreadStatus.Done -> "Done"
-}
+fun kanbanStatusLabel(status: KanbanThreadStatus) = com.ryderdavid.hermes.data.threads.kanbanJobStatusLabel(status)
 
 /** A Kanban card's status mark. A block is not a question for the person, so it does not borrow Needs you. */
 @Composable
@@ -122,6 +118,8 @@ fun KanbanStateMark(status: KanbanThreadStatus, modifier: Modifier = Modifier, s
             KanbanThreadStatus.Blocked -> Mark(Icons.Rounded.PauseCircle, LocalHermesColors.current.warning)
             KanbanThreadStatus.Review -> Mark(Icons.Rounded.RateReview, MaterialTheme.colorScheme.primary)
             KanbanThreadStatus.Done -> Mark(Icons.Rounded.CheckCircle, LocalHermesColors.current.success)
+            KanbanThreadStatus.Closed -> Mark(Icons.Rounded.Archive, MaterialTheme.colorScheme.outline)
+            KanbanThreadStatus.Unknown -> Mark(Icons.Rounded.ViewKanban, MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (mark == null) {
             LoadingIndicator(Modifier.size(size))

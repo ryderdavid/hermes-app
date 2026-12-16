@@ -170,6 +170,21 @@ class ChatViewModel(
      */
     private val olderTools = MutableStateFlow<List<com.ryderdavid.hermes.core.model.ToolActivity>>(emptyList())
 
+    /** Kanban jobs started in history older than the loaded window (no reply on screen to hang them under). */
+    private val olderJobs = MutableStateFlow<List<com.ryderdavid.hermes.data.threads.ChatJob>>(emptyList())
+
+    private val _jobs = MutableStateFlow<List<com.ryderdavid.hermes.data.threads.ChatJobView>>(emptyList())
+    /** Kanban cards this chat started, with their status (kanban-jobs-in-chat). */
+    val jobs: StateFlow<List<com.ryderdavid.hermes.data.threads.ChatJobView>> = _jobs.asStateFlow()
+
+    private val jobStatus by lazy {
+        com.ryderdavid.hermes.data.threads.ChatJobStatusReader(
+            devLoopRequests = { workspace.devLoop.readRequests() },
+            kanbanTask = { board, id -> com.ryderdavid.hermes.data.kanban.KanbanClient(workspace.dashboard).task(board, id).task },
+            defaultBoard = { workspace.devLoop.board() },
+        )
+    }
+
     /** Completes once the project's board lookup has finished (found or not). */
     private val boardLookup = kotlinx.coroutines.CompletableDeferred<Unit>()
 
@@ -202,8 +217,40 @@ class ChatViewModel(
         viewModelScope.launch {
             chat.map { it.sessionId }.distinctUntilChanged().collectLatest { sid ->
                 olderTools.value = emptyList()
-                if (sid != null) olderTools.value = olderWorkTools(sid)
+                olderJobs.value = emptyList()
+                if (sid != null) {
+                    val (work, jobs) = olderHistoryTools(sid)
+                    olderTools.value = work
+                    olderJobs.value = jobs
+                }
             }
+        }
+        viewModelScope.launch {
+            // The jobs the history names; their status is read now, every 15 s while any is
+            // unfinished, and once more after the last one ends.
+            val current = chat.map { s ->
+                val tools = s.items.filterIsInstance<TranscriptItem.Tools>()
+                if (tools.none { t -> t.tools.any(com.ryderdavid.hermes.data.threads.ChatJobs::mayHold) }) null
+                // The replies a job can hang under count too: they arrive after the tool call.
+                else tools to s.items.filter { it is TranscriptItem.Message && it.text.isNotBlank() }.map { it.key }
+            }
+                .distinctUntilChanged()
+                .map { if (it == null) emptyList() else withContext(Dispatchers.Default) { com.ryderdavid.hermes.data.threads.ChatJobs.fromTranscript(chat.value.items) } }
+            kotlinx.coroutines.flow.combine(olderJobs, current) { older, now -> com.ryderdavid.hermes.data.threads.ChatJobs.merge(older, now) }
+                .distinctUntilChanged()
+                .collectLatest { found ->
+                    if (found.isEmpty()) { _jobs.value = emptyList(); return@collectLatest }
+                    // Show the lines at once (titles from what is already known), then their status.
+                    val known = _jobs.value.associateBy { it.job.card }
+                    _jobs.value = found.map { j -> known[j.card]?.copy(job = j) ?: com.ryderdavid.hermes.data.threads.ChatJobView(j, j.card) }
+                    while (true) {
+                        val read = jobStatus.read(found)
+                        kotlin.coroutines.coroutineContext.ensureActive()
+                        _jobs.value = read
+                        if (read.all { it.status.finished }) break
+                        kotlinx.coroutines.delay(JobsRunningRefreshMs)
+                    }
+                }
         }
         // A new project chat: find the project's own board, for the Autopilot pill.
         controller.projectId?.let { pid ->
@@ -262,7 +309,8 @@ class ChatViewModel(
         }
     }
 
-    private suspend fun olderWorkTools(sessionId: String): List<com.ryderdavid.hermes.core.model.ToolActivity> {
+    /** Older pages' work-context tools, and the Kanban jobs they started. */
+    private suspend fun olderHistoryTools(sessionId: String): Pair<List<com.ryderdavid.hermes.core.model.ToolActivity>, List<com.ryderdavid.hermes.data.threads.ChatJob>> {
         val pages = mutableListOf<List<kotlinx.serialization.json.JsonObject>>()
         var offset = HistoryWindow
         while (pages.size < OlderHistoryPages) {
@@ -274,9 +322,11 @@ class ChatViewModel(
         }
         // Pages come newest first: map oldest first so the newest worktree mention wins.
         return withContext(Dispatchers.Default) {
-            pages.asReversed().flatMap { rows ->
+            val tools = pages.asReversed().flatMap { rows ->
                 com.ryderdavid.hermes.data.chat.HistoryMapper.map(rows).filterIsInstance<TranscriptItem.Tools>().flatMap { it.tools }
-            }.filter { com.ryderdavid.hermes.data.chat.isWorkContextTool(it) }
+            }
+            tools.filter { com.ryderdavid.hermes.data.chat.isWorkContextTool(it) } to
+                tools.flatMap { com.ryderdavid.hermes.data.threads.ChatJobs.fromTool(it) }
         }
     }
 
@@ -474,6 +524,9 @@ private const val OlderHistoryPages = 5
 
 /** While a turn runs, the work context (claims, worktree) is re-read this often. */
 private const val WorkContextRunningRefreshMs = 10_000L
+
+/** While any Kanban job the chat started is unfinished, its status is re-read this often. */
+private const val JobsRunningRefreshMs = 15_000L
 
 /** How long an autopilot kickoff waits for the board lookup and for the new chat's session. */
 private const val KickoffWaitMs = 20_000L

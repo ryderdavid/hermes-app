@@ -2,6 +2,9 @@ package com.ryderdavid.hermes.ui.threads
 
 import com.ryderdavid.hermes.ui.theme.LocalHermesColors
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import com.ryderdavid.hermes.ui.chat.toolShimmer
+import androidx.compose.material.icons.rounded.ViewKanban
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,6 +67,8 @@ import kotlinx.coroutines.launch
 /** A chat's threads as the chat screen shows them. Null when the chat has no gateway socket. */
 @Stable
 class ChatThreadsUi(val state: ThreadsState, val actions: ThreadCardActions, val openKanban: (String) -> Unit, private val scope: CoroutineScope) {
+    /** The same chat's threads shown with [state] (its Kanban jobs added, kanban-jobs-in-chat). */
+    fun withState(state: ThreadsState): ChatThreadsUi = if (state == this.state) this else ChatThreadsUi(state, actions, openKanban, scope)
     fun launch(block: suspend () -> Unit) {
         scope.launch {
             try {
@@ -214,18 +219,29 @@ fun ThreadsSheet(
             if (state.kanban.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        "Kanban cards",
+                        "Kanban jobs",
                         style = MaterialTheme.typography.labelLargeEmphasized,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
                     )
                     state.kanban.forEachIndexed { i, card ->
+                        val running = card.status == com.ryderdavid.hermes.data.threads.KanbanThreadStatus.Running
                         ThreadRow(
                             title = card.title,
-                            supporting = listOfNotNull(kanbanStatusLabel(card.status), card.update).joinToString(" · "),
-                            mark = { KanbanStateMark(card.status) },
+                            supporting = kanbanJobSupporting(card),
+                            // Running: the board icon, and the row shimmers like a running tool.
+                            mark = {
+                                if (running) {
+                                    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Rounded.ViewKanban, contentDescription = "Running", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                                    }
+                                } else {
+                                    KanbanStateMark(card.status)
+                                }
+                            },
                             shape = segmentShape(i, state.kanban.size, outer = 20),
-                            onClick = { onDismiss(); ui.openKanban(card.key) },
+                            onClick = if (card.board.isNotEmpty()) ({ onDismiss(); ui.openKanban(card.key) }) else null,
+                            modifier = Modifier.toolShimmer(running),
                         )
                     }
                 }
@@ -305,6 +321,18 @@ private fun ThreadGroup(title: String, threads: List<AgentThread>, state: Thread
             )
         }
     }
+}
+
+/** A Kanban job row's line: "Merged · hermes-android · hermes-app-1vt" (status · board · bead). */
+internal fun kanbanJobSupporting(card: com.ryderdavid.hermes.data.threads.KanbanThread): String {
+    val merged = card.status == com.ryderdavid.hermes.data.threads.KanbanThreadStatus.Done &&
+        card.update?.trimStart()?.startsWith("merged", ignoreCase = true) == true
+    val status = when {
+        merged -> "Merged"
+        card.status == com.ryderdavid.hermes.data.threads.KanbanThreadStatus.Unknown -> null
+        else -> kanbanStatusLabel(card.status)
+    }
+    return listOfNotNull(status, card.board.takeIf { it.isNotBlank() }, card.bead).joinToString(" · ")
 }
 
 /** A chat-launched card's key (`board/task_id`) as the stock Kanban card screen's route. */

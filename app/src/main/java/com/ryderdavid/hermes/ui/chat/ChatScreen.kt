@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.chat
 
+import com.ryderdavid.hermes.data.threads.withChatJobs
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
@@ -366,9 +367,15 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
 
     val compact = !currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     val atBottom by remember { derivedStateOf { listState.firstVisibleItemIndex <= 1 } }
-    val threads = com.ryderdavid.hermes.ui.threads.rememberChatThreads(vm.controller, state.title, onNavigate, snackbar, sendPrompt = vm::send)
-    val kanbanTaskIds = threads?.state?.kanban?.map { it.taskId }.orEmpty()
+    val threadsRaw = com.ryderdavid.hermes.ui.threads.rememberChatThreads(vm.controller, state.title, onNavigate, snackbar, sendPrompt = vm::send)
+    val kanbanTaskIds = threadsRaw?.state?.kanban?.map { it.taskId }.orEmpty()
     LaunchedEffect(kanbanTaskIds) { vm.setKanbanTasks(kanbanTaskIds) }
+    // Kanban jobs this chat started (kanban-jobs-in-chat): hook lines under their replies, and on
+    // stock Hermes (no kanban.threads) the Threads sheet's Kanban section.
+    val chatJobs by vm.jobs.collectAsStateWithLifecycle()
+    val jobsByReply = remember(chatJobs) { chatJobs.filter { it.job.replyKey != null }.groupBy { it.job.replyKey!! } }
+    val openJob: (com.ryderdavid.hermes.ui.navigation.KanbanCardRoute) -> Unit = { onNavigate(it) }
+    val threads = remember(threadsRaw, chatJobs) { threadsRaw?.let { it.withState(it.state.withChatJobs(chatJobs)) } }
     val reversed = remember(state.items, threads?.state) {
         com.ryderdavid.hermes.ui.threads.decorateTranscript(state.items, threads?.state).asReversed()
     }
@@ -608,6 +615,8 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                                         family.children.filter { it.excerpt != null && item.text.startsWith(it.excerpt) }.forEach { link ->
                                             BranchRailMarker(link, onOpen = { onNavigate(com.ryderdavid.hermes.ui.navigation.ChatRoute(sessionId = it)) })
                                         }
+                                        // Kanban jobs this reply started: a hook line each.
+                                        jobsByReply[item.key]?.forEach { job -> JobHookLine(job, openJob) }
                                     }
                                 is TranscriptItem.BranchOffer -> BranchOfferRow(
                                     item, onAccept = { vm.controller.acceptBranchOffer(item) }, onDismiss = { vm.controller.dismissBranchOffer(item) }, modifier = m,
@@ -622,6 +631,8 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                                 is TranscriptItem.Tools -> {
                                     Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         if (settings.showToolActivity) ToolGroup(item)
+                                        // A job whose turn has no reply yet hangs under its tool call.
+                                        jobsByReply[item.key]?.forEach { job -> JobHookLine(job, openJob) }
                                         val offerTools = item.tools.filter { tool ->
                                             if (tool.state != com.ryderdavid.hermes.core.model.ToolState.Done) return@filter false
                                             if (tool.name == "dev_offer_app_build") return@filter true
@@ -765,8 +776,9 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
             val totalThreadsBadge = threadsBadgeCount(
                 branchCount = familyCount,
                 activeWorkerCount = threads?.state?.active?.size ?: 0,
-                kanbanCount = threads?.state?.kanban?.size ?: 0,
+                kanbanCount = kanbanBadgeCount(threads?.state?.kanban.orEmpty().map { it.status }),
             )
+            val threadsBlocked = threads?.state?.kanban?.any { it.status == com.ryderdavid.hermes.data.threads.KanbanThreadStatus.Blocked } == true
             SymmetricalChatTopBar(
                 // Narrow: Back. Wide: the chat can take the whole window, and give the list back.
                 navigationIcon = if (compact) { { TooltipIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) } } else {
@@ -790,6 +802,7 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                 onMenuOpenChange = { chatMenuOpen = it },
                 threadsCount = totalThreadsBadge,
                 threadsRunning = (threads?.state?.runningCount ?: 0) > 0,
+                threadsBlocked = threadsBlocked,
                 onOpenThreads = {
                     if (threads != null) threadsSheetOpen = true
                     else branchMapOpen = true
