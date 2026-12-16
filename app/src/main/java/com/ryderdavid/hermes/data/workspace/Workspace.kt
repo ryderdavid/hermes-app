@@ -443,25 +443,66 @@ class Workspace(
      * (one `projects.list` plus one cheap `project_sessions` per project). Null for chats
      * outside any project or without the desktop gateway.
      */
-    suspend fun projectPathFor(sessionId: String?, draftProjectId: String?): String? {
-        if (socket == null) return null
+    suspend fun projectPathFor(sessionId: String?, draftProjectId: String?): String? =
+        (projectLookup(sessionId, draftProjectId) as? ProjectLookup.Found)?.path
+
+    /**
+     * The project of a chat ([projectPathFor]'s lookup). [ProjectLookup.None] only for a stored
+     * chat when every read succeeded; a draft, a gateway without projects or a failed read is
+     * [ProjectLookup.Unknown].
+     */
+    suspend fun projectLookup(sessionId: String?, draftProjectId: String?): ProjectLookup {
+        if (socket == null) return ProjectLookup.Unknown
         if (projectPaths.isEmpty() || (sessionId != null && sessionProjectIndex?.containsKey(sessionId) != true)) {
-            val projects = runCatching { projects() }.getOrNull().orEmpty().filter { !it.archived }
+            val all = try {
+                projects()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            } ?: return draftProjectId?.let { ProjectLookup.Found(it, null) } ?: ProjectLookup.Unknown
+            val projects = all.filter { !it.archived }
             projectPaths = projects.associate { it.id to it.primaryPath }
             val index = mutableMapOf<String, String>()
+            var complete = true
             for (p in projects) {
-                val ids = runCatching {
-                    val s = socket ?: return@runCatching emptyList()
+                val ids = try {
+                    val s = socket ?: return ProjectLookup.Unknown
                     parseProjectSessions(
                         s.call("projects.project_sessions", buildJsonObject { put("project_id", p.id); put("session_limit", 200) }).obj,
                     ).map { it.id }
-                }.getOrDefault(emptyList())
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    complete = false
+                    emptyList()
+                }
                 ids.forEach { index[it] = p.id }
             }
             sessionProjectIndex = index
+            indexComplete = complete
         }
-        val projectId = draftProjectId ?: sessionId?.let { sessionProjectIndex?.get(it) } ?: return null
-        return projectPaths[projectId]
+        val projectId = draftProjectId ?: sessionId?.let { sessionProjectIndex?.get(it) }
+        return when {
+            projectId != null -> ProjectLookup.Found(projectId, projectPaths[projectId])
+            sessionId != null && indexComplete -> ProjectLookup.None
+            else -> ProjectLookup.Unknown
+        }
+    }
+
+    /** Whether the last index read had every project's sessions. */
+    private var indexComplete = false
+
+    /**
+     * Records that chat [sessionId] now belongs to [projectId] (null: no project) after an
+     * accepted move, so the next [projectLookup] answers it without a stale cache. A chat moved
+     * out of every project is dropped from the index, and the next lookup asks the gateway.
+     */
+    fun noteSessionProject(sessionId: String, projectId: String?) {
+        val index = sessionProjectIndex?.toMutableMap() ?: return
+        index.remove(sessionId)
+        if (projectId != null && projectPaths.containsKey(projectId)) index[sessionId] = projectId
+        sessionProjectIndex = index
     }
 
     suspend fun projectSessionIds(id: String): List<String> =

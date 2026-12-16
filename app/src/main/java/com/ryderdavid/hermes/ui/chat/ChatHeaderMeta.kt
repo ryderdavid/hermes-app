@@ -14,23 +14,32 @@ sealed interface MetaSegment {
     data class Branch(val name: String, val worktree: Boolean) : MetaSegment
 
     data class Connection(val word: ConnectionWord) : MetaSegment
+
+    /** The chat belongs to no project (its lookup finished and found none). */
+    data object NoProject : MetaSegment
 }
 
 /**
  * The chat header's second line (chat-title-context-pill): folder · branch. Claimed beads are
  * listed in the chat menu only. The model,
  * the context share and the working timer live in the composer and the timeline, not here. With
- * a connection problem, its word comes first and only the folder follows. Absent values are skipped.
+ * a connection problem, its word comes first and only the folder follows. Absent values are skipped;
+ * with [noProject] (chat-no-project-move), "No project" stands in for the folder.
  */
 internal fun chatHeaderMeta(
     connection: ConnectionWord?,
     folder: String?,
     branch: MetaSegment.Branch?,
+    noProject: Boolean = false,
 ): List<MetaSegment> {
     val folderSeg = folder?.takeIf { it.isNotBlank() }?.let { MetaSegment.Folder(it) }
     if (connection != null) return listOfNotNull(MetaSegment.Connection(connection), folderSeg)
-    return listOfNotNull(folderSeg, branch)
+    return listOfNotNull(folderSeg ?: MetaSegment.NoProject.takeIf { noProject }, branch)
 }
+
+/** "No project" shows only for a stored chat whose project lookup finished and found none. */
+internal fun showsNoProject(sessionId: String?, lookup: com.ryderdavid.hermes.data.workspace.ProjectLookup): Boolean =
+    sessionId != null && lookup == com.ryderdavid.hermes.data.workspace.ProjectLookup.None
 
 /**
  * Widths for the folder and branch segments in [room]: natural when both fit, else shared in

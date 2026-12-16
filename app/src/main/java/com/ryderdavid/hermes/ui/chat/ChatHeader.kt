@@ -30,6 +30,8 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.FolderOff
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.AltRoute
@@ -142,6 +144,7 @@ private fun MetaSegment.spoken(): String = when (this) {
     is MetaSegment.Folder -> "folder $name"
     is MetaSegment.Branch -> if (worktree) "worktree branch $name" else "branch $name"
     is MetaSegment.Connection -> word.name.lowercase()
+    MetaSegment.NoProject -> "no project"
 }
 
 @Composable
@@ -168,6 +171,7 @@ private fun Segment(seg: MetaSegment) {
             },
             maxLines = 1,
         )
+        MetaSegment.NoProject -> IconText(Icons.Rounded.FolderOff, "No project", muted)
     }
 }
 
@@ -197,7 +201,34 @@ class ChatMenuModel(
     val branchLine: String? = null,
     /** Beads the chat claimed, closed ones included. */
     val beads: List<com.ryderdavid.hermes.data.chat.ChatBead> = emptyList(),
+    /** The chat's project lookup finished and found none: a "No project" detail row (chat-no-project-move). */
+    val noProject: Boolean = false,
+    /** Whether the chat belongs to a project, for "Move to another project…". */
+    val inProject: Boolean = false,
+    /** Opens the project picker; null when the chat cannot be moved (draft, no desktop gateway). */
+    val onMoveToProject: (() -> Unit)? = null,
 )
+
+/** The chat menu's detail rows: folder (or "No project"), branch, model, context. */
+private fun ChatMenuModel.detailRows(): List<Pair<ImageVector, String>> = listOfNotNull(
+    folderPath?.let { Icons.Rounded.Folder to it } ?: (Icons.Rounded.FolderOff to "No project").takeIf { noProject },
+    branchLine?.let { Icons.Rounded.AltRoute to it },
+    model?.let { Icons.Rounded.AutoAwesome to it },
+    contextLine?.let { Icons.Rounded.EditNote to it },
+)
+
+/** The chat menu's actions, in order; "Move to project…" follows Rename. */
+internal fun ChatMenuModel.actionItems(): List<Triple<String, ImageVector, () -> Unit>> = buildList {
+    add(Triple("New chat", Icons.Rounded.EditNote, onNewChat))
+    onRename?.let { add(Triple("Rename", Icons.Rounded.DriveFileRenameOutline, it)) }
+    onMoveToProject?.let {
+        add(Triple(if (inProject) "Move to another project…" else "Move to project…", Icons.AutoMirrored.Rounded.DriveFileMove, it))
+    }
+    add(Triple("Refresh", Icons.Rounded.Refresh, onRefresh))
+    onMapChat?.let { add(Triple("Map this chat", Icons.Rounded.AccountTree, it)) }
+    add(Triple("Share transcript", Icons.Rounded.Share, onShare))
+    add(Triple("Insert server file", Icons.Rounded.FolderOpen, onInsertFile))
+}
 
 /**
  * The chat mark at the trailing edge of the chat header: a 48dp button that opens the chat
@@ -636,12 +667,7 @@ private fun ChatMenuMorphPopup(
                                     modifier = Modifier.padding(top = 4.dp),
                                 )
                             }
-                            listOfNotNull(
-                                menu.folderPath?.let { Icons.Rounded.Folder to it },
-                                menu.branchLine?.let { Icons.Rounded.AltRoute to it },
-                                menu.model?.let { Icons.Rounded.AutoAwesome to it },
-                                menu.contextLine?.let { Icons.Rounded.EditNote to it },
-                            ).forEach { (icon, text) -> MenuDetailRow(icon, text) }
+                            menu.detailRows().forEach { (icon, text) -> MenuDetailRow(icon, text) }
                             menu.beads.forEach { bead ->
                                 MenuDetailRow(
                                     HermesIcons.Bead,
@@ -744,14 +770,7 @@ private fun MorphActionsCard(menu: ChatMenuModel, onOpenChange: (Boolean) -> Uni
         modifier = Modifier.testTag(ChatMenuActionsTag),
     ) {
         Column(Modifier.padding(4.dp)) {
-            val items = buildList {
-                add(Triple("New chat", Icons.Rounded.EditNote, menu.onNewChat))
-                menu.onRename?.let { add(Triple("Rename", Icons.Rounded.DriveFileRenameOutline, it)) }
-                add(Triple("Refresh", Icons.Rounded.Refresh, menu.onRefresh))
-                menu.onMapChat?.let { add(Triple("Map this chat", Icons.Rounded.AccountTree, it)) }
-                add(Triple("Share transcript", Icons.Rounded.Share, menu.onShare))
-                add(Triple("Insert server file", Icons.Rounded.FolderOpen, menu.onInsertFile))
-            }
+            val items = menu.actionItems()
             items.forEachIndexed { i, (label, icon, action) ->
                 DropdownMenuItem(
                     text = { Text(label) },
@@ -821,12 +840,7 @@ private fun ChatMenuContent(menu: ChatMenuModel, onOpenChange: (Boolean) -> Unit
         DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 2), modifier = Modifier.testTag(ChatMenuDetailsTag)) {
             Column(Modifier.widthIn(max = 320.dp).padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Text(menu.title, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                listOfNotNull(
-                    menu.folderPath?.let { Icons.Rounded.Folder to it },
-                    menu.branchLine?.let { Icons.Rounded.AltRoute to it },
-                    menu.model?.let { Icons.Rounded.AutoAwesome to it },
-                    menu.contextLine?.let { Icons.Rounded.EditNote to it },
-                ).forEach { (icon, text) -> MenuDetailRow(icon, text) }
+                menu.detailRows().forEach { (icon, text) -> MenuDetailRow(icon, text) }
                 menu.beads.forEach { bead ->
                     MenuDetailRow(
                         HermesIcons.Bead,
@@ -838,14 +852,7 @@ private fun ChatMenuContent(menu: ChatMenuModel, onOpenChange: (Boolean) -> Unit
         }
         Spacer(Modifier.size(6.dp))
         DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 2), modifier = Modifier.testTag(ChatMenuActionsTag)) {
-            val items = buildList {
-                add(Triple("New chat", Icons.Rounded.EditNote, menu.onNewChat))
-                menu.onRename?.let { add(Triple("Rename", Icons.Rounded.DriveFileRenameOutline, it)) }
-                add(Triple("Refresh", Icons.Rounded.Refresh, menu.onRefresh))
-                menu.onMapChat?.let { add(Triple("Map this chat", Icons.Rounded.AccountTree, it)) }
-                add(Triple("Share transcript", Icons.Rounded.Share, menu.onShare))
-                add(Triple("Insert server file", Icons.Rounded.FolderOpen, menu.onInsertFile))
-            }
+            val items = menu.actionItems()
             items.forEachIndexed { i, (label, icon, action) ->
                 DropdownMenuItem(
                     text = { Text(label) },
