@@ -36,4 +36,6 @@ data class Appearance(
     val pureBlack: Boolean = false,
     val textScale: Float = 1f,
     val homeComposerStyle: HomeComposerStyle = HomeComposerStyle.MorphingFab,
+    /** Names under the icons in the phone's bottom bar (and the rail); off = icons only, shorter bar. */
+    val showNavLabels: Boolean = true,
 )

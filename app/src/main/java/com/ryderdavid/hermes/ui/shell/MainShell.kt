@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -109,9 +110,9 @@ sealed interface LaunchRequest {
     data class OpenChat(val chatKey: String?, val sessionId: String?) : LaunchRequest
 }
 
-private data class Destination(val route: TopLevel, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
+internal data class Destination(val route: TopLevel, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
-private val destinations = listOf(
+internal val destinations = listOf(
     Destination(HomeRoute, "Home", FluentIcons.HomeRegular, FluentIcons.HomeFilled),
     Destination(ChatsRoute, "Chats", FluentIcons.ChatRegular, FluentIcons.ChatFilled),
     Destination(ProjectsRoute, "Projects", FluentIcons.FolderRegular, FluentIcons.FolderFilled),
@@ -234,6 +235,9 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
     val adaptiveInfo = currentWindowAdaptiveInfo()
     val compact = !adaptiveInfo.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val needsYou by workspace.needsYou.collectAsStateWithLifecycle()
+    val appSettings by com.ryderdavid.hermes.ui.util.LocalAppContainer.current.preferences.settings
+        .collectAsStateWithLifecycle(initialValue = com.ryderdavid.hermes.data.prefs.Settings())
+    val showNavLabels = appSettings.appearance.showNavLabels
     val launch by launchRequests.collectAsStateWithLifecycle()
 
     LaunchedEffect(launch) {
@@ -356,7 +360,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                     selected = d.route == current,
                     onClick = { onSelect(d) },
                     icon = { icon(d) },
-                    label = { Text(d.label) },
+                    label = if (showNavLabels) ({ Text(d.label) }) else null,
                     navigationSuiteType = type,
                 )
             }
@@ -517,33 +521,13 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
                             }
                         }
                         if (showNavRow) {
-                            NavigationBar(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .onSizeChanged { navRowPx = it.height },
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                tonalElevation = 0.dp,
-                            ) {
-                                val navItemColors = androidx.compose.material3.NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                destinations.forEach { d ->
-                                    val selected = d.route == current
-                                    NavigationBarItem(
-                                        selected = selected,
-                                        onClick = { onSelect(d) },
-                                        icon = { icon(d) },
-                                        label = { Text(d.label, maxLines = 1) },
-                                        alwaysShowLabel = true,
-                                        colors = navItemColors,
-                                        modifier = Modifier.semantics { contentDescription = d.label },
-                                    )
-                                }
-                            }
+                            HermesNavBar(
+                                current = current,
+                                showLabels = showNavLabels,
+                                icon = icon,
+                                onSelect = onSelect,
+                                modifier = Modifier.fillMaxWidth().onSizeChanged { navRowPx = it.height },
+                            )
                         }
                     }
                 }
@@ -558,5 +542,54 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
             onDismiss = { showQuickModels = false },
             title = "Model for the new chat",
         )
+    }
+}
+
+/** Bar height with no labels (Appearance > Show tab labels off); M3's default is 80dp. */
+internal val IconOnlyNavBarHeight = 64.dp
+
+/**
+ * The phone's bottom bar (hermes-app-1vt). With [showLabels] off every tab, the selected one too,
+ * is icon only and the bar is [IconOnlyNavBarHeight] tall instead of 80dp; each tab keeps its
+ * name as its content description for TalkBack. The system navigation inset is padded outside
+ * the fixed height, so the size reported through [modifier] includes it and the shell's content
+ * padding and scrim follow the shorter bar.
+ */
+@Composable
+internal fun HermesNavBar(
+    current: TopLevel,
+    showLabels: Boolean,
+    icon: @Composable (Destination) -> Unit,
+    onSelect: (Destination) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val container = MaterialTheme.colorScheme.surface
+    NavigationBar(
+        modifier = modifier
+            .background(container)
+            .windowInsetsPadding(androidx.compose.material3.NavigationBarDefaults.windowInsets)
+            .then(if (showLabels) Modifier else Modifier.height(IconOnlyNavBarHeight)),
+        containerColor = container,
+        tonalElevation = 0.dp,
+        windowInsets = WindowInsets(0, 0, 0, 0),
+    ) {
+        val navItemColors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+            selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+            indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        destinations.forEach { d ->
+            NavigationBarItem(
+                selected = d.route == current,
+                onClick = { onSelect(d) },
+                icon = { icon(d) },
+                label = if (showLabels) ({ Text(d.label, maxLines = 1) }) else null,
+                alwaysShowLabel = showLabels,
+                colors = navItemColors,
+                modifier = Modifier.semantics { contentDescription = d.label },
+            )
+        }
     }
 }
