@@ -151,10 +151,92 @@ class ChatJobsTest {
                 ChatJob("t_gone", null, null),
             ),
         )
-        assertEquals(listOf("Merged", "Running", "Blocked", "Closed"), views.map { it.statusLabel })
-        assertEquals(listOf("hermes-android", "default", "hermes-android", "default"), views.map { it.board })
+        // t_gone named no board: missing from the guessed one is not Closed, and gets no board.
+        assertEquals(listOf("Merged", "Running", "Blocked", null), views.map { it.statusLabel })
+        assertEquals(listOf("hermes-android", "default", "hermes-android", null), views.map { it.board })
         assertEquals("Made by kanban_create", views[2].title)
         assertEquals(listOf("hermes-android" to "t_3", "default" to "t_gone"), asked)
+    }
+
+    @Test fun aCardMissingFromAGuessedBoardIsUnknownWithNoBoardToOpen() = runBlocking {
+        val reader = ChatJobStatusReader(
+            devLoopRequests = { null },
+            kanbanTask = { _, _ -> throw HttpException(404, "no such task") },
+            defaultBoard = { "default" },
+        )
+        val view = reader.read(listOf(ChatJob("t_0ccbca75", "req_782853a012"))).single()
+        assertEquals(KanbanThreadStatus.Unknown, view.status)
+        assertNull(view.statusLabel)
+        assertNull(view.board)
+    }
+
+    @Test fun aCardMissingFromItsNamedBoardIsClosed() = runBlocking {
+        val reader = ChatJobStatusReader(
+            devLoopRequests = { null },
+            kanbanTask = { _, _ -> throw HttpException(404, "no such task") },
+            defaultBoard = { "default" },
+        )
+        val view = reader.read(listOf(ChatJob("t_1", "req_1", "hermes-android"))).single()
+        assertEquals(KanbanThreadStatus.Closed, view.status)
+        assertEquals("hermes-android", view.board)
+    }
+
+    @Test fun aCardWithNoNamedBoardIsFoundOnTheChatsProjectBoard() = runBlocking {
+        val asked = mutableListOf<String>()
+        val reader = ChatJobStatusReader(
+            devLoopRequests = { null },
+            kanbanTask = { board, id ->
+                asked += board
+                if (board != "hermes-android") throw HttpException(404, "no such task")
+                KanbanTask(id, "[hermes-app-hk3.1] Layer 1", "running")
+            },
+            defaultBoard = { "default" },
+            projectBoard = { "hermes-android" },
+        )
+        val view = reader.read(listOf(ChatJob("t_0ccbca75", "req_782853a012"))).single()
+        assertEquals(KanbanThreadStatus.Running, view.status)
+        assertEquals("hermes-android", view.board)
+        assertEquals("Layer 1", view.title)
+        assertEquals(listOf("hermes-android"), asked)
+        // Not on the project board, then the current board: the first that has it wins.
+        val onCurrent = ChatJobStatusReader(
+            devLoopRequests = { null },
+            kanbanTask = { board, id -> if (board == "default") KanbanTask(id, "T", "ready") else throw HttpException(404, "no") },
+            defaultBoard = { "default" },
+            projectBoard = { "hermes-android" },
+        ).read(listOf(ChatJob("t_2"))).single()
+        assertEquals(KanbanThreadStatus.Queued, onCurrent.status)
+        assertEquals("default", onCurrent.board)
+    }
+
+    @Test fun aFailedRequestsReadKeepsTheLastAnswerInsteadOfGuessing() = runBlocking {
+        var answer: List<DevRequest>? = listOf(DevRequest("req_1", null, null, listOf(card("t_1", "running"))))
+        val reader = ChatJobStatusReader(
+            devLoopRequests = { answer },
+            kanbanTask = { _, _ -> throw HttpException(404, "no such task") },
+            defaultBoard = { "default" },
+        )
+        val jobs = listOf(ChatJob("t_1", "req_1"))
+        assertEquals(KanbanThreadStatus.Running, reader.read(jobs).single().status)
+        answer = null
+        val again = reader.read(jobs).single()
+        assertEquals(KanbanThreadStatus.Running, again.status)
+        assertEquals("hermes-android", again.board)
+    }
+
+    @Test fun aDevRequestResultNamesEachCardsBoard() {
+        // dev-loop 0.5.8: every card carries its board (null for the current board).
+        val tool = ToolActivity(
+            id = "c1", name = "dev_request", state = ToolState.Done,
+            result = """{"ok": true, "request_id": "req_a7f9852351", "cards": [{"card": "t_b01a10cc", "target": "extension", "bead": "hermes-dev-loop-eob", "bead_reused": false, "board": null}, {"card": "t_8fcb09fd", "target": "app", "bead": "hermes-app-ybs", "bead_reused": true, "board": "hermes-android"}]}""",
+        )
+        assertEquals(
+            listOf(
+                ChatJob("t_b01a10cc", "req_a7f9852351", null, "hermes-dev-loop-eob"),
+                ChatJob("t_8fcb09fd", "req_a7f9852351", "hermes-android", "hermes-app-ybs"),
+            ),
+            ChatJobs.fromTool(tool),
+        )
     }
 
     @Test fun aFinishedDevLoopCardWithoutAResultTakesItsHandOffFromTheKanbanPlugin() = runBlocking {
