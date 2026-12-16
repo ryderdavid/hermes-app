@@ -34,6 +34,7 @@ class AppPreferences(private val context: Context) {
         val pureBlack = booleanPreferencesKey("pure_black")
         val textScale = floatPreferencesKey("text_scale")
         val homeComposerStyle = stringPreferencesKey("home_composer_style")
+        val showNavLabels = booleanPreferencesKey("show_nav_labels")
         val sendOnEnter = booleanPreferencesKey("send_on_enter")
         val showReasoning = booleanPreferencesKey("show_reasoning")
         val showToolActivity = booleanPreferencesKey("show_tool_activity")
@@ -56,6 +57,7 @@ class AppPreferences(private val context: Context) {
                 homeComposerStyle = p[Keys.homeComposerStyle]
                     ?.let { runCatching { HomeComposerStyle.valueOf(it) }.getOrNull() }
                     ?: HomeComposerStyle.MorphingFab,
+                showNavLabels = p[Keys.showNavLabels] ?: true,
             ),
             sendOnEnter = p[Keys.sendOnEnter] ?: false,
             showReasoning = p[Keys.showReasoning] ?: true,
@@ -73,6 +75,7 @@ class AppPreferences(private val context: Context) {
     suspend fun setPureBlack(value: Boolean) = edit { it[Keys.pureBlack] = value }
     suspend fun setTextScale(value: Float) = edit { it[Keys.textScale] = value }
     suspend fun setHomeComposerStyle(style: HomeComposerStyle) = edit { it[Keys.homeComposerStyle] = style.name }
+    suspend fun setShowNavLabels(value: Boolean) = edit { it[Keys.showNavLabels] = value }
     suspend fun setSendOnEnter(value: Boolean) = edit { it[Keys.sendOnEnter] = value }
     suspend fun setShowReasoning(value: Boolean) = edit { it[Keys.showReasoning] = value }
     suspend fun setShowToolActivity(value: Boolean) = edit { it[Keys.showToolActivity] = value }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
@@ -270,6 +271,19 @@ fun AppearanceScreen(onBack: () -> Unit) {
                             "Pure black", a.pureBlack, { v -> scope.launch { prefs.setPureBlack(v) } },
                             supporting = "Black backgrounds in dark theme, easier on OLED screens", icon = Icons.Rounded.DarkMode,
                         )
+                    }
+                }
+            }
+            item {
+                Column {
+                    SectionLabel("Navigation")
+                    ListGroup {
+                        item {
+                            SwitchRow(
+                                "Show tab labels", a.showNavLabels, { v -> scope.launch { prefs.setShowNavLabels(v) } },
+                                supporting = "Names under the icons in the bottom bar", icon = Icons.AutoMirrored.Rounded.Label,
+                            )
+                        }
                     }
                 }
             }
