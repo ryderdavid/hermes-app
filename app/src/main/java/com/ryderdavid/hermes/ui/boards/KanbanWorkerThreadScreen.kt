@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -187,27 +189,19 @@ fun KanbanWorkerThreadScreen(
     // Notifications take over the header's title pill (toast-in-title-pill).
     val toast = rememberHeaderToast(snackbar)
     androidx.compose.runtime.CompositionLocalProvider(LocalHeaderToastHost provides snackbar) {
+    // The header floats over the transcript like Chat's: the transcript scrolls under it and a
+    // HeaderScrim fades it out below the status bar (unify-frame-and-dock).
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val headerInset = com.ryderdavid.hermes.ui.components.floatingHeaderInset(statusTop)
     Scaffold(
-        topBar = {
-            WorkerThreadTopBar(
-                title = state.detail?.task?.title ?: route.title ?: route.taskId,
-                assignee = state.detail?.task?.assignee,
-                taskId = route.taskId,
-                running = state.running,
-                stopping = state.stopping,
-                onBack = onBack,
-                onStop = { confirmStop = true },
-                toast = toast,
-            )
-        },
         // The chat's own background.
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding()) {
+        Box(Modifier.fillMaxSize().padding(padding).imePadding()) {
             when {
-                state.loading && state.detail == null -> Box(Modifier.padding(bottom = composerArea)) { LoadingState() }
-                state.error != null && state.detail == null -> Box(Modifier.padding(bottom = composerArea)) {
+                state.loading && state.detail == null -> Box(Modifier.padding(top = headerInset, bottom = composerArea)) { LoadingState() }
+                state.error != null && state.detail == null -> Box(Modifier.padding(top = headerInset, bottom = composerArea)) {
                     MessageState(
                         Icons.Rounded.ErrorOutline,
                         "Couldn't load live worker",
@@ -224,25 +218,27 @@ fun KanbanWorkerThreadScreen(
                     density = client.chatDensity,
                     showMetadata = client.showMessageMetadata,
                     bottomPadding = chatListBottomPaddingDp(composerArea.value).dp,
+                    topPadding = headerInset + 8.dp,
                     modifier = Modifier.nestedScroll(foldOnScroll),
                 )
             }
-            // The chat's bottom fade, raised to cover the steer hint so the transcript never
-            // shows through its text: it fades in above the hint and is solid behind it.
-            val fadeHeight = composerArea + 20.dp
-            val solidFrom = if (fadeHeight.value > 0f) (28.dp / fadeHeight).coerceIn(0.05f, 0.6f) else 0.6f
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(fadeHeight)
-                    .background(
-                        Brush.verticalGradient(
-                            0f to surface.copy(alpha = 0f),
-                            solidFrom to surface,
-                            1f to surface,
-                        ),
-                    ),
+            com.ryderdavid.hermes.ui.components.HeaderScrim(statusTop) { 1f }
+            WorkerThreadTopBar(
+                title = state.detail?.task?.title ?: route.title ?: route.taskId,
+                assignee = state.detail?.task?.assignee,
+                taskId = route.taskId,
+                running = state.running,
+                stopping = state.stopping,
+                onBack = onBack,
+                onStop = { confirmStop = true },
+                toast = toast,
+            )
+            // The shared bottom fade. The steer hint sits above the chat box, so the whole steer
+            // column is solid (the transcript never shows through the hint's text) and the fade
+            // rises above it, overlapping the column's top padding.
+            com.ryderdavid.hermes.ui.components.BottomFade(
+                solid = (composerArea - 8.dp).coerceAtLeast(0.dp),
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
             Column(
                 Modifier
@@ -320,7 +316,7 @@ fun KanbanWorkerThreadScreen(
  * Back circular button on the left, centered live Title Pill, Stop circular button on the right.
  */
 @Composable
-private fun WorkerThreadTopBar(
+internal fun WorkerThreadTopBar(
     title: String,
     assignee: String?,
     taskId: String,
@@ -334,32 +330,37 @@ private fun WorkerThreadTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(start = 12.dp, end = 12.dp, top = com.ryderdavid.hermes.ui.components.HeaderPillTopGap),
     ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        IconButton(
-            onClick = onBack,
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            ),
-            modifier = Modifier.size(44.dp).headerToastSide(toast, HeaderEdge.Start),
+        val pill = com.ryderdavid.hermes.ui.components.HeaderPillHeight
+        Surface(
+            shape = CircleShape,
+            color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
+            border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
+            modifier = Modifier.size(pill).headerToastSide(toast, HeaderEdge.Start),
         ) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+            }
         }
 
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
             contentColor = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
+            shadowElevation = com.ryderdavid.hermes.ui.components.floatingChromeShadow(),
+            border = com.ryderdavid.hermes.ui.components.floatingChromeBorder(),
+            modifier = Modifier.weight(1f).height(pill),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp).headerToastTitle(toast),
+                modifier = Modifier.padding(horizontal = 14.dp).headerToastTitle(toast),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
@@ -391,10 +392,10 @@ private fun WorkerThreadTopBar(
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                disabledContainerColor = com.ryderdavid.hermes.ui.components.floatingChromeColor(),
                 disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
             ),
-            modifier = Modifier.size(44.dp).headerToastSide(toast, HeaderEdge.End),
+            modifier = Modifier.size(pill).headerToastSide(toast, HeaderEdge.End),
         ) {
             if (stopping) {
                 LoadingIndicator(Modifier.size(18.dp))
@@ -419,6 +420,7 @@ private fun WorkerThreadTranscript(
     density: ChatDensity,
     showMetadata: Boolean,
     bottomPadding: androidx.compose.ui.unit.Dp,
+    topPadding: androidx.compose.ui.unit.Dp = 8.dp,
     modifier: Modifier = Modifier,
 ) {
     // A reply with no text (and no reasoning) is never drawn: the working line covers it.
@@ -450,7 +452,7 @@ private fun WorkerThreadTranscript(
     LazyColumn(
         state = listState,
         reverseLayout = true,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(if (density == ChatDensity.Compact) 6.dp else 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier.fillMaxSize(),

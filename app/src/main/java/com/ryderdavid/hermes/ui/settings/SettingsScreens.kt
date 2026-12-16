@@ -123,7 +123,7 @@ fun SettingsScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
     HermesScaffold(title = "Settings", onBack = onBack) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp).belowHeader(),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp).belowHeader(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             item {
@@ -209,7 +209,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
     HermesScaffold(title = "Appearance", onBack = onBack) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp).belowHeader(),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp).belowHeader(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             item { PreviewCard() }
@@ -289,27 +289,6 @@ fun AppearanceScreen(onBack: () -> Unit) {
             }
             item {
                 Column {
-                    SectionLabel("Home composer")
-                    Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween), modifier = Modifier.fillMaxWidth()) {
-                        val styles = listOf(
-                            com.ryderdavid.hermes.data.prefs.HomeComposerStyle.MorphingFab to "Floating button",
-                            com.ryderdavid.hermes.data.prefs.HomeComposerStyle.Stacked to "Stacked bar",
-                        )
-                        styles.forEachIndexed { i, (style, label) ->
-                            ToggleButton(
-                                checked = a.homeComposerStyle == style,
-                                onCheckedChange = { scope.launch { prefs.setHomeComposerStyle(style) } },
-                                shapes = if (i == 0) ButtonGroupDefaults.connectedLeadingButtonShapes() else ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
-                            ) {
-                                Text(label)
-                            }
-                        }
-                    }
-                }
-            }
-            item {
-                Column {
                     SectionLabel("Text size")
                     var scale by remember(a.textScale) { mutableFloatStateOf(a.textScale) }
                     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.extraLarge) {
@@ -381,7 +360,7 @@ fun AboutScreen(onBack: () -> Unit) {
     HermesScaffold(title = "About", onBack = onBack) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp).belowHeader(),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp).belowHeader(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             item {

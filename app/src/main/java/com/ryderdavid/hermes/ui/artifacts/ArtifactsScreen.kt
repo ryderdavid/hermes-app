@@ -203,7 +203,7 @@ fun ArtifactsScreen(onNavigate: (NavKey) -> Unit) {
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp).belowHeader(),
+                contentPadding = PaddingValues(top = 8.dp).belowHeader(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "filters") {

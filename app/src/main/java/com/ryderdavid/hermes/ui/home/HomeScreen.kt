@@ -38,7 +38,6 @@ import com.ryderdavid.hermes.ui.chat.Composer
 import com.ryderdavid.hermes.ui.chat.RequestCard
 import com.ryderdavid.hermes.ui.components.LocalBottomBarInset
 import com.ryderdavid.hermes.ui.components.ReadableWidth
-import com.ryderdavid.hermes.ui.components.SoftEdge
 import com.ryderdavid.hermes.ui.extensions.LocalExtensions
 import com.ryderdavid.hermes.ui.extensions.StartersSheet
 import com.ryderdavid.hermes.ui.extensions.extensionIcon
@@ -170,12 +169,9 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
         if (running.isEmpty() && hadRunning) vm.refresh()
         hadRunning = running.isNotEmpty()
     }
-    var text by com.ryderdavid.hermes.ui.components.rememberPersistedDraft(
-        com.ryderdavid.hermes.data.chat.Drafts.key(workspace.connection.id, "home"),
-    )
-    var composerFolded by rememberSaveable { mutableStateOf(true) }
-    var visualMode by rememberSaveable { mutableStateOf(true) }
-    var listening by remember { mutableStateOf(false) }
+    // Home's chat box is the shell's (unify-frame-and-dock): null on rail layouts, where Home
+    // keeps its own New chat button.
+    val shellComposer = com.ryderdavid.hermes.ui.shell.LocalShellComposer.current
     var startersOpen by remember { mutableStateOf(false) }
     var starterForm by remember { mutableStateOf<StarterEntry?>(null) }
     val pluginApi = com.ryderdavid.hermes.ui.pluginui.rememberPluginUiApi()
@@ -202,26 +198,29 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
         }
         recentVisuals = combined
     }
-    // The model for the next chat started here; null is the gateway's default. It applies to one chat.
-    var model by remember(workspace.connection.id) { mutableStateOf<ModelOption?>(null) }
-    var models by remember(workspace.connection.id) { mutableStateOf(com.ryderdavid.hermes.ui.chat.ModelsState()) }
-    var showModels by remember { mutableStateOf(false) }
     LaunchedEffect(workspace) {
         workspace.loadDefaultModel()
         workspace.loadSubscriptionUsage()
     }
-    val defaultModel by workspace.defaultModel.collectAsStateWithLifecycle()
-    val subscriptionUsage by workspace.subscriptionUsage.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
+    // The chat box's Starters button asks for the sheet; Home owns it.
+    LaunchedEffect(shellComposer?.startersRequested) {
+        if (shellComposer?.startersRequested == true) {
+            shellComposer.startersRequested = false
+            starterForm = null
+            startersOpen = true
+        }
+    }
     // A new chat that sends [prompt] as it opens, or holds it in its chat box to edit.
     val start: (String, Boolean) -> Unit = { prompt, send ->
-        val outgoing = if (send) VisualModePrompt.apply(prompt, visualMode) else prompt
-        // The model picked here goes with the new chat either way: sent at once, or held to edit.
+        val model = shellComposer?.model
+        val outgoing = if (send) VisualModePrompt.apply(prompt, shellComposer?.visualMode ?: true) else prompt
+        // The model picked in the box goes with the new chat either way: sent at once, or held to edit.
         onNavigate(
             if (send) ChatRoute(kickoff = Kickoffs.put(outgoing, model))
             else ChatRoute(prefill = outgoing, kickoff = model?.let { Kickoffs.put("", it, send = false) }),
         )
-        model = null
+        shellComposer?.model = null
     }
     val useStarter: (StarterEntry) -> Unit = { e ->
         if (e.starter.fields.isEmpty()) start(e.plainPrompt(), e.starter.send) else {
@@ -241,20 +240,18 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
             TooltipIconButton(FluentIcons.Search, "Search chats", { onNavigate(SearchRoute) })
         },
     ) { padding ->
-        val settings by com.ryderdavid.hermes.ui.util.LocalAppContainer.current.preferences.settings.collectAsStateWithLifecycle(initialValue = com.ryderdavid.hermes.data.prefs.Settings())
-        val useMorphingFab = settings.appearance.homeComposerStyle == com.ryderdavid.hermes.data.prefs.HomeComposerStyle.MorphingFab
-        val bottomBar = LocalBottomBarInset.current
-        val ime = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-        var composerHeight by remember { mutableIntStateOf(0) }
-        val composerSpace = with(LocalDensity.current) { composerHeight.toDp() }
-        val showComposerBox = !useMorphingFab || !composerFolded || text.text.isNotEmpty() || listening
         Box(Modifier.fillMaxSize().padding(padding)) {
             LoadContent(state, vm::refresh) { sessions ->
                 LazyColumn(
                     Modifier.fillMaxSize().pointerInput(Unit) {
-                        detectTapGestures { if (!composerFolded) { composerFolded = true; focus.clearFocus() } }
+                        detectTapGestures {
+                            if (shellComposer != null && !shellComposer.folded) {
+                                shellComposer.folded = true
+                                focus.clearFocus()
+                            }
+                        }
                     },
-                    contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomBar + composerSpace + 16.dp).belowHeader(),
+                    contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp).belowHeader(),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -355,8 +352,8 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                         KnowledgeStartersSection(
                             modifier = column,
                             onPick = { starter ->
-                                text = TextFieldValue(starter.prefill, androidx.compose.ui.text.TextRange(starter.prefill.length))
-                                composerFolded = false
+                                if (shellComposer != null) shellComposer.prefill(starter.prefill)
+                                else onNavigate(ChatRoute(prefill = starter.prefill))
                             },
                         )
                     }
@@ -399,104 +396,21 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     }
                 }
             }
-            // The launcher: either a morphing New Chat FAB (default) or a stacked floating
-            // composer bar, selectable in Settings > Appearance.
-            if (showComposerBox) {
-                SoftEdge(solid = maxOf(bottomBar, ime) + composerSpace * 0.5f, fromTop = false, modifier = Modifier.align(Alignment.BottomCenter))
-            }
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, bottom = maxOf(bottomBar, ime) + 8.dp)
-                    .onSizeChanged { composerHeight = it.height },
-                contentAlignment = if (showComposerBox) Alignment.Center else Alignment.BottomEnd,
-            ) {
-                androidx.compose.animation.AnimatedContent(
-                    targetState = showComposerBox,
-                    transitionSpec = {
-                        (androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.88f)) togetherWith
-                            (androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.88f))
-                    },
-                    label = "home-composer-morph",
-                ) { expanded ->
-                    if (!expanded) {
-                        if (!com.ryderdavid.hermes.ui.components.LocalHasFloatingBottomBar.current) {
-                            androidx.compose.material3.FloatingActionButton(
-                                onClick = { composerFolded = false },
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.padding(end = 4.dp, bottom = 2.dp),
-                            ) {
-                                Icon(FluentIcons.ChatAddFilled, contentDescription = "Start a new chat")
-                            }
-                        }
-                    } else {
-                        Composer(
-                            text = text,
-                            onTextChange = { text = it },
-                            attachments = emptyList(),
-                            attaching = false,
-                            running = false,
-                            canSend = text.text.isNotBlank(),
-                            sendOnEnter = false,
-                            modelLabel = com.ryderdavid.hermes.data.models.ModelPicker.pillLabel(model, com.ryderdavid.hermes.data.models.ModelPicker.defaultName(defaultModel, models.providers)),
-                            modelProvider = com.ryderdavid.hermes.data.models.ModelPicker.pillProvider(model, defaultModel),
-                            subscriptionUsage = subscriptionUsage?.forProvider(com.ryderdavid.hermes.data.models.ModelPicker.pillProvider(model, defaultModel)),
-                            onSend = {
-                                val prompt = text.text.trim()
-                                if (prompt.isNotEmpty()) {
-                                    haptics.confirm()
-                                    text = TextFieldValue()
-                                    composerFolded = true
-                                    focus.clearFocus()
-                                    start(prompt, true)
-                                }
-                            },
-                            onStop = {},
-                            onPickImages = {},
-                            onPickFiles = {},
-                            onRemoveAttachment = {},
-                            onOpenModels = {
-                                showModels = true
-                                if (models.providers.isEmpty() && !models.loading) {
-                                    models = com.ryderdavid.hermes.ui.chat.ModelsState(loading = true)
-                                    scope.launch {
-                                        models = try {
-                                            com.ryderdavid.hermes.ui.chat.ModelsState(providers = workspace.modelProviders())
-                                        } catch (e: Throwable) {
-                                            if (e is kotlinx.coroutines.CancellationException) throw e
-                                            com.ryderdavid.hermes.ui.chat.ModelsState(error = e.friendlyMessage())
-                                        }
-                                    }
-                                }
-                            },
-                            listening = listening,
-                            folded = composerFolded,
-                            onUnfold = { composerFolded = false },
-                            // The mic is hidden for now (project-chat-autopilot): the owner has another
-                            // plan for voice. DictationButton stays; it just is not passed here.
-                            onOpenStarters = if (starters.isNotEmpty()) { { starterForm = null; startersOpen = true } } else null,
-                            launcher = true,
-                            placeholder = "Ask anything or look something up…",
-                            visualMode = visualMode,
-                            onToggleVisualMode = { visualMode = !visualMode },
-                            modifier = Modifier.widthIn(max = ReadableWidth.dp),
-                        )
-                    }
+            // Rail layouts: no dock, so Home keeps its own New chat button.
+            if (shellComposer == null && !com.ryderdavid.hermes.ui.components.LocalHasFloatingBottomBar.current) {
+                androidx.compose.material3.FloatingActionButton(
+                    onClick = { onNavigate(ChatRoute()) },
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = LocalBottomBarInset.current + 16.dp),
+                ) {
+                    Icon(FluentIcons.ChatAddFilled, contentDescription = "Start a new chat")
                 }
             }
         }
-    }
-    if (showModels) {
-        com.ryderdavid.hermes.ui.chat.ModelSheet(
-            state = models,
-            selected = model,
-            onSelect = { model = it; showModels = false },
-            onDismiss = { showModels = false },
-            title = "Model for the new chat",
-        )
     }
     if (startersOpen) {
         StartersSheet(

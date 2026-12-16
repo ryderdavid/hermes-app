@@ -63,3 +63,15 @@ One release. No data migration: the removed preference key is simply not read. R
 ## Open Questions
 
 None blocking. Whether to archive the six older bottom-bar changes is left to the owner.
+
+## Implementation notes (t_0ccbca75)
+
+- 3.4: `LocalHasFloatingBottomBar` stays as the one switch between the shell's dock (phones) and a screen's own launcher (rail layouts), which the constraints keep. `LocalNewProjectAction` stays: the New project dialog's state lives in `ProjectsScreen`, so the shell cannot open it without the callback. No screen re-creates dock content on phones any more.
+- Home on a rail layout: its own button opens a new chat, and a Knowledge work card opens a new chat pre-filled with its text (the shell's chat box, which those used before, is not on a rail).
+- The shell's chat box on Home gains the attach button Chats has (Home's own box passed no-op attach handlers).
+- 4.5, checked on RFCX40K712T (3-button navigation) against main @ 070e259 first: Cron edit, Server edit and the file preview's action row each showed one extra navigation-bar height (~48dp); all three are fixed by the frames no longer padding the system bottom inset. Thread's reply bar was not reproduced (no thread on the test server); it gets the same fix through the same mechanism. Gemini settings' keyboard case was not reproduced (the Gemini row only shows on a server with Gemini routes), so it is left unchanged.
+- Keyboard: screens with fields keep their one `imePadding()`; with the frame no longer padding the system inset there is no second application. `Modifier.aboveBottomChrome()` (forms) drops the part of the bottom chrome the open keyboard covers, the `keyboardOverlap` rule. A frame-wide `imePadding()` was not added: MindMap and the Kanban card read the raw keyboard inset and would double it.
+- `HermesScaffold(ownsBottomEdge = true)` is for screens whose own bar sits at the bottom edge (Thread's reply bar, the file preview's action row, MindMap's toolbar): no frame fade over the bar and no bottom chrome reported to the content. Thread's list fades into its reply bar through `BottomFade(solid = 0.dp)`.
+- The worker thread's fade is solid behind the whole steer column (the steer hint sits above the chat box) and rises 28dp above it, as before; the chat-box curve would have let the transcript show through the hint.
+- Search (raw M3 `Scaffold`, its search bar kept) runs its results to the bottom and draws the shared fade over the system navigation area.
+- Evidence board: https://mac-studio.tail1ed0e3.ts.net:8790/r/layer-1-evidence-one-bottom-795629a1daa812e7

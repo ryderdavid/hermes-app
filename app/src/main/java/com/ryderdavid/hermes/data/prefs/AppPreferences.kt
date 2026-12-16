@@ -33,7 +33,6 @@ class AppPreferences(private val context: Context) {
         val colorSource = stringPreferencesKey("color_source")
         val pureBlack = booleanPreferencesKey("pure_black")
         val textScale = floatPreferencesKey("text_scale")
-        val homeComposerStyle = stringPreferencesKey("home_composer_style")
         val showNavLabels = booleanPreferencesKey("show_nav_labels")
         val sendOnEnter = booleanPreferencesKey("send_on_enter")
         val showReasoning = booleanPreferencesKey("show_reasoning")
@@ -54,9 +53,6 @@ class AppPreferences(private val context: Context) {
                 colorSource = ColorSource.fromStorage(p[Keys.colorSource]),
                 pureBlack = p[Keys.pureBlack] ?: false,
                 textScale = (p[Keys.textScale] ?: 1f).coerceIn(0.85f, 1.3f),
-                homeComposerStyle = p[Keys.homeComposerStyle]
-                    ?.let { runCatching { HomeComposerStyle.valueOf(it) }.getOrNull() }
-                    ?: HomeComposerStyle.MorphingFab,
                 showNavLabels = p[Keys.showNavLabels] ?: true,
             ),
             sendOnEnter = p[Keys.sendOnEnter] ?: false,
@@ -74,7 +70,6 @@ class AppPreferences(private val context: Context) {
     suspend fun setColorSource(source: ColorSource) = edit { it[Keys.colorSource] = source.storageValue }
     suspend fun setPureBlack(value: Boolean) = edit { it[Keys.pureBlack] = value }
     suspend fun setTextScale(value: Float) = edit { it[Keys.textScale] = value }
-    suspend fun setHomeComposerStyle(style: HomeComposerStyle) = edit { it[Keys.homeComposerStyle] = style.name }
     suspend fun setShowNavLabels(value: Boolean) = edit { it[Keys.showNavLabels] = value }
     suspend fun setSendOnEnter(value: Boolean) = edit { it[Keys.sendOnEnter] = value }
     suspend fun setShowReasoning(value: Boolean) = edit { it[Keys.showReasoning] = value }

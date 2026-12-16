@@ -100,7 +100,7 @@ fun IntelligenceScreen(onBack: () -> Unit) {
             )
             true -> LazyColumn(
                 Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp).belowHeader(),
+                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp).belowHeader(),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 item {

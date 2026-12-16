@@ -92,69 +92,74 @@ fun ThreadScreen(route: ThreadRoute, onBack: () -> Unit) {
         onBack = onBack,
         snackbarHostState = snackbar,
         collapsible = false,
+        ownsBottomEdge = true,
         actions = {
             if (t?.state?.isLive == true) TooltipIconButton(Icons.Rounded.Stop, "Stop thread", vm::stop)
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
-            LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(16.dp).belowHeader(),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                val m = Modifier.widthIn(max = ReadableWidth.dp).fillMaxWidth()
-                if (t != null) {
-                    item(key = "status") { StatusPanel(t, now, threadsState?.queuePositions?.get(t.id), m) }
-                    val question = t.pendingQuestion
-                    if (question != null && controller != null && threadsState != null) {
-                        item(key = "question-${question.questionId}") {
-                            ThreadMessageCard(
-                                ThreadMessageAnnotation(
-                                    messageId = question.questionId,
-                                    kind = ThreadMessageKind.Question,
-                                    text = question.text,
-                                    subagentId = t.id,
-                                    goal = t.displayTitle,
-                                    questionId = question.questionId,
-                                    options = question.options,
-                                ),
-                                threadsState,
-                                ThreadCardActions(
-                                    controller = controller,
-                                    openThread = {},
-                                    canOpenThread = false,
-                                    sendPrompt = { prompt -> workspace.chatByKey(route.chatKey)?.send(prompt) },
-                                    notify = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
-                                ),
-                                m,
-                            )
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp).belowHeader(),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val m = Modifier.widthIn(max = ReadableWidth.dp).fillMaxWidth()
+                    if (t != null) {
+                        item(key = "status") { StatusPanel(t, now, threadsState?.queuePositions?.get(t.id), m) }
+                        val question = t.pendingQuestion
+                        if (question != null && controller != null && threadsState != null) {
+                            item(key = "question-${question.questionId}") {
+                                ThreadMessageCard(
+                                    ThreadMessageAnnotation(
+                                        messageId = question.questionId,
+                                        kind = ThreadMessageKind.Question,
+                                        text = question.text,
+                                        subagentId = t.id,
+                                        goal = t.displayTitle,
+                                        questionId = question.questionId,
+                                        options = question.options,
+                                    ),
+                                    threadsState,
+                                    ThreadCardActions(
+                                        controller = controller,
+                                        openThread = {},
+                                        canOpenThread = false,
+                                        sendPrompt = { prompt -> workspace.chatByKey(route.chatKey)?.send(prompt) },
+                                        notify = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
+                                    ),
+                                    m,
+                                )
+                            }
+                        }
+                        if (t.goal.isNotBlank()) item(key = "task") { TaskDisclosure(t.goal, m) }
+                    }
+                    when (val b = body) {
+                        ThreadBody.Loading -> item(key = "loading") { Box(m.padding(24.dp), contentAlignment = Alignment.Center) { LoadingIndicator() } }
+                        is ThreadBody.Unavailable -> item(key = "unavailable") {
+                            Text(b.reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = m.padding(8.dp))
+                        }
+                        is ThreadBody.Items -> items(b.items, key = { it.key }) { item ->
+                            when (item) {
+                                is TranscriptItem.Message -> if (item.role == ChatRole.User) UserMessage(item, m) else AssistantMessage(
+                                    item, showReasoning = true, modifier = m,
+                                    recoveredEdits = if (com.ryderdavid.hermes.data.chat.FileMutationNotices.mayContain(item.text)) {
+                                        remember(b.items) { com.ryderdavid.hermes.data.chat.FileMutationNotices.recoveries(b.items) }[item.key].orEmpty()
+                                    } else emptySet(),
+                                )
+                                is TranscriptItem.Tools -> ToolGroup(item, m)
+                                is TranscriptItem.Notice -> NoticeRow(item, m)
+                                else -> Unit
+                            }
                         }
                     }
-                    if (t.goal.isNotBlank()) item(key = "task") { TaskDisclosure(t.goal, m) }
-                }
-                when (val b = body) {
-                    ThreadBody.Loading -> item(key = "loading") { Box(m.padding(24.dp), contentAlignment = Alignment.Center) { LoadingIndicator() } }
-                    is ThreadBody.Unavailable -> item(key = "unavailable") {
-                        Text(b.reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = m.padding(8.dp))
-                    }
-                    is ThreadBody.Items -> items(b.items, key = { it.key }) { item ->
-                        when (item) {
-                            is TranscriptItem.Message -> if (item.role == ChatRole.User) UserMessage(item, m) else AssistantMessage(
-                                item, showReasoning = true, modifier = m,
-                                recoveredEdits = if (com.ryderdavid.hermes.data.chat.FileMutationNotices.mayContain(item.text)) {
-                                    remember(b.items) { com.ryderdavid.hermes.data.chat.FileMutationNotices.recoveries(b.items) }[item.key].orEmpty()
-                                } else emptySet(),
-                            )
-                            is TranscriptItem.Tools -> ToolGroup(item, m)
-                            is TranscriptItem.Notice -> NoticeRow(item, m)
-                            else -> Unit
-                        }
+                    if (t == null && controller != null) {
+                        item(key = "gone") { MessageState(Icons.Rounded.Stop, "Thread not found", body = "The chat no longer lists this thread.") }
                     }
                 }
-                if (t == null && controller != null) {
-                    item(key = "gone") { MessageState(Icons.Rounded.Stop, "Thread not found", body = "The chat no longer lists this thread.") }
-                }
+                // The list fades into the reply bar (the shared bottom fade, nothing solid under it).
+                com.ryderdavid.hermes.ui.components.BottomFade(solid = 0.dp, modifier = Modifier.align(Alignment.BottomCenter))
             }
             if (t != null && controller != null && threadsState != null) {
                 val support = threadsState.support

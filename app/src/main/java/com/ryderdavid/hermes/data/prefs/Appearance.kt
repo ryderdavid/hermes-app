@@ -2,9 +2,6 @@ package com.ryderdavid.hermes.data.prefs
 
 enum class ThemeMode { System, Light, Dark }
 
-/** How the Home screen's quick-chat composer sits with the floating bottom navigation pill. */
-enum class HomeComposerStyle { MorphingFab, Stacked }
-
 /** Where the color scheme comes from. Stored as `system`, `hermesGold` or `seed:<argb hex>`. */
 sealed interface ColorSource {
     data object System : ColorSource
@@ -35,7 +32,6 @@ data class Appearance(
     val colorSource: ColorSource = ColorSource.System,
     val pureBlack: Boolean = false,
     val textScale: Float = 1f,
-    val homeComposerStyle: HomeComposerStyle = HomeComposerStyle.MorphingFab,
     /** Names under the icons in the phone's bottom bar (and the rail); off = icons only, shorter bar. */
     val showNavLabels: Boolean = true,
 )

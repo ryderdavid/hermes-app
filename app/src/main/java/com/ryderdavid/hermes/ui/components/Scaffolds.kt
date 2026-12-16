@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
@@ -33,7 +35,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -88,24 +89,21 @@ import kotlin.math.roundToInt
 val LocalHeaderInset = compositionLocalOf { 0.dp }
 
 /**
- * How far a bottom navigation bar (plus the system navigation area under it) reaches up
- * the screen on top-level pages; lists add it to their bottom padding ([belowHeader]) so
- * their last item scrolls clear of the bar. Zero on pushed pages.
+ * How far the shell's bottom chrome (tab bar, chat box or action button, plus the system
+ * navigation area under it) reaches up the screen; lists add it to their bottom padding
+ * ([belowHeader]) so their last item scrolls clear of it.
  */
 val LocalBottomBarInset = compositionLocalOf { 0.dp }
 
-/** True when MainShell is rendering the floating bottom bubble bar (phone layout). */
+/** True when MainShell draws a bottom dock (phone layout), so a screen must not draw its own launcher. */
 val LocalHasFloatingBottomBar = compositionLocalOf { false }
 
-/** Registers a callback for the adjacent New Project FAB on the Projects tab. */
+/** Registers a callback for the shell's New project button on the Projects tab. */
 val LocalNewProjectAction = compositionLocalOf<(() -> Unit) -> Unit> { {} }
 
-/** Registers a top-level screen's FAB to dock beside the floating bubble bar. */
-val LocalTopLevelFabHost = compositionLocalOf<((@Composable () -> Unit)?) -> Unit> { {} }
-
 /**
- * Concave edge-dissolve alpha stops for [HeaderScrim], matching [SoftEdge]'s tight
- * falloff so scrolling content stays crisp right up to the header pill edge.
+ * Concave edge-dissolve alpha stops for [HeaderScrim]: a tight falloff so scrolling content
+ * stays crisp right up to the header pill edge.
  */
 fun headerScrimAlphaStops(solidDp: Float, fadeDp: Float, isDark: Boolean): List<Pair<Float, Float>> {
     val total = solidDp + fadeDp
@@ -119,13 +117,6 @@ fun headerScrimAlphaStops(solidDp: Float, fadeDp: Float, isDark: Boolean): List<
         1f to 0f,
     )
 }
-
-/** Where a soft edge starts: 45% surface in light theme, 30% in dark (a dark fade over lighter cards reads as a shadow). */
-@Composable
-fun softEdgeAlpha(): Float = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) 0.30f else 0.45f
-
-/** Length of the soft edge below a bar or above the navigation bar. */
-val SoftEdgeLength = 10.dp
 
 /**
  * Shared floating-chrome tokens for pills, composers, and scroll-to-bottom buttons.
@@ -152,36 +143,27 @@ fun floatingChromeBorder(): BorderStroke =
         ),
     )
 
+/** The gap between a list's last item and whatever sits over the bottom of the screen. */
+val ListEndGap = 24.dp
+
 /**
- * A surface-coloured band that is solid for [solid] and then falls off smoothly over
- * [SoftEdgeLength]. [fromTop] draws it hanging from the top edge; otherwise it rises
- * from the bottom edge.
+ * How far the frame's floating action button reaches up from the bottom chrome: its measured
+ * height plus the 16dp it floats above the chrome; zero without a button.
+ */
+val LocalFabClearance = compositionLocalOf { 0.dp }
+
+/**
+ * The bottom padding that ends content clear of everything over the bottom of the screen: the
+ * shell's dock or the system navigation area ([LocalBottomBarInset]), the action button
+ * ([LocalFabClearance]) and one [ListEndGap]. Screens never pass guessed sizes for this.
  */
 @Composable
-fun SoftEdge(solid: Dp, fromTop: Boolean, modifier: Modifier = Modifier) {
-    val surface = MaterialTheme.colorScheme.surface
-    val isDark = surface.luminance() < 0.5f
-    val total = solid + SoftEdgeLength
-    val stop = if (total.value > 0f) solid / total else 0f
-    val mid = (stop + 1f) * 0.5f
-    // Concave falloff: drops quickly near the bar edge (stronger in dark mode where a
-    // dark scrim over lighter cards reads heavier and otherwise darkens content too early).
-    val midAlpha = if (isDark) 0.22f else 0.38f
-    val stops = arrayOf(
-        0f to surface,
-        stop to surface,
-        mid to surface.copy(alpha = midAlpha),
-        1f to surface.copy(alpha = 0f),
-    )
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(total)
-            .background(if (fromTop) Brush.verticalGradient(*stops) else Brush.verticalGradient(*stops, startY = Float.POSITIVE_INFINITY, endY = 0f)),
-    )
-}
+fun bottomChromePadding(): Dp = LocalBottomBarInset.current + LocalFabClearance.current + ListEndGap
 
-/** These content paddings with the floating header's height added to the top. */
+/**
+ * These content paddings with the floating header's height added to the top and
+ * [bottomChromePadding] to the bottom. Pass only item-specific extras.
+ */
 @Composable
 fun PaddingValues.belowHeader(): PaddingValues {
     val dir = LocalLayoutDirection.current
@@ -189,8 +171,44 @@ fun PaddingValues.belowHeader(): PaddingValues {
         start = calculateStartPadding(dir),
         top = calculateTopPadding() + LocalHeaderInset.current,
         end = calculateEndPadding(dir),
-        bottom = calculateBottomPadding() + LocalBottomBarInset.current,
+        bottom = calculateBottomPadding() + bottomChromePadding(),
     )
+}
+
+/** These content paddings with [bottomChromePadding] added to the bottom (content already below the header). */
+@Composable
+fun PaddingValues.aboveBottomChrome(): PaddingValues {
+    val dir = LocalLayoutDirection.current
+    return PaddingValues(
+        start = calculateStartPadding(dir),
+        top = calculateTopPadding(),
+        end = calculateEndPadding(dir),
+        bottom = calculateBottomPadding() + bottomChromePadding(),
+    )
+}
+
+/**
+ * Bottom padding of [bottomChromePadding], for scrolling forms built with a Column that pads
+ * itself for the keyboard (`imePadding()`): the part of the bottom chrome the open keyboard
+ * already covers is not added again (the same rule as `keyboardOverlap`).
+ */
+@Suppress("ModifierFactoryExtensionFunction", "ComposableModifierFactory")
+@Composable
+fun Modifier.aboveBottomChrome(): Modifier {
+    val ime = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val chrome = (LocalBottomBarInset.current - ime).coerceAtLeast(0.dp)
+    return padding(bottom = chrome + LocalFabClearance.current + ListEndGap)
+}
+
+/** The frame's action button, lifted above the bottom chrome; reports its height as [LocalFabClearance]. */
+@Composable
+private fun FrameFab(bottom: Dp, onClearance: (Dp) -> Unit, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    Box(Modifier.padding(bottom = bottom)) {
+        Box(Modifier.onSizeChanged { onClearance(if (it.height > 0) with(density) { it.height.toDp() } + 16.dp else 0.dp) }) {
+            content()
+        }
+    }
 }
 
 /** Top padding equal to the floating header, for content that does not scroll under it. */
@@ -204,6 +222,18 @@ private val PillHeight = 52.dp
 private val HeadlineGap = 12.dp
 /** Scroll distance over which the big title folds into the lead pill. */
 private val MorphRange = 84.dp
+
+/** Height of the floating header's pills and round buttons. */
+val HeaderPillHeight: Dp get() = PillHeight
+
+/** Gap between the status bar and the floating header's pills. */
+val HeaderPillTopGap: Dp get() = HeaderTopGap
+
+/**
+ * How far a folded floating header reaches down the screen, for content that scrolls under it
+ * (the tabs' frame, Chat, the worker thread): the pill row below the status bar plus 8dp.
+ */
+fun floatingHeaderInset(statusTop: Dp): Dp = statusTop + HeaderTopGap + PillHeight + 8.dp
 
 /**
  * Tracks how far the content under the header has scrolled, from the scroll it
@@ -237,8 +267,14 @@ class HeaderScrollState(initialOffset: Float = 0f) {
  * [LocalHeaderInset] to its top content padding ([belowHeader]); the [PaddingValues]
  * passed to [content] carry no top padding. Form screens pass [collapsible] = false
  * for a header that is always folded, since the keyboard scrolls a focused field
- * into view. [enterAlways] is kept for call-site compatibility and has no effect: the
- * header never leaves the screen.
+ * into view. The header never leaves the screen.
+ *
+ * Content runs to the bottom of the window: the frame adds no system bottom inset to the
+ * [PaddingValues] it passes, and lists end clear of the bottom chrome through [belowHeader]
+ * ([bottomChromePadding]). The frame draws the one [BottomFade] unless the shell does. A screen
+ * that places its own bar at the bottom edge and pads it for the system area itself (a reply
+ * bar, an action row, a toolbar) passes [ownsBottomEdge]: the frame then draws no fade and
+ * reports nothing over the content's bottom.
  */
 @Composable
 fun HermesScaffold(
@@ -250,9 +286,9 @@ fun HermesScaffold(
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    contentWindowInsets: WindowInsets = androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
+    contentWindowInsets: WindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
     collapsible: Boolean = true,
-    @Suppress("UNUSED_PARAMETER") enterAlways: Boolean = true,
+    ownsBottomEdge: Boolean = false,
     topLevel: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
@@ -271,10 +307,12 @@ fun HermesScaffold(
     }
     // Notifications take over the header's title pill (toast-in-title-pill), never the bottom.
     val toast = rememberHeaderToast(snackbarHostState)
+    val chromeBottom = LocalBottomBarInset.current
+    var fabClearance by remember { mutableStateOf(0.dp) }
     CompositionLocalProvider(LocalHeaderToastHost provides snackbarHostState) {
     Scaffold(
         modifier = modifier.nestedScroll(header.connection),
-        floatingActionButton = floatingActionButton,
+        floatingActionButton = { FrameFab(chromeBottom, { fabClearance = it }, floatingActionButton) },
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = contentWindowInsets,
     ) { padding ->
@@ -313,7 +351,17 @@ fun HermesScaffold(
         var target by remember { mutableStateOf<Rect?>(null) }
 
         Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
-            CompositionLocalProvider(LocalHeaderInset provides inset, LocalBottomBarInset provides 0.dp) { content(contentPadding) }
+            CompositionLocalProvider(
+                LocalHeaderInset provides inset,
+                LocalBottomBarInset provides if (ownsBottomEdge) 0.dp else chromeBottom,
+                LocalFabClearance provides fabClearance,
+            ) { content(contentPadding) }
+            if (!ownsBottomEdge && !LocalShellDrawsBottomFade.current) {
+                BottomFade(
+                    solid = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
             HeaderScrim(statusTop) {
                 val o = header.offset
                 if (collapsible) ((o - 20.dp.toPx()) / 50.dp.toPx()).coerceIn(0f, 1f) else (o / 24.dp.toPx()).coerceIn(0f, 1f)
@@ -385,14 +433,11 @@ fun HermesScaffold(
     }
 }
 
-/** Height of the nav-tab bar's row, below the status bar. */
-private val TopBarHeight = 64.dp
-
 /**
- * Frame for the nav-tab pages (Home, Chats, Projects, More): a full-width bar that never
- * hides, solid behind its text with a [SoftEdge] below, over content that scrolls under it.
- * The bottom navigation bar is drawn by the shell over the same content; [LocalBottomBarInset]
- * lifts the FAB and snackbar above it and pads lists through [belowHeader].
+ * Frame for the tabs (Home, Chats, Projects, Artifacts, More): floating header pills over a
+ * [HeaderScrim], over content that scrolls under them. The bottom dock is drawn by the shell
+ * over the same content; [LocalBottomBarInset] lifts the FAB above it and pads lists through
+ * [belowHeader].
  */
 @Composable
 private fun TopLevelScaffold(
@@ -406,20 +451,21 @@ private fun TopLevelScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val bottom = LocalBottomBarInset.current
+    var fabClearance by remember { mutableStateOf(0.dp) }
     val toast = rememberHeaderToast(snackbarHostState)
     CompositionLocalProvider(LocalHeaderToastHost provides snackbarHostState) {
     Scaffold(
         modifier = modifier,
-        floatingActionButton = { Box(Modifier.padding(bottom = bottom)) { floatingActionButton() } },
+        floatingActionButton = { FrameFab(bottom, { fabClearance = it }, floatingActionButton) },
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
     ) { padding ->
         val dir = LocalLayoutDirection.current
         val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val contentPadding = PaddingValues(start = padding.calculateStartPadding(dir), end = padding.calculateEndPadding(dir))
-        val headerInset = statusTop + HeaderTopGap + PillHeight + 8.dp
+        val headerInset = floatingHeaderInset(statusTop)
         Box(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalHeaderInset provides headerInset) { content(contentPadding) }
+            CompositionLocalProvider(LocalHeaderInset provides headerInset, LocalFabClearance provides fabClearance) { content(contentPadding) }
             HeaderScrim(statusTop) { 1f }
             FloatingHeaderRow(
                 navigationIcon = leading,
@@ -635,13 +681,11 @@ val ReadableWidth = 760
  * its text's semantics, so without this the button has no spoken name.
  */
 @Composable
-fun HermesExtendedFab(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, expanded: Boolean = true) {
+fun HermesExtendedFab(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
     androidx.compose.material3.ExtendedFloatingActionButton(
         onClick = onClick,
         icon = { Icon(icon, null) },
         text = { Text(label) },
-        // Collapses to its icon while the list under it is scrolled.
-        expanded = expanded,
         modifier = modifier.semantics { contentDescription = label },
     )
 }

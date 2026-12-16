@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import com.ryderdavid.hermes.ui.components.aboveBottomChrome
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -298,7 +299,7 @@ private fun StaleBanner(state: KanbanBoardState, now: Long, modifier: Modifier) 
 private fun BoardLanes(state: KanbanBoardState, now: Long, openCard: (KanbanTask) -> Unit, watchLive: (KanbanTask) -> Unit) {
     LazyRow(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(BoardColumnOrder, key = { it.name }) { column ->
@@ -309,7 +310,7 @@ private fun BoardLanes(state: KanbanBoardState, now: Long, openCard: (KanbanTask
                         Text(columnLabel(column), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         CountBadge(cards.size)
                     }
-                    ColumnList(state, cards, now, openCard, watchLive, PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp))
+                    ColumnList(state, cards, now, openCard, watchLive, PaddingValues(start = 12.dp, end = 12.dp).aboveBottomChrome())
                 }
             }
         }
@@ -339,7 +340,7 @@ private fun BoardTabs(state: KanbanBoardState, now: Long, openCard: (KanbanTask)
             }
         }
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { BoardColumnOrder[it].name }) { page ->
-            ColumnList(state, state.cards(BoardColumnOrder[page]), now, openCard, watchLive, PaddingValues(16.dp))
+            ColumnList(state, state.cards(BoardColumnOrder[page]), now, openCard, watchLive, PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp).aboveBottomChrome())
         }
     }
 }

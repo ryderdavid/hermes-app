@@ -486,7 +486,7 @@ internal fun keyboardOverlap(ime: Dp, alreadyPadded: Dp): Dp = (ime - alreadyPad
 internal fun CardList(keyboard: Dp, modifier: Modifier, content: LazyListScope.() -> Unit) {
     LazyColumn(
         modifier.fillMaxSize().padding(bottom = keyboard),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp).belowHeader(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp).belowHeader(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         content = content,
