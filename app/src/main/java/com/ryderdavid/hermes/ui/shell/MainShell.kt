@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -95,6 +96,24 @@ sealed interface LaunchRequest {
 
 internal data class Destination(val route: TopLevel, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
+/** Test tag of the Home tab's Needs you badge. */
+internal const val HOME_BADGE_TAG = "home-needs-you-badge"
+
+/**
+ * One tab's icon, on the bottom bar and the rail alike. Home carries the Needs you count
+ * ([homeBadge], the same number as Home's Needs you header; spec chat-needs-you) from any tab.
+ */
+@Composable
+internal fun TabIcon(d: Destination, selected: Boolean, homeBadge: Int) {
+    BadgedBox(badge = {
+        if (d.route == HomeRoute && homeBadge > 0) {
+            Badge { Text(homeBadge.toString(), Modifier.testTag(HOME_BADGE_TAG)) }
+        }
+    }) {
+        AnimatedContent(selected, label = "icon") { s -> Icon(if (s) d.selectedIcon else d.icon, null) }
+    }
+}
+
 internal val destinations = listOf(
     Destination(HomeRoute, "Home", FluentIcons.HomeRegular, FluentIcons.HomeFilled),
     Destination(ChatsRoute, "Chats", FluentIcons.ChatRegular, FluentIcons.ChatFilled),
@@ -140,7 +159,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
     val backStack = rememberNavBackStack(HomeRoute)
     val adaptiveInfo = currentWindowAdaptiveInfo()
     val compact = !adaptiveInfo.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
-    val needsYou by workspace.needsYou.collectAsStateWithLifecycle()
+    val needsYou by workspace.needsYouSummary.collectAsStateWithLifecycle()
     val appSettings by com.ryderdavid.hermes.ui.util.LocalAppContainer.current.preferences.settings
         .collectAsStateWithLifecycle(initialValue = com.ryderdavid.hermes.data.prefs.Settings())
     val showNavLabels = appSettings.appearance.showNavLabels
@@ -172,11 +191,7 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
         }
     }
     val icon: @Composable (Destination) -> Unit = { d ->
-        BadgedBox(badge = {
-            if (d.route == HomeRoute && needsYou.count > 0) Badge { Text(needsYou.count.toString()) }
-        }) {
-            AnimatedContent(d.route == current, label = "icon") { s -> Icon(if (s) d.selectedIcon else d.icon, null) }
-        }
+        TabIcon(d, selected = d.route == current, homeBadge = needsYou.count)
     }
 
     // Phones: the suite draws no bar; ours (HermesNavBar, solid) is drawn over the content's

@@ -86,6 +86,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -122,13 +123,15 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
     val vm = viewModel(key = "home-${workspace.connection.id}") { HomeViewModel(workspace) }
     val state by vm.state.collectAsStateWithLifecycle()
     val attention by workspace.attention.collectAsStateWithLifecycle()
-    val needsYou by workspace.needsYou.collectAsStateWithLifecycle()
-    val questionChats = remember(needsYou) {
-        needsYou.sessionIds.mapNotNull { id -> (needsYou.reason(id) as? com.ryderdavid.hermes.data.needsyou.NeedsYouReason.Question)?.let { id to it.text } }
+    // Everything Home lists under Needs you and its one count, shared with the Home tab badge.
+    val needsYou by workspace.needsYouSummary.collectAsStateWithLifecycle()
+    // Titles of listed chats this phone has not opened (question replies, gateway waiting).
+    val needTitles = remember(needsYou) {
+        needsYou.chats.filter { it.reason !is com.ryderdavid.hermes.data.needsyou.NeedsYouReason.Prompt }.mapNotNull { it.sessionId }
     }
-    val questionTitles by androidx.compose.runtime.produceState(emptyMap<String, String>(), questionChats.map { it.first }) {
+    val questionTitles by androidx.compose.runtime.produceState(emptyMap<String, String>(), needTitles) {
         val titles = HashMap(value)
-        for ((id, _) in questionChats) {
+        for (id in needTitles) {
             if (id in titles) continue
             val session = try {
                 workspace.api.session(id)
@@ -141,10 +144,6 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
             value = HashMap(titles)
         }
     }
-    // Build offers waiting for the owner (dev-loop plugin; empty where the server has none).
-    val offerCards by workspace.devLoop.cards.collectAsStateWithLifecycle()
-    // Everything merged to main since the build on this phone (one card, spec batched-app-delivery).
-    val pendingBuild by workspace.devLoop.pendingCard.collectAsStateWithLifecycle()
     val offerDevice = com.ryderdavid.hermes.ui.devloop.rememberOfferDevice()
     val running by workspace.runningChats.collectAsStateWithLifecycle()
     // Workers outlive the turn that started them: a chat whose reply is finished can still
@@ -259,58 +258,62 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     if (socket == SocketState.Failed || socket == SocketState.Reconnecting) {
                         item(key = "offline") { OfflineCard(workspace.socket?.lastError, column) }
                     }
-                    // Chats that wait on the person, each with its own request cards: the same
-                    // cards the chat shows, so an answer given here is the answer given there.
-                    val waiting = attention.filter { it.request != null }.map { it.chatKey }.distinct().mapNotNull { workspace.chatByKey(it) }
-                    val autopilots = attention.filter { it.autopilot != null }
-                    val workersWaiting = workers.filter { (c, t) -> t.needsYouCount > 0 && c !in waiting }
-                    if (waiting.isNotEmpty() || workersWaiting.isNotEmpty() || offerCards.isNotEmpty() || autopilots.isNotEmpty() || pendingBuild != null || questionChats.isNotEmpty()) {
+                    // What needs the person (spec chat-needs-you): one row per item of the shared
+                    // summary, whose count is also the Home tab badge. A chat holding a request shows
+                    // its own request cards, so an answer given here is the answer given there.
+                    if (!needsYou.isEmpty) {
                         item(key = "attention") {
-                            Column(column, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                SectionTitle("Needs you", count = attention.size + workersWaiting.sumOf { it.second.needsYouCount } + offerCards.size + (if (pendingBuild != null) 1 else 0) + questionChats.size)
-                                autopilots.forEach { a ->
-                                    WorkerNeedsYou(
-                                        title = a.title ?: "Autopilot",
-                                        detail = com.ryderdavid.hermes.ui.chat.autopilotNeedLine(a.autopilot),
-                                        onOpen = { onNavigate(ChatRoute(sessionId = a.sessionId)) },
-                                    )
-                                }
-                                pendingBuild?.let { state ->
+                            NeedsYouSection(
+                                summary = needsYou,
+                                modifier = column,
+                                isAutopilot = { chat -> chatRequestHolder(chat, attention) == null && attention.any { it.autopilot != null && it.sessionId == chat.sessionId } },
+                                chatRow = { chat ->
+                                    val holder = chatRequestHolder(chat, attention)?.let { workspace.chatByKey(it) }
+                                    val auto = attention.firstOrNull { it.autopilot != null && it.sessionId == chat.sessionId }
+                                    when {
+                                        holder != null -> {
+                                            val s by holder.state.collectAsStateWithLifecycle()
+                                            NeedsYou(
+                                                title = s.displayTitle ?: "New chat",
+                                                requests = s.pendingRequests,
+                                                canAnswer = s.canAnswerRequests,
+                                                onAnswer = { item, answer, label -> holder.answer(item, answer, label) },
+                                                onOpen = { onNavigate(ChatRoute(sessionId = s.sessionId, chatKey = holder.key)) },
+                                            )
+                                        }
+                                        auto != null -> WorkerNeedsYou(
+                                            title = auto.title ?: "Autopilot",
+                                            detail = com.ryderdavid.hermes.ui.chat.autopilotNeedLine(auto.autopilot),
+                                            onOpen = { onNavigate(ChatRoute(sessionId = auto.sessionId)) },
+                                        )
+                                        else -> WorkerNeedsYou(
+                                            title = chat.sessionId?.let { questionTitles[it] } ?: "Chat",
+                                            detail = when (val r = chat.reason) {
+                                                is com.ryderdavid.hermes.data.needsyou.NeedsYouReason.Question -> r.text
+                                                is com.ryderdavid.hermes.data.needsyou.NeedsYouReason.Prompt -> r.text ?: "Waiting for your answer"
+                                                com.ryderdavid.hermes.data.needsyou.NeedsYouReason.Waiting -> "Waiting for your answer"
+                                            },
+                                            onOpen = { onNavigate(ChatRoute(sessionId = chat.sessionId, chatKey = chat.chatKey)) },
+                                        )
+                                    }
+                                },
+                                pendingRow = { state ->
                                     com.ryderdavid.hermes.ui.devloop.PendingBuildCard(
                                         state, workspace.devLoop, offerDevice,
                                         onWrapUp = { prompt -> onNavigate(ChatRoute(kickoff = com.ryderdavid.hermes.data.extensions.Kickoffs.put(prompt))) },
                                     )
-                                }
-                                offerCards.forEach { card ->
-                                    com.ryderdavid.hermes.ui.devloop.OfferApprovalCard(card, workspace.devLoop, offerDevice)
-                                }
-                                workersWaiting.forEach { (c, t) ->
-                                    val s by c.state.collectAsStateWithLifecycle()
+                                },
+                                offerRow = { card -> com.ryderdavid.hermes.ui.devloop.OfferApprovalCard(card, workspace.devLoop, offerDevice) },
+                                workerRow = { w ->
+                                    val c = workspace.chatByKey(w.chatKey)
+                                    val title = c?.state?.collectAsStateWithLifecycle()?.value?.displayTitle
                                     WorkerNeedsYou(
-                                        title = s.displayTitle ?: "New chat",
-                                        detail = if (t.needsYouCount == 1) "A worker has a question" else "${t.needsYouCount} workers have questions",
-                                        onOpen = { onNavigate(ChatRoute(sessionId = s.sessionId, chatKey = c.key)) },
+                                        title = title ?: "New chat",
+                                        detail = if (w.questions == 1) "A worker has a question" else "${w.questions} workers have questions",
+                                        onOpen = { onNavigate(ChatRoute(sessionId = w.sessionId, chatKey = w.chatKey)) },
                                     )
-                                }
-                                // Chats whose last reply ended with a question (needs-you plugin).
-                                questionChats.forEach { (id, question) ->
-                                    WorkerNeedsYou(
-                                        title = questionTitles[id] ?: "Chat",
-                                        detail = question,
-                                        onOpen = { onNavigate(ChatRoute(sessionId = id)) },
-                                    )
-                                }
-                                waiting.forEach { c ->
-                                    val s by c.state.collectAsStateWithLifecycle()
-                                    NeedsYou(
-                                        title = s.displayTitle ?: "New chat",
-                                        requests = s.pendingRequests,
-                                        canAnswer = s.canAnswerRequests,
-                                        onAnswer = { item, answer, label -> c.answer(item, answer, label) },
-                                        onOpen = { onNavigate(ChatRoute(sessionId = s.sessionId, chatKey = c.key)) },
-                                    )
-                                }
-                            }
+                                },
+                            )
                         }
                     }
                     val runningChats = running.mapNotNull { workspace.chatByKey(it) }
@@ -595,13 +598,62 @@ private fun RecentVisualsSection(
 }
 
 @Composable
-private fun SectionTitle(text: String, count: Int = 0) {
+private fun SectionTitle(text: String, count: Int = 0, countTag: String? = null) {
     Row(Modifier.padding(start = 16.dp, bottom = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.primary)
-        if (count > 1) {
+        if (count > 0) {
             Spacer(Modifier.size(8.dp))
-            Text("$count", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "$count", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = if (countTag != null) Modifier.testTag(countTag) else Modifier,
+            )
         }
+    }
+}
+
+/** Test tag of the count beside the Needs you header. */
+internal const val NEEDS_YOU_COUNT_TAG = "needs-you-count"
+
+/**
+ * The controller key of the open chat that holds [chat]'s pending request, if this phone holds one.
+ */
+private fun chatRequestHolder(chat: com.ryderdavid.hermes.data.needsyou.NeedsYouChat, attention: List<com.ryderdavid.hermes.data.workspace.AttentionItem>): String? {
+    if (chat.reason !is com.ryderdavid.hermes.data.needsyou.NeedsYouReason.Prompt) return null
+    return attention.firstOrNull { a ->
+        a.request != null && (a.chatKey == chat.chatKey || (chat.sessionId != null && a.sessionId == chat.sessionId))
+    }?.chatKey
+}
+
+/**
+ * Home's Needs you section: the header with the shared count (the Home tab badge's number) and
+ * one row per item of [summary], drawn by the row slots. Order: autopilot chats, the pending
+ * build, build offers, worker questions, question replies, gateway waiting, then requests.
+ */
+@Composable
+internal fun NeedsYouSection(
+    summary: com.ryderdavid.hermes.data.needsyou.NeedsYouSummary,
+    modifier: Modifier = Modifier,
+    isAutopilot: (com.ryderdavid.hermes.data.needsyou.NeedsYouChat) -> Boolean = { false },
+    chatRow: @Composable (com.ryderdavid.hermes.data.needsyou.NeedsYouChat) -> Unit,
+    pendingRow: @Composable (com.ryderdavid.hermes.data.devloop.PendingCardState) -> Unit,
+    offerRow: @Composable (com.ryderdavid.hermes.data.devloop.OfferCard) -> Unit,
+    workerRow: @Composable (com.ryderdavid.hermes.data.needsyou.WorkerAsk) -> Unit,
+) {
+    val (autopilots, others) = summary.chats.partition(isAutopilot)
+    val rest = others.sortedBy { c ->
+        when (c.reason) {
+            is com.ryderdavid.hermes.data.needsyou.NeedsYouReason.Question -> 0
+            com.ryderdavid.hermes.data.needsyou.NeedsYouReason.Waiting -> 1
+            is com.ryderdavid.hermes.data.needsyou.NeedsYouReason.Prompt -> 2
+        }
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionTitle("Needs you", count = summary.count, countTag = NEEDS_YOU_COUNT_TAG)
+        autopilots.forEach { key(it.id) { chatRow(it) } }
+        summary.pending?.let { pendingRow(it) }
+        summary.offers.forEach { key(it.offer.id) { offerRow(it) } }
+        summary.workers.forEach { key(it.chatKey) { workerRow(it) } }
+        rest.forEach { key(it.id) { chatRow(it) } }
     }
 }
 
