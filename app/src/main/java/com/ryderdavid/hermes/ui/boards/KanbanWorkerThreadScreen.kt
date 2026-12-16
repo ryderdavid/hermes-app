@@ -181,6 +181,7 @@ fun KanbanWorkerThreadScreen(
     }
     val density = LocalDensity.current
     var composerAreaPx by remember { mutableIntStateOf(0) }
+    var composerBoxPx by remember { mutableIntStateOf(0) }
     val composerArea = with(density) { composerAreaPx.toDp() }
     val surface = MaterialTheme.colorScheme.surface
 
@@ -227,22 +228,13 @@ fun KanbanWorkerThreadScreen(
                     modifier = Modifier.nestedScroll(foldOnScroll),
                 )
             }
-            // The chat's bottom fade, raised to cover the steer hint so the transcript never
-            // shows through its text: it fades in above the hint and is solid behind it.
-            val fadeHeight = composerArea + 20.dp
-            val solidFrom = if (fadeHeight.value > 0f) (28.dp / fadeHeight).coerceIn(0.05f, 0.6f) else 0.6f
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(fadeHeight)
-                    .background(
-                        Brush.verticalGradient(
-                            0f to surface.copy(alpha = 0f),
-                            solidFrom to surface,
-                            1f to surface,
-                        ),
-                    ),
+            // The shared bottom fade. The steer hint above the chat box counts as solid, so the
+            // transcript never shows through its text; it dissolves behind the box's upper half.
+            val composerBox = with(LocalDensity.current) { composerBoxPx.toDp() }
+            com.ryderdavid.hermes.ui.components.BottomFade(
+                solid = composerArea - composerBox,
+                floating = composerBox,
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
             Column(
                 Modifier
@@ -263,6 +255,7 @@ fun KanbanWorkerThreadScreen(
                         val canSteer = state.running && !state.steering
                         Composer(
                             text = text,
+                            modifier = Modifier.onSizeChanged { composerBoxPx = it.height },
                             onTextChange = { if (canSteer) text = it },
                             attachments = emptyList(),
                             attaching = false,

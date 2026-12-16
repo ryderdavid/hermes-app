@@ -5,10 +5,10 @@
 
 ## 2. One bottom fade
 
-- [ ] 2.1 Failing Compose tests: the shared fade is present (test tag) and spans the dock on Home, Chats, Projects, More; present on a pushed page; present once in Chat
-- [ ] 2.2 Add the shared bottom fade component in `ui/components` with the single curve; unit-test its stops
-- [ ] 2.3 Shell draws it for every dock route and for tabs on rail layouts; remove `screenOwnsComposer`'s fade opt-out for Home
-- [ ] 2.4 Chat and the worker thread draw their fade through it; delete `SoftEdge`, `bottomBubbleScrimSpec` and the inline gradients
+- [x] 2.1 Failing Compose tests: the shared fade is present (test tag) and spans the dock on Home, Chats, Projects, More; present on a pushed page; present once in Chat
+- [x] 2.2 Add the shared bottom fade component in `ui/components` with the single curve; unit-test its stops
+- [x] 2.3 Shell draws it for every dock route and for tabs on rail layouts; remove `screenOwnsComposer`'s fade opt-out for Home
+- [x] 2.4 Chat and the worker thread draw their fade through it; delete `SoftEdge`, `bottomBubbleScrimSpec` and the inline gradients
 
 ## 3. Shell-owned launcher on Home
 

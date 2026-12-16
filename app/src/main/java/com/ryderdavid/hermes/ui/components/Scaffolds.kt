@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
@@ -100,8 +101,8 @@ val LocalHasFloatingBottomBar = compositionLocalOf { false }
 val LocalNewProjectAction = compositionLocalOf<(() -> Unit) -> Unit> { {} }
 
 /**
- * Concave edge-dissolve alpha stops for [HeaderScrim], matching [SoftEdge]'s tight
- * falloff so scrolling content stays crisp right up to the header pill edge.
+ * Concave edge-dissolve alpha stops for [HeaderScrim]: a tight falloff so scrolling content
+ * stays crisp right up to the header pill edge.
  */
 fun headerScrimAlphaStops(solidDp: Float, fadeDp: Float, isDark: Boolean): List<Pair<Float, Float>> {
     val total = solidDp + fadeDp
@@ -115,9 +116,6 @@ fun headerScrimAlphaStops(solidDp: Float, fadeDp: Float, isDark: Boolean): List<
         1f to 0f,
     )
 }
-
-/** Length of [SoftEdge]'s fall-off. */
-val SoftEdgeLength = 10.dp
 
 /**
  * Shared floating-chrome tokens for pills, composers, and scroll-to-bottom buttons.
@@ -143,35 +141,6 @@ fun floatingChromeBorder(): BorderStroke =
             alpha = if (MaterialTheme.colorScheme.surface.luminance() >= 0.5f) 0.55f else 0.4f,
         ),
     )
-
-/**
- * A surface-coloured band that is solid for [solid] and then falls off smoothly over
- * [SoftEdgeLength]. [fromTop] draws it hanging from the top edge; otherwise it rises
- * from the bottom edge.
- */
-@Composable
-fun SoftEdge(solid: Dp, fromTop: Boolean, modifier: Modifier = Modifier) {
-    val surface = MaterialTheme.colorScheme.surface
-    val isDark = surface.luminance() < 0.5f
-    val total = solid + SoftEdgeLength
-    val stop = if (total.value > 0f) solid / total else 0f
-    val mid = (stop + 1f) * 0.5f
-    // Concave falloff: drops quickly near the bar edge (stronger in dark mode where a
-    // dark scrim over lighter cards reads heavier and otherwise darkens content too early).
-    val midAlpha = if (isDark) 0.22f else 0.38f
-    val stops = arrayOf(
-        0f to surface,
-        stop to surface,
-        mid to surface.copy(alpha = midAlpha),
-        1f to surface.copy(alpha = 0f),
-    )
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(total)
-            .background(if (fromTop) Brush.verticalGradient(*stops) else Brush.verticalGradient(*stops, startY = Float.POSITIVE_INFINITY, endY = 0f)),
-    )
-}
 
 /** These content paddings with the floating header's height added to the top. */
 @Composable
@@ -304,6 +273,12 @@ fun HermesScaffold(
 
         Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
             CompositionLocalProvider(LocalHeaderInset provides inset, LocalBottomBarInset provides 0.dp) { content(contentPadding) }
+            if (!LocalShellDrawsBottomFade.current) {
+                BottomFade(
+                    solid = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
             HeaderScrim(statusTop) {
                 val o = header.offset
                 if (collapsible) ((o - 20.dp.toPx()) / 50.dp.toPx()).coerceIn(0f, 1f) else (o / 24.dp.toPx()).coerceIn(0f, 1f)

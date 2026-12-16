@@ -37,22 +37,6 @@ class ShellRouteRulesTest {
         assertEquals(0.38f, lightStops[2].second, 0.001f)
     }
 
-    @Test fun bottomBubbleScrimAllowsScrollUnderBarBeforeFadingOut() {
-        val scrim = bottomBubbleScrimSpec(barAreaDp = 96f, navInsetDp = 24f)
-        assertEquals(96f * 0.6f + 16f, scrim.fadeHeightDp, 0.01f)
-        assertTrue(scrim.fadeHeightDp < 96f)
-        assertEquals(0f, scrim.alphaStops.first().second, 0.001f)
-        assertEquals(1f, scrim.alphaStops.last().second, 0.001f)
-    }
-
-    @Test fun bottomBubbleScrimFoldsCleanlyAboveAnchoredNavBar() {
-        val scrim = bottomBubbleScrimSpec(barAreaDp = 172f, navInsetDp = 24f, solidFloorDp = 104f)
-        assertTrue(scrim.fadeHeightDp > 128f)
-        assertTrue(scrim.fadeHeightDp < 172f)
-        val solidStartDpFromBottom = scrim.fadeHeightDp * (1f - scrim.alphaStops[2].first)
-        assertTrue(solidStartDpFromBottom >= 127.9f)
-    }
-
     @Test fun chatListBottomPaddingUsesStandardComposerClearance() {
         assertEquals(88f, chatListBottomPaddingDp(composerAreaDp = 80f), 0.01f)
         assertEquals(8f, chatListBottomPaddingDp(composerAreaDp = 0f), 0.01f)

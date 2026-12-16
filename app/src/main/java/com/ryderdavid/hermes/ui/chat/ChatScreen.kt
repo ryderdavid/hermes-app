@@ -810,26 +810,15 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                 menuFloorPx = composerTopPx,
                 toast = headerToast,
             )
-            // Bottom fade: from mid-composer down to the app's bottom edge, solid behind the
-            // system navigation buttons so they sit on the app's surface (floating-headers D3).
-            val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            val fadeHeight = composerArea * 0.6f + 16.dp
-            val solidFrom = if (fadeHeight.value > 0f) (1f - navInset / fadeHeight).coerceIn(0.4f, 1f) else 1f
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(fadeHeight)
-                    .background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            0f to surface.copy(alpha = 0f),
-                            0.55f * solidFrom to surface.copy(alpha = 0.85f),
-                            solidFrom to surface,
-                            1f to surface,
-                        ),
-                    ),
-            )
+            // The shared bottom fade: solid behind the tab bar (or the system navigation area)
+            // and the chat box's lower half, dissolving behind its upper half.
             val bottomBarInset = com.ryderdavid.hermes.ui.components.LocalBottomBarInset.current
+            val fadeSolid = if (bottomBarInset > 0.dp) bottomBarInset else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            com.ryderdavid.hermes.ui.components.BottomFade(
+                solid = fadeSolid,
+                floating = composerArea - fadeSolid,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)

@@ -38,7 +38,6 @@ import com.ryderdavid.hermes.ui.chat.Composer
 import com.ryderdavid.hermes.ui.chat.RequestCard
 import com.ryderdavid.hermes.ui.components.LocalBottomBarInset
 import com.ryderdavid.hermes.ui.components.ReadableWidth
-import com.ryderdavid.hermes.ui.components.SoftEdge
 import com.ryderdavid.hermes.ui.extensions.LocalExtensions
 import com.ryderdavid.hermes.ui.extensions.StartersSheet
 import com.ryderdavid.hermes.ui.extensions.extensionIcon
@@ -400,9 +399,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                 }
             }
             // Home's own chat box: shown when unfolded, with a draft, or with the "Stacked bar" setting.
-            if (showComposerBox) {
-                SoftEdge(solid = maxOf(bottomBar, ime) + composerSpace * 0.5f, fromTop = false, modifier = Modifier.align(Alignment.BottomCenter))
-            }
+            // The shell draws the bottom fade.
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)

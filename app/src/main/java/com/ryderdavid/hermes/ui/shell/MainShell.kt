@@ -105,37 +105,6 @@ internal val destinations = listOf(
 /** Size of the shell's round action button above the tab bar (New project on Projects). */
 internal val ShellFabSize = 58.dp
 
-/** Scroll-under bottom scrim so cards pass under the shell's dock. */
-data class BottomBubbleScrimSpec(
-    val fadeHeightDp: Float,
-    val alphaStops: List<Pair<Float, Float>>,
-)
-
-fun bottomBubbleScrimSpec(
-    barAreaDp: Float,
-    navInsetDp: Float,
-    solidFloorDp: Float = navInsetDp,
-): BottomBubbleScrimSpec {
-    val hasAnchoredNav = solidFloorDp > navInsetDp
-    val fadeHeight = if (hasAnchoredNav) {
-        val composerPart = (barAreaDp - solidFloorDp).coerceAtLeast(0f)
-        solidFloorDp + composerPart * 0.85f
-    } else {
-        barAreaDp * 0.6f + 16f
-    }
-    val solidTarget = if (hasAnchoredNav) solidFloorDp + 24f else navInsetDp
-    val solidFrom = if (fadeHeight > 0f) (1f - solidTarget / fadeHeight).coerceIn(0.05f, 1f) else 1f
-    return BottomBubbleScrimSpec(
-        fadeHeightDp = fadeHeight,
-        alphaStops = listOf(
-            0f to 0f,
-            0.55f * solidFrom to 0.85f,
-            solidFrom to 1f,
-            1f to 1f,
-        ),
-    )
-}
-
 /** What the shell stacks above the tab bar besides a chat box. */
 enum class AdjacentFabKind { None, NewProject }
 
@@ -214,8 +183,6 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
     // case, so the nav display keeps its state when the bar comes and goes.
     val density = LocalDensity.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    var navRowPx by remember { mutableIntStateOf(0) }
-    var dockPx by remember { mutableIntStateOf(0) }
     var newProjectAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var quickComposerFolded by remember { mutableStateOf(true) }
     var quickDraft by remember { mutableStateOf(TextFieldValue()) }
@@ -256,36 +223,6 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
             }
         }
     }
-    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val imeVisible = WindowInsets.ime.getBottom(density) > 0
-    val hideNavForIme = shouldHideBottomNavForIme(top, imeVisible)
-    val showShellComposer = isBar && shouldShowShellComposer(top, current)
-    val stackedFab = if (isBar) shouldShowStackedFab(top) else AdjacentFabKind.None
-    val showNavRow = isBar && !hideNavForIme
-    val showBottomDock = showNavRow || showShellComposer || stackedFab != AdjacentFabKind.None
-    val bottomInset = when {
-        top is ChatRoute && showNavRow -> with(density) { navRowPx.toDp() }
-        showBottomDock && top !is ChatRoute -> with(density) { dockPx.toDp() }
-        showNav && !isBar -> navInset
-        else -> 0.dp
-    }
-    val foldShellComposerOnScroll = remember(focusManager) {
-        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-            override fun onPreScroll(
-                available: androidx.compose.ui.geometry.Offset,
-                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
-            ): androidx.compose.ui.geometry.Offset {
-                if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput &&
-                    kotlin.math.abs(available.y) > 4f &&
-                    !quickComposerFolded
-                ) {
-                    quickComposerFolded = true
-                    focusManager.clearFocus()
-                }
-                return androidx.compose.ui.geometry.Offset.Zero
-            }
-        }
-    }
     NavigationSuiteScaffold(
         navigationSuiteType = if (isBar) NavigationSuiteType.None else type,
         navigationItems = {
@@ -300,170 +237,97 @@ fun MainShell(workspace: Workspace, launchRequests: StateFlow<LaunchRequest?>, o
             }
         },
     ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .let { m ->
-                    if (showShellComposer) {
-                        m.nestedScroll(foldShellComposerOnScroll)
-                    } else {
-                        m
-                    }
-                },
-        ) {
-            CompositionLocalProvider(
-                LocalBottomBarInset provides bottomInset,
-                com.ryderdavid.hermes.ui.components.LocalHasFloatingBottomBar provides showBottomDock,
-                com.ryderdavid.hermes.ui.components.LocalNewProjectAction provides { newProjectAction = it },
-            ) { HermesNavDisplay(backStack) }
-            if (showBottomDock) {
-                val barAreaDp = with(density) { (if (top is ChatRoute) navRowPx else dockPx).toDp() }
-                val solidFloorDp = if (showNavRow) with(density) { navRowPx.toDp().value } else navInset.value
-                val scrimSpec = bottomBubbleScrimSpec(barAreaDp.value, navInset.value, solidFloorDp)
-                val surface = MaterialTheme.colorScheme.surface
-                val screenOwnsComposer = top is HomeRoute || top is ChatRoute
-                val effectiveFadeHeight = if (screenOwnsComposer) {
-                    solidFloorDp
-                } else {
-                    maxOf(scrimSpec.fadeHeightDp, solidFloorDp + 28f)
-                }
-                val scrimStops = if (!screenOwnsComposer && effectiveFadeHeight > scrimSpec.fadeHeightDp + 0.5f) {
-                    val solidStart = ((effectiveFadeHeight - solidFloorDp) / effectiveFadeHeight).coerceIn(0.15f, 0.92f)
-                    arrayOf(
-                        0f to surface.copy(alpha = 0f),
-                        (solidStart * 0.55f) to surface.copy(alpha = 0.45f),
-                        solidStart to surface.copy(alpha = 1f),
-                        1f to surface.copy(alpha = 1f),
-                    )
-                } else {
-                    scrimSpec.alphaStops
-                        .map { (pos, alpha) -> pos to surface.copy(alpha = alpha) }
-                        .toTypedArray()
-                }
-                // Measure only the dock column (with its margins), never this outer Box:
-                // the Box also holds the scrim, whose height is derived from dockPx.
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()) {
-                    if (!screenOwnsComposer) {
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .height(effectiveFadeHeight.dp)
-                                .background(Brush.verticalGradient(*scrimStops)),
+        ShellFrame(
+            top = top,
+            current = current,
+            isBar = isBar,
+            showNav = showNav,
+            navBar = { m -> HermesNavBar(current = current, showLabels = showNavLabels, icon = icon, onSelect = onSelect, modifier = m) },
+            composer = {
+                Composer(
+                    text = quickDraft,
+                    onTextChange = {
+                        quickDraft = it
+                        if (it.text.isNotEmpty()) quickComposerFolded = false
+                    },
+                    attachments = quickAttachments,
+                    attaching = quickAttaching,
+                    running = false,
+                    canSend = quickDraft.text.isNotBlank() || quickAttachments.isNotEmpty(),
+                    sendOnEnter = false,
+                    modelLabel = ModelPicker.pillLabel(
+                        quickModel,
+                        ModelPicker.defaultName(defaultModel, quickModels.providers),
+                    ),
+                    modelProvider = ModelPicker.pillProvider(quickModel, defaultModel),
+                    subscriptionUsage = subscriptionUsage?.forProvider(
+                        ModelPicker.pillProvider(quickModel, defaultModel),
+                    ),
+                    onSend = {
+                        val prompt = quickDraft.text.trim()
+                        if (prompt.isNotEmpty() || quickAttachments.isNotEmpty()) {
+                            val attachmentsToSend = quickAttachments
+                            val modelToUse = quickModel
+                            val autopilotToUse = quickAutopilot && quickAutopilotTarget != null
+                            quickDraft = TextFieldValue()
+                            quickAttachments = emptyList()
+                            quickAutopilot = false
+                            quickComposerFolded = true
+                            focusManager.clearFocus()
+                            backStack.add(
+                                ChatRoute(
+                                    projectId = quickProjectId,
+                                    kickoff = Kickoffs.put(
+                                        prompt = prompt,
+                                        model = modelToUse,
+                                        attachments = attachmentsToSend,
+                                        autopilot = autopilotToUse,
+                                    ),
+                                ),
+                            )
+                        }
+                    },
+                    onStop = {},
+                    onPickImages = {
+                        pickQuickImages.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                         )
-                    }
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(bottom = if (imeVisible || showNavRow) 0.dp else navInset)
-                            .onSizeChanged { dockPx = it.height },
-                    ) {
-                        if (showShellComposer) {
-                            Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = if (showNavRow) 8.dp else 10.dp)) {
-                                Composer(
-                                    text = quickDraft,
-                                    onTextChange = {
-                                        quickDraft = it
-                                        if (it.text.isNotEmpty()) quickComposerFolded = false
-                                    },
-                                    attachments = quickAttachments,
-                                    attaching = quickAttaching,
-                                    running = false,
-                                    canSend = quickDraft.text.isNotBlank() || quickAttachments.isNotEmpty(),
-                                    sendOnEnter = false,
-                                    modelLabel = ModelPicker.pillLabel(
-                                        quickModel,
-                                        ModelPicker.defaultName(defaultModel, quickModels.providers),
-                                    ),
-                                    modelProvider = ModelPicker.pillProvider(quickModel, defaultModel),
-                                    subscriptionUsage = subscriptionUsage?.forProvider(
-                                        ModelPicker.pillProvider(quickModel, defaultModel),
-                                    ),
-                                    onSend = {
-                                        val prompt = quickDraft.text.trim()
-                                        if (prompt.isNotEmpty() || quickAttachments.isNotEmpty()) {
-                                            val attachmentsToSend = quickAttachments
-                                            val modelToUse = quickModel
-                                            val autopilotToUse = quickAutopilot && quickAutopilotTarget != null
-                                            quickDraft = TextFieldValue()
-                                            quickAttachments = emptyList()
-                                            quickAutopilot = false
-                                            quickComposerFolded = true
-                                            focusManager.clearFocus()
-                                            backStack.add(
-                                                ChatRoute(
-                                                    projectId = quickProjectId,
-                                                    kickoff = Kickoffs.put(
-                                                        prompt = prompt,
-                                                        model = modelToUse,
-                                                        attachments = attachmentsToSend,
-                                                        autopilot = autopilotToUse,
-                                                    ),
-                                                ),
-                                            )
-                                        }
-                                    },
-                                    onStop = {},
-                                    onPickImages = {
-                                        pickQuickImages.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                        )
-                                    },
-                                    onPickFiles = { pickQuickFiles.launch(arrayOf("*/*")) },
-                                    onRemoveAttachment = { a -> quickAttachments = quickAttachments - a },
-                                    onOpenModels = {
-                                        showQuickModels = true
-                                        if (quickModels.providers.isEmpty() && !quickModels.loading) {
-                                            quickModels = ModelsState(loading = true)
-                                            scope.launch {
-                                                quickModels = try {
-                                                    ModelsState(providers = workspace.modelProviders())
-                                                } catch (e: Throwable) {
-                                                    if (e is kotlinx.coroutines.CancellationException) throw e
-                                                    ModelsState(error = e.friendlyMessage())
-                                                }
-                                            }
-                                        }
-                                    },
-                                    listening = false,
-                                    folded = quickComposerFolded && quickDraft.text.isEmpty() && quickAttachments.isEmpty(),
-                                    onUnfold = { quickComposerFolded = false },
-                                    autopilot = if (quickAutopilotTarget != null) quickAutopilot else null,
-                                    onToggleAutopilot = { quickAutopilot = !quickAutopilot },
-                                    autopilotBoard = quickAutopilotTarget?.name,
-                                )
-                            }
-                        } else if (stackedFab == AdjacentFabKind.NewProject) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(end = 16.dp, bottom = 16.dp),
-                                contentAlignment = Alignment.CenterEnd,
-                            ) {
-                                FloatingActionButton(
-                                    onClick = { newProjectAction?.invoke() },
-                                    shape = CircleShape,
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(ShellFabSize),
-                                ) {
-                                    Icon(FluentIcons.FolderAddFilled, contentDescription = "New project")
+                    },
+                    onPickFiles = { pickQuickFiles.launch(arrayOf("*/*")) },
+                    onRemoveAttachment = { a -> quickAttachments = quickAttachments - a },
+                    onOpenModels = {
+                        showQuickModels = true
+                        if (quickModels.providers.isEmpty() && !quickModels.loading) {
+                            quickModels = ModelsState(loading = true)
+                            scope.launch {
+                                quickModels = try {
+                                    ModelsState(providers = workspace.modelProviders())
+                                } catch (e: Throwable) {
+                                    if (e is kotlinx.coroutines.CancellationException) throw e
+                                    ModelsState(error = e.friendlyMessage())
                                 }
                             }
                         }
-                        if (showNavRow) {
-                            HermesNavBar(
-                                current = current,
-                                showLabels = showNavLabels,
-                                icon = icon,
-                                onSelect = onSelect,
-                                modifier = Modifier.fillMaxWidth().onSizeChanged { navRowPx = it.height },
-                            )
-                        }
-                    }
+                    },
+                    listening = false,
+                    folded = quickComposerFolded && quickDraft.text.isEmpty() && quickAttachments.isEmpty(),
+                    onUnfold = { quickComposerFolded = false },
+                    autopilot = if (quickAutopilotTarget != null) quickAutopilot else null,
+                    onToggleAutopilot = { quickAutopilot = !quickAutopilot },
+                    autopilotBoard = quickAutopilotTarget?.name,
+                )
+            },
+            onNewProject = { newProjectAction?.invoke() },
+            onContentScroll = {
+                if (!quickComposerFolded) {
+                    quickComposerFolded = true
+                    focusManager.clearFocus()
                 }
-            }
+            },
+        ) {
+            CompositionLocalProvider(
+                com.ryderdavid.hermes.ui.components.LocalNewProjectAction provides { newProjectAction = it },
+            ) { HermesNavDisplay(backStack) }
         }
     }
     if (showQuickModels) {
