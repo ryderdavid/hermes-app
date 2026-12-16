@@ -171,6 +171,24 @@ internal fun threadsBadgeCount(branchCount: Int, activeWorkerCount: Int, kanbanC
     branchCount.coerceAtLeast(0) + activeWorkerCount.coerceAtLeast(0) + kanbanCount.coerceAtLeast(0)
 
 /**
+ * The Kanban jobs' share of the Threads badge: the unfinished ones while any is, else all of them
+ * (the badge then shows its green check).
+ */
+internal fun kanbanBadgeCount(statuses: List<com.ryderdavid.hermes.data.threads.KanbanThreadStatus>): Int {
+    val open = statuses.count { !it.finished }
+    return if (open > 0) open else statuses.size
+}
+
+/** The Threads badge's colour: blocked work (orange count) wins over running (count), else done (green check). */
+enum class ThreadsBadgeTone { Blocked, Running, Done }
+
+internal fun threadsBadgeTone(running: Boolean, blocked: Boolean): ThreadsBadgeTone = when {
+    blocked -> ThreadsBadgeTone.Blocked
+    running -> ThreadsBadgeTone.Running
+    else -> ThreadsBadgeTone.Done
+}
+
+/**
  * Whether the Threads sheet can offer "Branch from last reply". A busy chat can too: the branch
  * waits for the turn to end (queued-branch); not while another branch is already pending.
  */

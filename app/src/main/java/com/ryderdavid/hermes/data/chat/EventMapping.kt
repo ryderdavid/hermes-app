@@ -26,6 +26,18 @@ private fun JsonElement?.compact(): String? = when (this) {
     else -> HermesJson.encodeToString(JsonElement.serializer(), this)
 }
 
+/**
+ * A finished tool's result as JSON text, kept only when it can name a Kanban card the chat
+ * started (kanban-jobs-in-chat): other results can be whole files and are not needed here.
+ */
+private fun toolResult(p: JsonObject): String? {
+    val text = p["result"].compact() ?: return null
+    if ("\"request_id\"" !in text && "\"task_id\"" !in text) return null
+    return text.take(MAX_TOOL_RESULT_CHARS)
+}
+
+private const val MAX_TOOL_RESULT_CHARS = 8000
+
 /** Maps one gateway socket event to transport-neutral events. */
 fun mapGatewayEvent(type: String, p: JsonObject): List<ChatEvent> = when (type) {
     "message.start" -> listOf(ChatEvent.MessageStart)
@@ -60,7 +72,7 @@ fun mapGatewayEvent(type: String, p: JsonObject): List<ChatEvent> = when (type) 
         listOf(ChatEvent.ToolUpdated(it, p.str("preview", "detail"), p.str("purpose")))
     }.orEmpty()
     "tool.complete" -> p.toolId()?.let {
-        listOf(ChatEvent.ToolFinished(it, p.str("summary"), toolError(p), p.double("duration_s")))
+        listOf(ChatEvent.ToolFinished(it, p.str("summary"), toolError(p), p.double("duration_s"), toolResult(p)))
     }.orEmpty()
     "session.title" -> p.str("title")?.let { listOf(ChatEvent.Title(it)) }.orEmpty()
     "session.usage", "session.info" -> listOfNotNull(usage(p.objAt("usage")), if (type == "session.info") ChatEvent.ThreadSignal(type, p) else null)

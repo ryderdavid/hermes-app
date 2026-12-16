@@ -120,6 +120,10 @@ data class DevRequestCard(
     val status: String,
     val bead: String?,
     val lastFailureError: String?,
+    /** The board the card is on; null for the plugin's current board. */
+    val board: String? = null,
+    /** The card's hand-off once it finished ("merged into main; …"). */
+    val result: String? = null,
 )
 
 /** One development request (`GET /requests`): why its targets were chosen, and its cards. */
@@ -141,6 +145,8 @@ data class DevRequest(val id: String, val reason: String?, val createdAt: Double
                     status = c.str("status") ?: "unknown",
                     bead = c.str("bead"),
                     lastFailureError = c.str("last_failure_error"),
+                    board = c.str("board"),
+                    result = c.str("result"),
                 )
             }.orEmpty()
             return DevRequest(id, o.str("reason"), o.double("created_at"), cards)

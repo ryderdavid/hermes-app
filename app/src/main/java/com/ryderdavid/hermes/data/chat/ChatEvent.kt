@@ -16,7 +16,7 @@ sealed interface ChatEvent {
     data class Reasoning(val text: String, val replace: Boolean) : ChatEvent
     data class ToolStarted(val tool: ToolActivity) : ChatEvent
     data class ToolUpdated(val id: String, val preview: String?, val purpose: String?) : ChatEvent
-    data class ToolFinished(val id: String, val summary: String?, val error: String?, val durationSeconds: Double?) : ChatEvent
+    data class ToolFinished(val id: String, val summary: String?, val error: String?, val durationSeconds: Double?, val result: String? = null) : ChatEvent
     data class Title(val title: String) : ChatEvent
     data class Usage(val used: Long?, val max: Long?) : ChatEvent
     data class Request(val request: PendingRequest) : ChatEvent
