@@ -4,6 +4,12 @@ import com.ryderdavid.hermes.ui.components.belowHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -113,19 +119,27 @@ fun SearchScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
                 },
             )
         },
+        // Results run to the bottom of the window and fade behind the system navigation area.
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(
+            androidx.compose.foundation.layout.WindowInsetsSides.Horizontal + androidx.compose.foundation.layout.WindowInsetsSides.Top,
+        ),
     ) { padding ->
+        val navBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(padding)) {
             when {
                 state.loading && state.results.isEmpty() -> LoadingState()
                 state.error != null -> MessageState(Icons.Rounded.SearchOff, "Search failed", body = state.error, isError = true)
                 state.query.isBlank() -> MessageState(Icons.Rounded.Search, "Search your chats", body = "Find words from any message, or a chat's title.")
                 state.results.isEmpty() -> MessageState(Icons.Rounded.SearchOff, "Nothing found", body = "No chats match “${state.query}”.")
-                else -> LazyColumn(contentPadding = PaddingValues(16.dp)) {
+                else -> LazyColumn(contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = navBottom + com.ryderdavid.hermes.ui.components.ListEndGap)) {
                     itemsIndexed(state.results, key = { _, s -> s.id }) { i, s ->
                         SessionRow(s, segmentShape(i, state.results.size), { onNavigate(ChatRoute(sessionId = it.id)) }, null, null, Modifier.padding(bottom = 2.dp))
                     }
                 }
             }
+        }
+        com.ryderdavid.hermes.ui.components.BottomFade(solid = navBottom, modifier = Modifier.align(Alignment.BottomCenter))
         }
     }
 }
@@ -144,7 +158,7 @@ fun ArchivedScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
             if (sessions.isEmpty()) {
                 MessageState(Icons.Rounded.Inventory2, "Nothing archived", body = "Chats you or the server archive show up here.")
             } else {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp).belowHeader()) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp).belowHeader()) {
                     sessionGroups(sessions, onOpen = { onNavigate(ChatRoute(sessionId = it.id)) }, onRestore = vm::restore)
                 }
             }

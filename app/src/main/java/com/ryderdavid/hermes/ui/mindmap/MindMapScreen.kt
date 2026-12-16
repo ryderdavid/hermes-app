@@ -134,6 +134,7 @@ fun MindMapScreen(name: String, onBack: () -> Unit) {
         collapsible = false,
         snackbarHostState = snackbar,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        ownsBottomEdge = true,
         actions = {
             TooltipIconButton(Icons.AutoMirrored.Rounded.Undo, "Undo", { haptics.tick(); vm.undo() }, enabled = vm.canUndo)
             TooltipIconButton(Icons.AutoMirrored.Rounded.Redo, "Redo", { haptics.tick(); vm.redo() }, enabled = vm.canRedo)

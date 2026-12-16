@@ -186,7 +186,7 @@ fun ProjectsScreen(onNavigate: (NavKey) -> Unit) {
                 list.isEmpty() -> MessageState(Icons.Rounded.CreateNewFolder, "No projects yet", body = "Projects keep related chats and a folder together.")
                 else -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 220.dp),
-                    contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 104.dp).belowHeader(),
+                    contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp).belowHeader(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize(),
@@ -674,7 +674,7 @@ fun ProjectScreen(id: String, name: String, onNavigate: (NavKey) -> Unit, onBack
                 modifier = Modifier.fillMaxSize(),
                 indicator = { HeaderRefreshIndicator(pull, refreshing) },
             ) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 136.dp).belowHeader()) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp).belowHeader()) {
                     chatsSection(
                         state,
                         listed,

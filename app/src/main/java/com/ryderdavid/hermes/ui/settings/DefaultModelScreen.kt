@@ -111,7 +111,7 @@ fun DefaultModelScreen(onBack: () -> Unit) {
         },
     ) { padding ->
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { data ->
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp).belowHeader()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues().belowHeader()) {
                 item(key = "current") {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(

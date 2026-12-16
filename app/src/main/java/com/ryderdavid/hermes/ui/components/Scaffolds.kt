@@ -142,7 +142,27 @@ fun floatingChromeBorder(): BorderStroke =
         ),
     )
 
-/** These content paddings with the floating header's height added to the top. */
+/** The gap between a list's last item and whatever sits over the bottom of the screen. */
+val ListEndGap = 24.dp
+
+/**
+ * How far the frame's floating action button reaches up from the bottom chrome: its measured
+ * height plus the 16dp it floats above the chrome; zero without a button.
+ */
+val LocalFabClearance = compositionLocalOf { 0.dp }
+
+/**
+ * The bottom padding that ends content clear of everything over the bottom of the screen: the
+ * shell's dock or the system navigation area ([LocalBottomBarInset]), the action button
+ * ([LocalFabClearance]) and one [ListEndGap]. Screens never pass guessed sizes for this.
+ */
+@Composable
+fun bottomChromePadding(): Dp = LocalBottomBarInset.current + LocalFabClearance.current + ListEndGap
+
+/**
+ * These content paddings with the floating header's height added to the top and
+ * [bottomChromePadding] to the bottom. Pass only item-specific extras.
+ */
 @Composable
 fun PaddingValues.belowHeader(): PaddingValues {
     val dir = LocalLayoutDirection.current
@@ -150,8 +170,36 @@ fun PaddingValues.belowHeader(): PaddingValues {
         start = calculateStartPadding(dir),
         top = calculateTopPadding() + LocalHeaderInset.current,
         end = calculateEndPadding(dir),
-        bottom = calculateBottomPadding() + LocalBottomBarInset.current,
+        bottom = calculateBottomPadding() + bottomChromePadding(),
     )
+}
+
+/** These content paddings with [bottomChromePadding] added to the bottom (content already below the header). */
+@Composable
+fun PaddingValues.aboveBottomChrome(): PaddingValues {
+    val dir = LocalLayoutDirection.current
+    return PaddingValues(
+        start = calculateStartPadding(dir),
+        top = calculateTopPadding(),
+        end = calculateEndPadding(dir),
+        bottom = calculateBottomPadding() + bottomChromePadding(),
+    )
+}
+
+/** Bottom padding of [bottomChromePadding], for scrolling forms built with a Column. */
+@Suppress("ModifierFactoryExtensionFunction", "ComposableModifierFactory")
+@Composable
+fun Modifier.aboveBottomChrome(): Modifier = padding(bottom = bottomChromePadding())
+
+/** The frame's action button, lifted above the bottom chrome; reports its height as [LocalFabClearance]. */
+@Composable
+private fun FrameFab(bottom: Dp, onClearance: (Dp) -> Unit, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    Box(Modifier.padding(bottom = bottom)) {
+        Box(Modifier.onSizeChanged { onClearance(if (it.height > 0) with(density) { it.height.toDp() } + 16.dp else 0.dp) }) {
+            content()
+        }
+    }
 }
 
 /** Top padding equal to the floating header, for content that does not scroll under it. */
@@ -199,6 +247,13 @@ class HeaderScrollState(initialOffset: Float = 0f) {
  * passed to [content] carry no top padding. Form screens pass [collapsible] = false
  * for a header that is always folded, since the keyboard scrolls a focused field
  * into view. The header never leaves the screen.
+ *
+ * Content runs to the bottom of the window: the frame adds no system bottom inset to the
+ * [PaddingValues] it passes, and lists end clear of the bottom chrome through [belowHeader]
+ * ([bottomChromePadding]). The frame draws the one [BottomFade] unless the shell does. A screen
+ * that places its own bar at the bottom edge and pads it for the system area itself (a reply
+ * bar, an action row, a toolbar) passes [ownsBottomEdge]: the frame then draws no fade and
+ * reports nothing over the content's bottom.
  */
 @Composable
 fun HermesScaffold(
@@ -210,8 +265,9 @@ fun HermesScaffold(
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    contentWindowInsets: WindowInsets = androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
+    contentWindowInsets: WindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
     collapsible: Boolean = true,
+    ownsBottomEdge: Boolean = false,
     topLevel: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
@@ -230,10 +286,12 @@ fun HermesScaffold(
     }
     // Notifications take over the header's title pill (toast-in-title-pill), never the bottom.
     val toast = rememberHeaderToast(snackbarHostState)
+    val chromeBottom = LocalBottomBarInset.current
+    var fabClearance by remember { mutableStateOf(0.dp) }
     CompositionLocalProvider(LocalHeaderToastHost provides snackbarHostState) {
     Scaffold(
         modifier = modifier.nestedScroll(header.connection),
-        floatingActionButton = floatingActionButton,
+        floatingActionButton = { FrameFab(chromeBottom, { fabClearance = it }, floatingActionButton) },
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = contentWindowInsets,
     ) { padding ->
@@ -272,8 +330,12 @@ fun HermesScaffold(
         var target by remember { mutableStateOf<Rect?>(null) }
 
         Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
-            CompositionLocalProvider(LocalHeaderInset provides inset, LocalBottomBarInset provides 0.dp) { content(contentPadding) }
-            if (!LocalShellDrawsBottomFade.current) {
+            CompositionLocalProvider(
+                LocalHeaderInset provides inset,
+                LocalBottomBarInset provides if (ownsBottomEdge) 0.dp else chromeBottom,
+                LocalFabClearance provides fabClearance,
+            ) { content(contentPadding) }
+            if (!ownsBottomEdge && !LocalShellDrawsBottomFade.current) {
                 BottomFade(
                     solid = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
                     modifier = Modifier.align(Alignment.BottomCenter),
@@ -368,11 +430,12 @@ private fun TopLevelScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val bottom = LocalBottomBarInset.current
+    var fabClearance by remember { mutableStateOf(0.dp) }
     val toast = rememberHeaderToast(snackbarHostState)
     CompositionLocalProvider(LocalHeaderToastHost provides snackbarHostState) {
     Scaffold(
         modifier = modifier,
-        floatingActionButton = { Box(Modifier.padding(bottom = bottom)) { floatingActionButton() } },
+        floatingActionButton = { FrameFab(bottom, { fabClearance = it }, floatingActionButton) },
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
     ) { padding ->
@@ -381,7 +444,7 @@ private fun TopLevelScaffold(
         val contentPadding = PaddingValues(start = padding.calculateStartPadding(dir), end = padding.calculateEndPadding(dir))
         val headerInset = statusTop + HeaderTopGap + PillHeight + 8.dp
         Box(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalHeaderInset provides headerInset) { content(contentPadding) }
+            CompositionLocalProvider(LocalHeaderInset provides headerInset, LocalFabClearance provides fabClearance) { content(contentPadding) }
             HeaderScrim(statusTop) { 1f }
             FloatingHeaderRow(
                 navigationIcon = leading,

@@ -320,7 +320,7 @@ fun ChatsScreen(onNavigate: (NavKey) -> Unit) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 96.dp).belowHeader(),
+                contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp).belowHeader(),
             ) {
                 item(key = "filters") {
                     // The list pads its sides 16dp; the chip row runs edge to edge and scrolls,

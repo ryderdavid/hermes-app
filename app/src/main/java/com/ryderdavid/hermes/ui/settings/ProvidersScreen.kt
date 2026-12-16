@@ -159,7 +159,7 @@ fun ProvidersScreen(onBack: () -> Unit) {
         LoadContent(state, vm::refresh, Modifier.padding(padding)) { data ->
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp).belowHeader(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp).belowHeader(),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 item {

@@ -241,6 +241,8 @@ fun FilesScreen(path: String?, pickForChat: String?, sessionId: String?, onBack:
         subtitle = if (state.selected == null) state.path else state.preview?.let { previewSummary(it) },
         onBack = goBack,
         snackbarHostState = snackbar,
+        // The preview's action row sits at the bottom edge, padded for the system area itself.
+        ownsBottomEdge = state.selected != null,
         actions = { TooltipIconButton(Icons.Rounded.Refresh, "Refresh", vm::refresh, enabled = !state.loading) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
@@ -281,7 +283,7 @@ private fun FolderList(state: FilesUiState, onOpenFolder: (String) -> Unit, onOp
     val path = state.path ?: return
     LazyColumn(
         Modifier.fillMaxSize().widthIn(max = ReadableWidth.dp),
-        contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp).belowHeader(),
+        contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp).belowHeader(),
     ) {
         item(key = "crumbs") {
             Row(

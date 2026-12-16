@@ -2,6 +2,7 @@ package com.ryderdavid.hermes.ui.servers
 
 import com.ryderdavid.hermes.ui.components.HermesTextField
 import com.ryderdavid.hermes.ui.components.belowHeader
+import com.ryderdavid.hermes.ui.components.aboveBottomChrome
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
@@ -103,7 +104,8 @@ fun ServerEditScreen(id: String?, onDone: () -> Unit, onBack: (() -> Unit)? = on
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .belowHeader()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .aboveBottomChrome(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.widthIn(max = ReadableWidth.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {

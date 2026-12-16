@@ -19,10 +19,10 @@
 
 ## 4. Padding and insets from the frame
 
-- [ ] 4.1 Failing Compose bounds tests: last item above the dock on a tab, on the project page with the chat box unfolded, and on the project board; last item clear of an action button; equal end gap on two plain lists
-- [ ] 4.2 Frames stop zeroing `LocalBottomBarInset`; both frames drop the system bottom inset and return one finished `PaddingValues` (dock or system inset + action button clearance + end gap token)
-- [ ] 4.3 Replace every guessed bottom padding passed to `belowHeader()`; add a check that `rg "PaddingValues\([^)]*(96|104|120|136)\.dp" app/src/main` is empty
-- [ ] 4.4 Pushed pages draw edge to edge with the fade over the system navigation area
+- [x] 4.1 Failing Compose bounds tests: last item above the dock on a tab, on the project page with the chat box unfolded, and on the project board; last item clear of an action button; equal end gap on two plain lists
+- [x] 4.2 Frames stop zeroing `LocalBottomBarInset`; both frames drop the system bottom inset and return one finished `PaddingValues` (dock or system inset + action button clearance + end gap token)
+- [x] 4.3 Replace every guessed bottom padding passed to `belowHeader()`; add a check that `rg "PaddingValues\([^)]*(96|104|120|136)\.dp" app/src/main` is empty
+- [x] 4.4 Pushed pages draw edge to edge with the fade over the system navigation area
 - [ ] 4.5 Reproduce on the test phone, then fix, the double-inset cases (Cron edit, Server edit, Thread reply bar, file preview action row) and the unhandled keyboard on Gemini settings; frames apply the keyboard inset once
 
 ## 5. Headers

@@ -115,7 +115,7 @@ fun ExtensionsScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
         LazyColumn(
             // On a wide window the rows keep a readable measure instead of stretching edge to edge.
             Modifier.padding(padding).widthIn(max = com.ryderdavid.hermes.ui.components.ReadableWidth.dp).fillMaxSize(),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp).belowHeader(),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp).belowHeader(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             item {
@@ -231,7 +231,7 @@ fun ExtensionScreen(id: String, onBack: () -> Unit) {
         LazyColumn(
             // On a wide window the rows keep a readable measure instead of stretching edge to edge.
             Modifier.padding(padding).widthIn(max = com.ryderdavid.hermes.ui.components.ReadableWidth.dp).fillMaxSize(),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp).belowHeader(),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp).belowHeader(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             item {
