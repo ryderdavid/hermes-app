@@ -335,7 +335,9 @@ fun SymmetricalChatTopBar(
                         .graphicsLayer { alpha = if (titlePillHidden(morph)) 0f else 1f }
                         .semantics { contentDescription = "Chat menu, $title" },
                 ) {
-                    Box(Modifier.headerToastTitle(toast)) {
+                    // Centred: the pill is at least 44dp and a title with no meta line is shorter
+                    // (a plain Box would pin it to the top, hermes-app-2ck).
+                    Box(Modifier.headerToastTitle(toast), contentAlignment = Alignment.CenterStart) {
                         TitlePillRow(markId, title, meta, busy, connection, chevronRotation = 0f)
                     }
                 }
@@ -492,7 +494,7 @@ private fun TitlePillRow(
     ) {
         ChatMark(
             markId, title, busy = busy, connection = connection, size = PillMarkSize,
-            modifier = Modifier.graphicsLayer {
+            modifier = Modifier.testTag(TitlePillMarkTag).graphicsLayer {
                 translationX = markNudge.x.toPx()
                 translationY = markNudge.y.toPx()
             },
@@ -782,6 +784,8 @@ internal val MenuCardShadow = 1.dp
 /** The title pill row's mark and its start padding. */
 private val PillMarkSize = 30.dp
 private val PillMarkStart = 6.dp
+/** Test tag on the title pill's chat mark. */
+internal const val TitlePillMarkTag = "title-pill-mark"
 
 /**
  * The header mark's nudge at [morph]: the details card's top-start corner grows from the pill's
