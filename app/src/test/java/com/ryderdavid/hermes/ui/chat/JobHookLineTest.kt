@@ -68,6 +68,17 @@ class JobHookLineTest {
         composeRule.onNodeWithText("Closed", useUnmergedTree = true).assertExists()
     }
 
+    @Test fun tappingAnUnknownJobWithNoBoardDoesNotNavigate() {
+        val opened = mutableListOf<KanbanCardRoute>()
+        // What the reader gives a card it could not find on any board it guessed.
+        val unknown = ChatJobView(ChatJob("t_0ccbca75", "req_782853a012", replyKey = "m-1"), "t_0ccbca75", KanbanThreadStatus.Unknown, null)
+        composeRule.setContent { MaterialTheme { JobHookLine(unknown, onOpen = { opened += it }) } }
+        composeRule.onNodeWithText("t_0ccbca75", useUnmergedTree = true).performClick()
+        assertEquals(emptyList<KanbanCardRoute>(), opened)
+        composeRule.onAllNodesWithContentDescription("Kanban job, t_0ccbca75", useUnmergedTree = false).assertCountEquals(1)
+        composeRule.onNodeWithText("Closed", useUnmergedTree = true).assertDoesNotExist()
+    }
+
     @Test fun threadsRowsReadStatusBoardBead() {
         val merged = KanbanThread("t_1", "hermes-android", "T", KanbanThreadStatus.Done, update = "merged into main", bead = "hermes-app-1vt")
         assertEquals("Merged · hermes-android · hermes-app-1vt", kanbanJobSupporting(merged))

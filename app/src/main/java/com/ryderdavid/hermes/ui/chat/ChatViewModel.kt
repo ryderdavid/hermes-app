@@ -182,7 +182,21 @@ class ChatViewModel(
             devLoopRequests = { workspace.devLoop.readRequests() },
             kanbanTask = { board, id -> com.ryderdavid.hermes.data.kanban.KanbanClient(workspace.dashboard).task(board, id).task },
             defaultBoard = { workspace.devLoop.board() },
+            projectBoard = { chatProjectBoard() },
         )
+    }
+
+    /** The chat's project and its Kanban board, once found (kanban-jobs-in-chat). */
+    @Volatile private var projectBoardCache: Pair<String, String?>? = null
+
+    /** The board of the project this chat is in; null outside a project or when the read fails. */
+    private suspend fun chatProjectBoard(): String? {
+        val found = projectTracker.state.value as? com.ryderdavid.hermes.data.workspace.ProjectLookup.Found ?: return null
+        projectBoardCache?.takeIf { it.first == found.id }?.let { return it.second }
+        val boards = com.ryderdavid.hermes.data.kanban.KanbanClient(workspace.dashboard).boards()
+        val slug = com.ryderdavid.hermes.data.kanban.ProjectKanbanBoard.target(found.id, found.path, boards)?.slug
+        projectBoardCache = found.id to slug
+        return slug
     }
 
     /** Completes once the project's board lookup has finished (found or not). */
