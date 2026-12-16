@@ -1,7 +1,7 @@
 # screen-frame-and-dock Specification
 
 ## Purpose
-TBD - created by archiving change unify-frame-and-dock. Update Purpose after archive.
+Every screen shares one frame and one bottom edge: a single bottom fade with one curve, a shell-owned dock (fade, chat box or action button, tab bar) on every route that shows it, pushed pages that run edge to edge, and list end gaps measured from the dock instead of guessed per screen.
 
 ## Requirements
 
