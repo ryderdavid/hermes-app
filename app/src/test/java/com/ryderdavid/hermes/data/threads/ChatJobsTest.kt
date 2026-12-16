@@ -37,19 +37,46 @@ class ChatJobsTest {
           {"id":15344,"role":"assistant","content":"","tool_calls":[{"id":"toolu_01BJoeUVEZW9oYNLGuds3wLm","call_id":"toolu_01BJoeUVEZW9oYNLGuds3wLm","type":"function","function":{"name":"tool_call","arguments":"{\"calls\": [{\"arguments\": {\"items\": [{\"body\": \"...\", \"target\": \"app\", \"title\": \"Chat pill: 'No project' line\"}], \"reason\": \"App target\"}, \"name\": \"dev_request\"}]}"}}]},
           {"id":15345,"role":"tool","tool_name":"dev_request","tool_call_id":"toolu_01BJoeUVEZW9oYNLGuds3wLm","content":"{\"ok\": true, \"request_id\": \"req_0e84f01e99\", \"cards\": [{\"card\": \"t_8586e37b\", \"target\": \"app\", \"bead\": \"hermes-app-req\", \"bead_reused\": false}]}"},
           {"id":15346,"role":"assistant","content":"I've started the approved \"No project\" + \"Move to project…\" change: Kanban card t_8586e37b."},
-          {"id":15347,"role":"user","content":"Combine both into one build."}
+          {"id":15347,"role":"user","content":"Combine both into one build."},
+          {"id":15694,"role":"assistant","content":"","tool_calls":[{"id":"toolu_ixf","function":{"name":"tool_call","arguments":"{\"calls\": [{\"name\": \"dev_request\", \"arguments\": {}}]}"}}]},
+          {"id":15695,"role":"tool","tool_name":"dev_request","tool_call_id":"toolu_ixf","content":"{\"ok\": true, \"request_id\": \"req_3001ef8931\", \"cards\": [{\"card\": \"t_3c0f1993\", \"target\": \"app\", \"bead\": \"hermes-app-ixf\", \"bead_reused\": false}]}"},
+          {"id":15696,"role":"assistant","content":"Now updating the watcher so it waits for all three cards.","tool_calls":[{"id":"toolu_pm","function":{"name":"process_manage","arguments":"{}"}}]},
+          {"id":15697,"role":"tool","tool_name":"process_manage","tool_call_id":"toolu_pm","content":"{\"status\": \"already_exited\"}"},
+          {"id":15699,"role":"assistant","content":"The first two cards have already merged into main.","tool_calls":[{"id":"toolu_t","function":{"name":"terminal","arguments":"{}"}}]},
+          {"id":15700,"role":"tool","tool_name":"terminal","tool_call_id":"toolu_t","content":"{\"output\": \"Background process started\"}"},
+          {"id":15701,"role":"assistant","content":"I've started the Kanban jobs card, t_3c0f1993 (bead hermes-app-ixf), on the hermes-android board."},
+          {"id":15702,"role":"user","content":"Stop."}
         ]""",
     )
 
-    @Test fun ownerChatsRealDevRequestRowsBecomeTwoJobsUnderTheirReplies() {
+    @Test fun ownerChatsRealDevRequestRowsBecomeJobsUnderTheRepliesThatNameThem() {
         val jobs = ChatJobs.fromTranscript(HistoryMapper.map(ownerChat))
         assertEquals(
             listOf(
                 ChatJob("t_e4e91285", "req_79ca9a499a", null, "hermes-app-1vt", "m-15117"),
                 ChatJob("t_8586e37b", "req_0e84f01e99", null, "hermes-app-req", "m-15346"),
+                // Not the interim "Now updating the watcher" right after the call: the reply naming the card.
+                ChatJob("t_3c0f1993", "req_3001ef8931", null, "hermes-app-ixf", "m-15701"),
             ),
             jobs,
         )
+    }
+
+    @Test fun withNoReplyNamingTheCardTheTurnsLastReplyHoldsIt() {
+        val items = HistoryMapper.map(
+            rows(
+                """[
+                  {"id":1,"role":"user","content":"go"},
+                  {"id":2,"role":"assistant","content":"","tool_calls":[{"id":"c1","function":{"name":"kanban_create","arguments":"{\"board\":\"b\"}"}}]},
+                  {"id":3,"role":"tool","tool_call_id":"c1","content":"{\"ok\": true, \"task_id\": \"t_9\", \"gated\": false}"},
+                  {"id":4,"role":"assistant","content":"Checking one thing.","tool_calls":[{"id":"c2","function":{"name":"terminal","arguments":"{}"}}]},
+                  {"id":5,"role":"tool","tool_call_id":"c2","content":"ok"},
+                  {"id":6,"role":"assistant","content":"Done: the card is on the board."},
+                  {"id":7,"role":"user","content":"thanks"}
+                ]""",
+            ),
+        )
+        assertEquals(listOf(ChatJob("t_9", null, "b", null, "m-6")), ChatJobs.fromTranscript(items))
     }
 
     @Test fun aWrappedToolCallResultIsFoundInsideItsWrapper() {

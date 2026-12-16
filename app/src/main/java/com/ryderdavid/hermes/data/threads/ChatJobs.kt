@@ -125,8 +125,9 @@ object ChatJobs {
     }
 
     /**
-     * Every job [items] started, each hung under the first assistant reply after its tool call
-     * in the same turn (else the turn's last reply before it, else the tool group itself).
+     * Every job [items] started, each hung under the reply that started it: the first later reply
+     * in the same turn that names the card, else the turn's last reply after the call (an interim
+     * "now checking…" line is not it), else the turn's reply before the call, else the tool group.
      */
     fun fromTranscript(items: List<TranscriptItem>): List<ChatJob> {
         val out = mutableListOf<ChatJob>()
@@ -134,8 +135,9 @@ object ChatJobs {
             if (item !is TranscriptItem.Tools) return@forEachIndexed
             val found = item.tools.flatMap { fromTool(it) }
             if (found.isEmpty()) return@forEachIndexed
-            val anchor = replyAfter(items, i) ?: replyBefore(items, i) ?: item.key
-            out += found.map { it.copy(replyKey = anchor) }
+            val after = repliesAfter(items, i)
+            val fallback = after.lastOrNull()?.key ?: replyBefore(items, i) ?: item.key
+            out += found.map { job -> job.copy(replyKey = after.firstOrNull { job.card in it.text }?.key ?: fallback) }
         }
         return out
     }
@@ -155,13 +157,15 @@ object ChatJobs {
         return byCard.values.toList()
     }
 
-    private fun replyAfter(items: List<TranscriptItem>, from: Int): String? {
+    /** The assistant replies after [from] up to the turn's end (the next user message). */
+    private fun repliesAfter(items: List<TranscriptItem>, from: Int): List<TranscriptItem.Message> {
+        val out = mutableListOf<TranscriptItem.Message>()
         for (k in from + 1 until items.size) {
             val m = items[k] as? TranscriptItem.Message ?: continue
-            if (m.role == Role.User) return null
-            if (m.text.isNotBlank()) return m.key
+            if (m.role == Role.User) break
+            if (m.text.isNotBlank()) out += m
         }
-        return null
+        return out
     }
 
     private fun replyBefore(items: List<TranscriptItem>, from: Int): String? {
