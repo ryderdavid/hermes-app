@@ -23,5 +23,7 @@ class WorkspaceConstructionTest {
         val workspace = Workspace(ResolvedConnection(connection, ConnectionSecrets()))
         assertNotNull(workspace.needsYou.value)
         assertNotNull(workspace.attention.value)
+        assertNotNull(workspace.needsYouSummary.value)
+        assertNotNull(workspace.workerQuestions.value)
     }
 }

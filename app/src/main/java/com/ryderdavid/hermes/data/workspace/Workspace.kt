@@ -220,6 +220,34 @@ class Workspace(
     fun questionFor(sessionId: String) = _questions.value.firstOrNull { it.sessionId == sessionId }
 
     /**
+     * Open chats whose workers ask the owner something. Reads the same threads controllers Home
+     * shows; only the session id and the question count are watched, so streaming does not recompute it.
+     */
+    // Lazy: [threads] is declared further down.
+    val workerQuestions: StateFlow<List<com.ryderdavid.hermes.data.needsyou.WorkerAsk>> by lazy {
+        _chatList.flatMapLatest { list ->
+            val flows = list.mapNotNull { c ->
+                val t = threads.forChat(c) ?: return@mapNotNull null
+                combine(
+                    t.state.map { it.needsYouCount }.distinctUntilChanged(),
+                    c.state.map { it.sessionId }.distinctUntilChanged(),
+                ) { n, sid -> if (n > 0) com.ryderdavid.hermes.data.needsyou.WorkerAsk(c.key, sid, n) else null }
+            }
+            if (flows.isEmpty()) flowOf(emptyList()) else combine(flows) { asks -> asks.filterNotNull() }
+        }.distinctUntilChanged().stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }
+
+    /**
+     * What Home lists under Needs you and the one count the Home tab badge and the section header
+     * share (spec chat-needs-you): chats, worker questions, build offers and the pending build.
+     */
+    val needsYouSummary: StateFlow<com.ryderdavid.hermes.data.needsyou.NeedsYouSummary> by lazy {
+        combine(needsYou, workerQuestions, devLoop.cards, devLoop.pendingCard) { chats, workers, offers, pending ->
+            com.ryderdavid.hermes.data.needsyou.needsYouSummary(chats, workers, offers, pending)
+        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), com.ryderdavid.hermes.data.needsyou.NeedsYouSummary())
+    }
+
+    /**
      * Hides the chat's question at once and tells the plugin; restores it and throws when the
      * plugin refuses, so the caller can say so.
      */

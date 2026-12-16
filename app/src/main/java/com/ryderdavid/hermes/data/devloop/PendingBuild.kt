@@ -171,6 +171,17 @@ sealed interface PendingCardState {
 }
 
 /**
+ * Whether the card waits on the owner (spec chat-needs-you): Build and install, a failed build,
+ * or an installed one waiting for Keep working or Wrap up. Building and Ready (downloading,
+ * handing to the installer) are the app's own work and do not count toward Needs you.
+ */
+val PendingCardState.needsOwner: Boolean
+    get() = when (this) {
+        is PendingCardState.Waiting, is PendingCardState.Failed, is PendingCardState.Installed -> true
+        is PendingCardState.Building, is PendingCardState.Ready -> false
+    }
+
+/**
  * The card for [pending], or null for none. A running build always shows. A finished build shows
  * until the owner closes it here; it counts as installed once Android's installer has it or this
  * phone runs that version or newer ([installedVersion] of its package). A failed build, and the
