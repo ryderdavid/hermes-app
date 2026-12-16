@@ -540,6 +540,12 @@ class ChatController(
 
     fun dismissError() = _state.update { it.copy(error = null) }
 
+    /** Whether this chat can be filed under a project: it is saved and on the desktop gateway connection. */
+    val canMoveToProject: Boolean get() = transport.supportsProjects && _state.value.sessionId != null
+
+    /** Files this chat under [projectId] (null: no project). Throws when the gateway refuses. */
+    suspend fun moveToProject(projectId: String?) = transport.setProjectMembership(projectId)
+
     /** Whether this chat can be branched: it is saved, idle and on the desktop gateway connection. */
     val canBranch: Boolean get() = transport.supportsBranching && _state.value.sessionId != null
 

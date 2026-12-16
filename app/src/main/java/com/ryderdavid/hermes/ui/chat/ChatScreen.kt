@@ -390,6 +390,9 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     val surface = MaterialTheme.colorScheme.surface
     val socketState by vm.socketState.collectAsStateWithLifecycle()
     val folderPath by vm.folderPath.collectAsStateWithLifecycle()
+    val chatProject by vm.project.collectAsStateWithLifecycle()
+    var movingProject by remember { mutableStateOf(false) }
+    LaunchedEffect(vm) { vm.projectErrors.collect { snackbar.showSnackbar(it) } }
     val work by vm.work.collectAsStateWithLifecycle()
     val offerCards by workspace.devLoop.cards.collectAsStateWithLifecycle()
     val offerDevice = com.ryderdavid.hermes.ui.devloop.rememberOfferDevice()
@@ -705,14 +708,19 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                 SocketState.Ready -> if (state.connecting) ConnectionWord.Connecting else null
             }
             val tree = work.worktree
+            val noProject = showsNoProject(state.sessionId, chatProject)
             val meta = chatHeaderMeta(
                 connectionWord,
                 folder = folderLabel(folderPath),
                 branch = tree?.let { MetaSegment.Branch(it.label, worktree = !it.isMain) },
+                noProject = noProject,
             )
             val menu = ChatMenuModel(
                 title = chatTitle,
                 folderPath = folderPath,
+                noProject = noProject,
+                inProject = chatProject is com.ryderdavid.hermes.data.workspace.ProjectLookup.Found,
+                onMoveToProject = if (state.sessionId != null && vm.canMoveToProject) { { movingProject = true } } else null,
                 branchLine = tree?.let { if (it.isMain) it.label else "${it.label} · worktree ${it.name}" },
                 beads = work.beads,
                 model = state.model?.label,
@@ -903,6 +911,14 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
     }
     if (renaming) {
         RenameDialog(state.title.orEmpty(), onDismiss = { renaming = false }, onConfirm = { vm.rename(it); renaming = false })
+    }
+    if (movingProject) {
+        MoveToProjectSheet(
+            current = (chatProject as? com.ryderdavid.hermes.data.workspace.ProjectLookup.Found)?.id,
+            load = vm::movableProjects,
+            onPick = { id -> movingProject = false; vm.moveToProject(id) },
+            onDismiss = { movingProject = false },
+        )
     }
 }
 

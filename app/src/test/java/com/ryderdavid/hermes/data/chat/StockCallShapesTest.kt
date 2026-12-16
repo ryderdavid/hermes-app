@@ -192,6 +192,16 @@ class StockCallShapesTest {
         assertEquals(listOf("1", "1"), listOf(calls[1].s("expected_revision"), calls[1].s("expected_generation")))
     }
 
+    @Test fun projectMoveIsASidebarMutation() = runBlocking {
+        transport.setProjectMembership("p_b92482bc")
+        val call = fake.calls("session.mutate").single()
+        assertEquals("sidebar", call.s("operation"))
+        assertEquals(setOf("session_id", "request_id", "expected_revision", "expected_generation", "operation", "payload"), call.sentKeys())
+        assertEquals("""{"project_membership":{"state":"assigned","project_id":"p_b92482bc"}}""", call["payload"].toString())
+        transport.setProjectMembership(null)
+        assertEquals("""{"project_membership":{"state":"detached"}}""", fake.calls("session.mutate").last()["payload"].toString())
+    }
+
     @Test fun branchIsASessionMutation() = runBlocking {
         val child = transport.branch(207L)
         assertEquals("local-child", child)

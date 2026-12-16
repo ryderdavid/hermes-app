@@ -382,6 +382,22 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
         return r.str("branched_session_id")?.takeIf { it.isNotBlank() }
     }
 
+    override val supportsProjects: Boolean get() = true
+
+    /**
+     * Files this chat under a project: stock's `session.mutate` operation `sidebar` with
+     * `project_membership` (`assigned` + `project_id`, or `detached`), the edit the desktop
+     * sidebar and `PATCH /api/sessions/{id}` make. An unknown or archived project is refused
+     * (`invalid_project`).
+     */
+    override suspend fun setProjectMembership(projectId: String?) {
+        mutate("sidebar", buildJsonObject {
+            put("project_membership", buildJsonObject {
+                if (projectId != null) { put("state", "assigned"); put("project_id", projectId) } else put("state", "detached")
+            })
+        })
+    }
+
     override fun close() {
         scope.cancel()
     }

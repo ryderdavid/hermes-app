@@ -1,5 +1,6 @@
 package com.ryderdavid.hermes.ui.chat
 
+import com.ryderdavid.hermes.data.workspace.ProjectLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -22,6 +23,25 @@ class ChatHeaderMetaTest {
 
     @Test fun chatsOutsideAProjectSkipTheFolder() {
         assertEquals(emptyList<MetaSegment>(), chatHeaderMeta(null, folder = null, branch = null))
+    }
+
+    @Test fun finishedLookupWithoutAProjectSaysNoProject() {
+        assertEquals(listOf(MetaSegment.NoProject), chatHeaderMeta(null, folder = null, branch = null, noProject = true))
+    }
+
+    @Test fun connectionWordHidesNoProject() {
+        assertEquals(
+            listOf(MetaSegment.Connection(ConnectionWord.Reconnecting)),
+            chatHeaderMeta(ConnectionWord.Reconnecting, folder = null, branch = null, noProject = true),
+        )
+    }
+
+    @Test fun noProjectOnlyOnceTheLookupFoundNone() {
+        assertEquals(false, showsNoProject(sessionId = "s", lookup = ProjectLookup.Pending))
+        assertEquals(false, showsNoProject(sessionId = "s", lookup = ProjectLookup.Unknown))
+        assertEquals(false, showsNoProject(sessionId = null, lookup = ProjectLookup.None))
+        assertEquals(false, showsNoProject(sessionId = "s", lookup = ProjectLookup.Found("p", "/x")))
+        assertEquals(true, showsNoProject(sessionId = "s", lookup = ProjectLookup.None))
     }
 
     @Test fun folderAndBranchShareTightRoom() {

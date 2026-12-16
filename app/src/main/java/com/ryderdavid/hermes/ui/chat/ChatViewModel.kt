@@ -65,6 +65,41 @@ class ChatViewModel(
     /** The chat's working folder (its project's path); null outside a project. */
     val folderPath: StateFlow<String?> = _folderPath.asStateFlow()
 
+    /** The chat's project, looked up per session and again after a move (chat-no-project-move). */
+    private val projectTracker = com.ryderdavid.hermes.data.chat.ChatProjectTracker(
+        scope = viewModelScope,
+        sessionIds = chat.map { it.sessionId },
+        lookup = { sid -> workspace.projectLookup(sid, controller.projectId) },
+        apply = { pid -> controller.moveToProject(pid) },
+        note = workspace::noteSessionProject,
+    )
+    val project: StateFlow<com.ryderdavid.hermes.data.workspace.ProjectLookup> get() = projectTracker.state
+
+    /** Whether the chat menu offers "Move to project…": a stored chat on the desktop gateway. */
+    val canMoveToProject: Boolean get() = controller.canMoveToProject
+
+    private val _projectErrors = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
+    /** A refused or failed move, for a header toast. */
+    val projectErrors: kotlinx.coroutines.flow.SharedFlow<String> = _projectErrors
+
+    /** The projects a chat can move to: the active ones. Null when the gateway has none or the read failed. */
+    suspend fun movableProjects(): List<com.ryderdavid.hermes.core.model.Project>? =
+        runCatching { workspace.projects() }.getOrNull()?.filter { !it.archived }
+
+    /** Files this chat under [projectId] (null: no project); a refusal comes back on [projectErrors]. */
+    fun moveToProject(projectId: String?) {
+        val sid = chat.value.sessionId ?: return
+        viewModelScope.launch {
+            try {
+                projectTracker.moveTo(sid, projectId)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                val refused = (e as? com.ryderdavid.hermes.core.network.RpcException)?.reason == "invalid_project"
+                _projectErrors.tryEmit(if (refused) "Couldn't move the chat: that project is gone or archived." else "Couldn't move the chat: ${e.friendlyMessage()}")
+            }
+        }
+    }
+
     private val threadTasks = MutableStateFlow<List<String>>(emptyList())
 
     /** Kanban cards this chat launched (threads) plus its autopilot card; their linked beads count as the chat's. */
@@ -140,8 +175,8 @@ class ChatViewModel(
 
     init {
         viewModelScope.launch {
-            chat.map { it.sessionId }.distinctUntilChanged().collect { sid ->
-                _folderPath.value = runCatching { workspace.projectPathFor(sid, controller.projectId) }.getOrNull()
+            projectTracker.state.collect { p ->
+                _folderPath.value = (p as? com.ryderdavid.hermes.data.workspace.ProjectLookup.Found)?.path
             }
         }
         viewModelScope.launch {

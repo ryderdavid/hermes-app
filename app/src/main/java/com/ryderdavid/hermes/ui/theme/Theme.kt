@@ -17,6 +17,7 @@ import androidx.core.view.WindowCompat
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -173,4 +174,13 @@ fun HermesTheme(
             content = content,
         )
     }
+}
+
+/**
+ * A project's own colour (stock `projects.color`, "#rrggbb") and the colour for text on it; null
+ * when the project has none or it does not parse (chat-no-project-move).
+ */
+fun projectAccent(color: String?): Pair<Color, Color>? {
+    val bg = color?.trim()?.takeIf { it.isNotEmpty() }?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: return null
+    return bg to if (bg.luminance() > 0.5f) Color.Black else Color.White
 }

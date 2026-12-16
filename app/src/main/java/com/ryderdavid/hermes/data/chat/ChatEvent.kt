@@ -87,6 +87,13 @@ interface ChatTransport {
      * Returns the new chat's id; null when the transport cannot branch.
      */
     suspend fun branch(throughMessageId: Long?): String? = null
+    /** True when the transport can file the chat under a project ([setProjectMembership]). */
+    val supportsProjects: Boolean get() = false
+    /**
+     * Files this chat under project [projectId], or under no project when null (stock's sidebar
+     * `project_membership`). Throws when the transport cannot or the gateway refuses.
+     */
+    suspend fun setProjectMembership(projectId: String?): Unit = throw UnsupportedOperationException("Projects need the desktop gateway")
     fun close()
     /** Whether a turn can outlive its connection and be resumed (the socket gateway); see TurnRecovery. */
     val supportsRecovery: Boolean get() = false
