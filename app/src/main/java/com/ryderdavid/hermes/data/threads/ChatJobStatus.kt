@@ -31,13 +31,18 @@ class ChatJobStatusReader(
         return jobs.map { job ->
             val dev = cards[job.card]
             if (dev != null) {
+                val status = ChatJobs.status(dev.status)
+                val board = boardFor(dev.board ?: job.board)
+                // dev-loop's `result` is the task's, often empty: the hand-off ("merged into
+                // main; …") is the newest run's summary, which the Kanban plugin serves.
+                val result = dev.result ?: if (status.finished && board != null) attempt { kanbanTask(board, job.card).latestSummary } else null
                 return@map ChatJobView(
                     job = job,
                     title = ChatJobs.displayTitle(dev.title),
-                    status = ChatJobs.status(dev.status),
-                    board = boardFor(dev.board ?: job.board),
+                    status = status,
+                    board = board,
                     bead = dev.bead ?: job.bead,
-                    result = dev.result,
+                    result = result,
                 )
             }
             val board = boardFor(job.board)

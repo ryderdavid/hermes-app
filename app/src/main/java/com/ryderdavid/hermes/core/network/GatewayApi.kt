@@ -71,9 +71,15 @@ class GatewayApi(private val resolved: ResolvedConnection) {
         }
     }
 
-    /** Newest [limit] rows first page; each page oldest-to-newest. */
-    suspend fun messages(id: String, limit: Int = 100, offset: Int = 0): List<JsonObject> =
-        call("GET", "api/sessions/$id/messages", mapOf("limit" to limit, "offset" to offset, "order" to "latest"))
+    /**
+     * Newest [limit] rows first page; each page oldest-to-newest. [includeCompacted]: also the
+     * rows a context compaction folded away (stock's display view).
+     */
+    suspend fun messages(id: String, limit: Int = 100, offset: Int = 0, includeCompacted: Boolean = false): List<JsonObject> =
+        call(
+            "GET", "api/sessions/$id/messages",
+            mapOf("limit" to limit, "offset" to offset, "order" to "latest") + (if (includeCompacted) mapOf("include_compacted" to "true") else emptyMap()),
+        )
             .listOrWrapped("data", "messages")
 
     /** Model options as the gateway itself serves them (gateway-only connections). */

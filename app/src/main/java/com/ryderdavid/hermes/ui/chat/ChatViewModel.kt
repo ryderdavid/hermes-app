@@ -309,12 +309,16 @@ class ChatViewModel(
         }
     }
 
-    /** Older pages' work-context tools, and the Kanban jobs they started. */
+    /**
+     * Older pages' work-context tools, and the Kanban jobs the whole history started. Read in
+     * stock's display view (with compacted rows): a long chat compacts its early turns away from
+     * the default view, and those turns are where its first cards were started.
+     */
     private suspend fun olderHistoryTools(sessionId: String): Pair<List<com.ryderdavid.hermes.core.model.ToolActivity>, List<com.ryderdavid.hermes.data.threads.ChatJob>> {
         val pages = mutableListOf<List<kotlinx.serialization.json.JsonObject>>()
-        var offset = HistoryWindow
-        while (pages.size < OlderHistoryPages) {
-            val rows = attempt { workspace.api.messages(sessionId, limit = HistoryWindow, offset = offset) } ?: break
+        var offset = 0
+        while (pages.size < OlderHistoryPages + 1) {
+            val rows = attempt { workspace.api.messages(sessionId, limit = HistoryWindow, offset = offset, includeCompacted = true) } ?: break
             if (rows.isEmpty()) break
             pages += rows
             if (rows.size < HistoryWindow) break

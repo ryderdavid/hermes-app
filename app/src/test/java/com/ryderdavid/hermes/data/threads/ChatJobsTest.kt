@@ -157,6 +157,17 @@ class ChatJobsTest {
         assertEquals(listOf("hermes-android" to "t_3", "default" to "t_gone"), asked)
     }
 
+    @Test fun aFinishedDevLoopCardWithoutAResultTakesItsHandOffFromTheKanbanPlugin() = runBlocking {
+        val reader = ChatJobStatusReader(
+            devLoopRequests = { listOf(DevRequest("req_1", null, null, listOf(card("t_1", "done"), card("t_2", "running")))) },
+            kanbanTask = { _, id -> KanbanTask(id, "T", "done", latestSummary = "merged into main; pending build has 2 changes") },
+            defaultBoard = { "default" },
+        )
+        val views = reader.read(listOf(ChatJob("t_1", "req_1"), ChatJob("t_2", "req_1")))
+        assertEquals(listOf("Merged", "Running"), views.map { it.statusLabel })
+        assertNull(views[1].result)
+    }
+
     @Test fun withoutDevLoopEveryCardIsLookedUpByIdAndAFailedReadKeepsNoStatus() = runBlocking {
         val reader = ChatJobStatusReader(
             devLoopRequests = { null },
