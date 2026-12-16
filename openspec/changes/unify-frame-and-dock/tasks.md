@@ -23,7 +23,7 @@
 - [x] 4.2 Frames stop zeroing `LocalBottomBarInset`; both frames drop the system bottom inset and return one finished `PaddingValues` (dock or system inset + action button clearance + end gap token)
 - [x] 4.3 Replace every guessed bottom padding passed to `belowHeader()`; add a check that `rg "PaddingValues\([^)]*(96|104|120|136)\.dp" app/src/main` is empty
 - [x] 4.4 Pushed pages draw edge to edge with the fade over the system navigation area
-- [ ] 4.5 Reproduce on the test phone, then fix, the double-inset cases (Cron edit, Server edit, Thread reply bar, file preview action row) and the unhandled keyboard on Gemini settings; frames apply the keyboard inset once
+- [x] 4.5 Reproduce on the test phone, then fix, the double-inset cases (Cron edit, Server edit, Thread reply bar, file preview action row) and the unhandled keyboard on Gemini settings; frames apply the keyboard inset once
 
 ## 5. Headers
 
@@ -32,6 +32,6 @@
 
 ## 6. Verify
 
-- [ ] 6.1 `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug` pass
-- [ ] 6.2 Debug build on test phone RFCX40K712T: screenshots of the bottom edge on Home, Chats, Projects, Artifacts, More, a project page, the project board, Settings, a chat and a worker thread, in Day and Dark, each scrolled mid-list and to the end; keyboard open on Home, Cron edit and Thread
-- [ ] 6.3 Evidence board published; states not seen on a device (rail and unfolded layouts) named in the report
+- [x] 6.1 `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug` pass
+- [x] 6.2 Debug build on test phone RFCX40K712T: screenshots of the bottom edge on Home, Chats, Projects, Artifacts, More, a project page, the project board, Settings, a chat and a worker thread, in Day and Dark, each scrolled mid-list and to the end; keyboard open on Home, Cron edit and Thread
+- [x] 6.3 Evidence board published; states not seen on a device (rail and unfolded layouts) named in the report
