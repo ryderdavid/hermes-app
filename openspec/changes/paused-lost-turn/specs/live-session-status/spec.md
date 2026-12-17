@@ -6,9 +6,10 @@ When the gateway holds a chat's lost turn as `unknown` (a turn that did not fini
 #### Scenario: Opening a paused chat
 - **WHEN** the chat binds or reconnects and the `session.resume` snapshot's `pending` holds a row with `status` `unknown`
 - **THEN** the chat stops its turn, shows the paused card with the number of `queued` rows held behind it, and shows no working line
+- **AND** when the owner was at the end of the chat, the list scrolls so the card is in view
 
 #### Scenario: Sending into a paused chat
-- **WHEN** the owner sends a message and the snapshot read right after `prompt.submit` shows an `unknown` row
+- **WHEN** the owner sends a message, no turn starts within a few seconds, and the snapshot then read shows an `unknown` row
 - **THEN** the working line is replaced by the paused card, which counts the new message as held
 
 #### Scenario: Discard
