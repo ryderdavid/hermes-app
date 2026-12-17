@@ -15,7 +15,7 @@ object NeedsYouFixtures {
 
     val waiting = PendingCardState.Waiting(pending)
     val building = PendingCardState.Building(pending, run(BuildRunState.Building), emptyList())
-    val ready = PendingCardState.Ready(pending, run(BuildRunState.Done), offer(), OfferProgress.Downloading)
+    val ready = PendingCardState.Ready(pending, run(BuildRunState.Done), offer(), OfferProgress.Downloading())
     val installed = PendingCardState.Installed(pending, run(BuildRunState.Done), offer())
     val failed = PendingCardState.Failed(pending, run(BuildRunState.Failed))
 

@@ -34,15 +34,26 @@ fun changeJson(commit: String, title: String, card: String? = "t_$commit", bead:
     """{"commit": "$commit", "title": "$title"${card?.let { ", \"card\": \"$it\"" } ?: ""}${bead?.let { ", \"bead\": \"$it\"" } ?: ""}, "changes": []}"""
 
 /** The offer a pending build records: already approved, with `cards` and `main` (docs/CLIENT.md). */
-fun pendingOfferJson(sha: String = sha256Of(APK_BYTES), pkg: String = RELEASE) = """
+fun pendingOfferJson(
+    sha: String = sha256Of(APK_BYTES),
+    pkg: String = RELEASE,
+    apkUrl: String? = null,
+    releaseUrl: String? = null,
+    wrappedAt: Double? = null,
+) = """
     {"id": "$PENDING_OFFER", "state": "approved", "version": "3.0.0-compose.86", "versionCode": 86,
      "package": "$pkg", "commit": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0", "tag": "v3.0.0-compose.86",
      "summary": "2 changes: Adds A; Adds B", "changes": ["Adds A", "Adds B"],
      "cards": [{"card": "t_aaaa1111", "bead": "hermes-app-1111", "title": "Adds A"},
                {"card": "t_bbbb2222", "bead": "hermes-app-2222", "title": "Adds B"}],
      "main": "$MAIN", "note": "pending build", "sha256": "$sha", "size": 7445971, "dry_run": false,
-     "created_at": 1797400000.0, "decided_at": 1797400000.0, "decided_by": "owner on Pixel 9"}
+     "created_at": 1797400000.0, "decided_at": 1797400000.0, "decided_by": "owner on Pixel 9",
+     "apk_url": ${apkUrl?.let { "\"$it\"" } ?: "null"}, "release_url": ${releaseUrl?.let { "\"$it\"" } ?: "null"},
+     "wrapped_at": ${wrappedAt ?: "null"}, "wrapped_by": null, "installs": []}
 """.trimIndent()
+
+const val GITHUB_APK = "https://github.com/ryderdavid/hermes-app/releases/download/v3.0.0-compose.86/hermes-compose-3.0.0-compose.86.apk"
+const val RELEASE_PAGE = "https://github.com/ryderdavid/hermes-app/releases/tag/v3.0.0-compose.86"
 
 /** `build` of `GET /pending`. */
 fun buildJson(
@@ -90,8 +101,33 @@ class FakeDevLoop(
     var header: String? = sha256Of(APK_BYTES),
     var approveFails: Boolean = false,
     var downloadFails: Boolean = false,
+    /** What the GitHub release asset holds; null fails that download (HTTP 404). */
+    var githubBytes: ByteArray? = APK_BYTES,
 ) : DevLoopSource {
     val calls = mutableListOf<String>()
+
+    override suspend fun downloadReleaseApk(url: String, target: File) {
+        calls += "github:$url"
+        val bytes = githubBytes ?: throw HttpException(404, "Not Found")
+        target.writeBytes(bytes)
+    }
+
+    /** Fails `POST /offers/{id}/wrapped` and `/installed` the way a plugin before 0.4.0 does. */
+    var oldPlugin: Boolean = false
+
+    override suspend fun markWrapped(offerId: String, by: String) {
+        calls += "wrapped:$offerId"
+        if (oldPlugin) throw HttpException(404, "Not Found")
+        pending = pending?.let { p -> p.copy(build = p.build?.let { b -> b.copy(offer = b.offer?.copy(wrappedAt = 1797401000.0)) }) }
+    }
+
+    override suspend fun markInstalled(offerId: String, by: String, device: String, versionCode: Long?) {
+        calls += "installed:$offerId:$versionCode"
+        if (oldPlugin) throw HttpException(404, "Not Found")
+    }
+
+    /** Fails `GET /pending` with this error (a timeout, a 500) instead of answering. */
+    var pendingError: Exception? = null
     val approvedBy = mutableListOf<String>()
 
     override suspend fun present(): Boolean? { calls += "health"; return present }
@@ -137,6 +173,7 @@ class FakeDevLoop(
 
     override suspend fun pending(): PendingBuild {
         calls += "pending"
+        pendingError?.let { throw it }
         return pending ?: throw HttpException(404, "Not Found")
     }
 

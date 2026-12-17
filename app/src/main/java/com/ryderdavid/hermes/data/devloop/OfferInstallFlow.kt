@@ -10,14 +10,18 @@ sealed interface OfferProgress {
     data object Idle : OfferProgress
     data object Approving : OfferProgress
     data object Refusing : OfferProgress
-    data object Downloading : OfferProgress
+    /** Fetching the APK: from the GitHub release ([fromGitHub]) or from the plugin; [note] says why not GitHub. */
+    data class Downloading(val fromGitHub: Boolean = false, val note: String? = null) : OfferProgress
     data object Verifying : OfferProgress
-    /** Android's own installer has the file and asks the owner to confirm. */
+    /** Android's own installer has the file and asks the owner to confirm (not yet installed). */
     data object HandedToInstaller : OfferProgress
     data class Failed(val reason: String) : OfferProgress
 
     val busy: Boolean get() = this is Approving || this is Refusing || this is Downloading || this is Verifying
 }
+
+/** The one line the card shows when the GitHub copy could not be used. */
+const val GITHUB_FALLBACK_NOTE = "GitHub copy unavailable, installing from Hermes."
 
 /** The phone side of an install: where files go, what an APK holds, and Android's installer. */
 interface OfferDevice {
@@ -91,31 +95,61 @@ class OfferInstallFlow(private val source: DevLoopSource, private val runningPac
             return OfferProgress.Failed("The offer changed on the server; nothing was installed.")
         }
 
-        emit(OfferProgress.Downloading)
+        val github = offer.apkUrl ?: current.apkUrl
+        emit(OfferProgress.Downloading(fromGitHub = github != null))
         device.dir.mkdirs()
         val file = File(device.dir, safeName(offer.id) + ".apk")
         // One download at a time: older ones are of no use.
-        device.dir.listFiles()?.forEach { it.delete() }
-        val header = try {
-            source.downloadApk(offer.id, file)
-        } catch (e: Exception) {
-            file.delete()
-            if (e is CancellationException) throw e
-            return OfferProgress.Failed("The download failed: ${e.friendlyMessage()}")
-        }
+        device.dir.listFiles()?.forEach { if (it != file) it.delete() }
 
-        emit(OfferProgress.Verifying)
-        problem(file, expected, header?.trim()?.lowercase(), offer.packageName, device)?.let { why ->
+        // A file from an earlier tap that still passes the check (the owner backed out of the installer).
+        val cached = file.isFile && verified(file, expected, offer.packageName, device) == null
+        if (!cached) {
             file.delete()
-            return OfferProgress.Failed("$why Nothing was installed.")
+            var fromGitHub = false
+            if (github != null) {
+                fromGitHub = try {
+                    source.downloadReleaseApk(github, file)
+                    emit(OfferProgress.Verifying)
+                    verified(file, expected, offer.packageName, device) == null
+                } catch (e: Exception) {
+                    if (e is CancellationException) { file.delete(); throw e }
+                    false
+                }
+                if (!fromGitHub) file.delete()
+            }
+            if (!fromGitHub) {
+                if (github != null) emit(OfferProgress.Downloading(fromGitHub = false, note = GITHUB_FALLBACK_NOTE))
+                val header = try {
+                    source.downloadApk(offer.id, file)
+                } catch (e: Exception) {
+                    file.delete()
+                    if (e is CancellationException) throw e
+                    return OfferProgress.Failed("The download failed: ${e.friendlyMessage()}")
+                }
+                emit(OfferProgress.Verifying)
+                problem(file, expected, header?.trim()?.lowercase(), offer.packageName, device)?.let { why ->
+                    file.delete()
+                    return OfferProgress.Failed("$why Nothing was installed.")
+                }
+            }
+        } else {
+            emit(OfferProgress.Verifying)
         }
         try {
             device.launchInstaller(file)
         } catch (e: Exception) {
-            file.delete()
             return OfferProgress.Failed("Android's installer did not open: ${e.friendlyMessage()}")
         }
         return OfferProgress.HandedToInstaller
+    }
+
+    /** Null when [file] is the offered build by its own bytes (GitHub sends no checksum header). */
+    private fun verified(file: File, expected: String, pkg: String, device: OfferDevice): String? = when {
+        !file.isFile || file.length() == 0L -> "The download was empty."
+        Sha256.of(file) != expected -> "The download does not match the offer's checksum."
+        device.archivePackage(file) != pkg -> "The download is not ${appName(pkg)} ($pkg)."
+        else -> null
     }
 
     /** Null when [file] is exactly the offered build; otherwise why not. */

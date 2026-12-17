@@ -10,7 +10,7 @@ class PostInstallLifecycleTest {
     @Test fun postInstallLifecycleShowsOnlyAfterInstallerHandoff() {
         assertFalse(shouldShowPostInstallLifecycle(OfferProgress.Idle))
         assertFalse(shouldShowPostInstallLifecycle(OfferProgress.Approving))
-        assertFalse(shouldShowPostInstallLifecycle(OfferProgress.Downloading))
+        assertFalse(shouldShowPostInstallLifecycle(OfferProgress.Downloading()))
         assertFalse(shouldShowPostInstallLifecycle(OfferProgress.Verifying))
         assertTrue(shouldShowPostInstallLifecycle(OfferProgress.HandedToInstaller))
     }

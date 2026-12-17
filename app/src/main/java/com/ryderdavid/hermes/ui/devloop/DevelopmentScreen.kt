@@ -71,9 +71,11 @@ fun DevelopmentScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
     val devLoop = workspace.devLoop
     val cards by devLoop.cards.collectAsStateWithLifecycle()
     val pendingCard by devLoop.pendingCard.collectAsStateWithLifecycle()
+    val pendingListed by devLoop.pendingNeedsYou.collectAsStateWithLifecycle()
     val offers by devLoop.offers.collectAsStateWithLifecycle()
     val requests by devLoop.requests.collectAsStateWithLifecycle()
     val error by devLoop.error.collectAsStateWithLifecycle()
+    val loopError by devLoop.loopError.collectAsStateWithLifecycle()
     val device = rememberOfferDevice()
     val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf("") }
@@ -115,9 +117,20 @@ fun DevelopmentScreen(onNavigate: (NavKey) -> Unit, onBack: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val column = Modifier.widthIn(max = ReadableWidth.dp).fillMaxWidth()
+            // The release card in every state; never dismissed here (Home's Needs you may have let it go).
             pendingCard?.let { state ->
                 item(key = "pending-build") {
-                    PendingBuildCard(state, devLoop, device, onWrapUp = { prompt -> onNavigate(ChatRoute(kickoff = Kickoffs.put(prompt))) }, modifier = column)
+                    PendingBuildCard(
+                        state, devLoop, device,
+                        onWrapUp = { prompt -> onNavigate(ChatRoute(kickoff = Kickoffs.put(prompt))) },
+                        modifier = column,
+                        listed = pendingListed != null,
+                    )
+                }
+            }
+            loopError?.let { e ->
+                item(key = "loop-error") {
+                    Text(e, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = column.padding(horizontal = 16.dp))
                 }
             }
             // Leftover hand-release offers keep the old approval card until answered.

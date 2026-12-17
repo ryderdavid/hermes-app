@@ -22,12 +22,32 @@ class AndroidOfferDevice(context: Context) : OfferDevice {
     override fun installedVersionCode(packageName: String): Long? =
         runCatching { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(app.packageManager.getPackageInfo(packageName, 0)) }.getOrNull()
 
+    /**
+     * Opens Android's own package installer for [file], never an app chooser: another app that
+     * opens APKs (Termux, a file manager) once made Android show a chooser that closed itself when
+     * Hermes came back to the front. Only system apps are asked, and the intent names the one found.
+     */
     override fun launchInstaller(file: File) {
         val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, APK_MIME)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        val target = systemInstaller(intent) ?: error("Android's package installer was not found on this phone")
+        intent.setClassName(target.packageName, target.name)
+        android.util.Log.i("DevLoop", "installer: ${target.packageName}/${target.name}")
         app.startActivity(intent)
+    }
+
+    private fun systemInstaller(intent: Intent): android.content.pm.ActivityInfo? {
+        val pm = app.packageManager
+        val found = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            pm.queryIntentActivities(intent, android.content.pm.PackageManager.ResolveInfoFlags.of(android.content.pm.PackageManager.MATCH_SYSTEM_ONLY.toLong()))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(intent, android.content.pm.PackageManager.MATCH_SYSTEM_ONLY)
+        }
+        val activities = found.mapNotNull { it.activityInfo }
+        return activities.firstOrNull { it.packageName.contains("packageinstaller") } ?: activities.firstOrNull()
     }
 
     companion object {

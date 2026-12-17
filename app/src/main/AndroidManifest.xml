@@ -26,6 +26,11 @@
         </intent>
         <!-- dev-loop: whether the release app already runs a pending build (read from the dev app too). -->
         <package android:name="com.ryderdavid.hermes_you.compose" />
+        <!-- dev-loop: find Android's own package installer, so an APK never opens an app chooser. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
+        </intent>
     </queries>
 
     <application
