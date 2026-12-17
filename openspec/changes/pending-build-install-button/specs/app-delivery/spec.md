@@ -39,13 +39,21 @@ Handing the file to Android's installer SHALL NOT count as installed. The card S
 Keep working, Dismiss and Not yet SHALL only take the pending build card out of Home's Needs you.
 More > Development SHALL always show the release card in its current state (waiting, building,
 ready, installed, wrapped up, failed) with the same actions, and it SHALL NOT be dismissible there.
-Wrap up SHALL stay offered until the server records the wrap-up for that offer (`wrapped_at`). The
-card SHALL come back to Needs you when a new build finishes, when `main` moves, or when the app is
-next opened while a done build is still not installed.
 
 #### Scenario: Keep working
 - **WHEN** the owner taps Keep working on Home
 - **THEN** the card leaves Needs you and Development still shows it with Wrap up
+
+### Requirement: A dismissed release card comes back when it needs action
+The card SHALL come back to Needs you when a new build finishes, when `main` moves, or when the app
+is next opened while a done build is still not installed.
+
+#### Scenario: Dismissed before installing
+- **WHEN** the owner hides a done, not installed build from Needs you and later reopens the app
+- **THEN** Needs you lists it again with "Install the new version"
+
+### Requirement: Wrap up stays offered until the server has it
+Wrap up SHALL stay offered until the server records the wrap-up for that offer (`wrapped_at`).
 
 #### Scenario: Data cleared
 - **WHEN** the app's data is cleared and the app reopened
