@@ -145,6 +145,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
         }
     }
     val offerDevice = com.ryderdavid.hermes.ui.devloop.rememberOfferDevice()
+    val devLoopError by workspace.devLoop.loopError.collectAsStateWithLifecycle()
     val running by workspace.runningChats.collectAsStateWithLifecycle()
     // Workers outlive the turn that started them: a chat whose reply is finished can still
     // have threads running, or one that waits on the person.
@@ -300,6 +301,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                                 pendingRow = { state ->
                                     com.ryderdavid.hermes.ui.devloop.PendingBuildCard(
                                         state, workspace.devLoop, offerDevice,
+                                        onOpenDevelopment = { onNavigate(com.ryderdavid.hermes.ui.navigation.DevelopmentRoute) },
                                         onWrapUp = { prompt -> onNavigate(ChatRoute(kickoff = com.ryderdavid.hermes.data.extensions.Kickoffs.put(prompt))) },
                                     )
                                 },
@@ -313,6 +315,15 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                                         onOpen = { onNavigate(ChatRoute(sessionId = w.sessionId, chatKey = w.chatKey)) },
                                     )
                                 },
+                            )
+                        }
+                    }
+                    // A dev-loop read failed: say so instead of silently showing no build card.
+                    devLoopError?.let { e ->
+                        item(key = "devloop-error") {
+                            Text(
+                                e, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                                modifier = column.fillMaxWidth().padding(horizontal = 16.dp),
                             )
                         }
                     }

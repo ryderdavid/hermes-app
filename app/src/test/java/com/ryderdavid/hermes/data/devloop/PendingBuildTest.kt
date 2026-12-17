@@ -3,6 +3,7 @@ package com.ryderdavid.hermes.data.devloop
 import com.ryderdavid.hermes.core.json.HermesJson
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -54,11 +55,16 @@ class PendingBuildTest {
         assertEquals(2, s!!.pending.changes.size)
     }
 
-    @Test fun notYetHidesUntilMainMoves() {
+    @Test fun notYetOnlyLeavesNeedsYouUntilMainMoves() {
         val p = parse(pendingJson())
-        assertNull(pendingCardState(p, PendingLocal(dismissedMain = MAIN)))
+        val local = PendingLocal(dismissedMain = MAIN)
+        // Development still has it…
+        val s = pendingCardState(p, local)
+        assertTrue(s is PendingCardState.Waiting)
+        // …Home's Needs you does not, until main moves.
+        assertFalse(listedInNeedsYou(s, local))
         val moved = parse(pendingJson(main = "aaaa000000000000000000000000000000000000"))
-        assertTrue(pendingCardState(moved, PendingLocal(dismissedMain = MAIN)) is PendingCardState.Waiting)
+        assertTrue(listedInNeedsYou(pendingCardState(moved, local), local))
     }
 
     @Test fun buildingNamesChangesMergedSinceTheTap() {
@@ -88,28 +94,99 @@ class PendingBuildTest {
         val s = pendingCardState(p, PendingLocal(), installedVersion = { 85L })
         assertTrue(s is PendingCardState.Ready)
         assertEquals(OfferProgress.Idle, (s as PendingCardState.Ready).progress)
-        val downloading = pendingCardState(p, PendingLocal(), progress = mapOf(PENDING_OFFER to OfferProgress.Downloading))
-        assertEquals(OfferProgress.Downloading, (downloading as PendingCardState.Ready).progress)
+        val downloading = pendingCardState(p, PendingLocal(), progress = mapOf(PENDING_OFFER to OfferProgress.Downloading()))
+        assertEquals(OfferProgress.Downloading(), (downloading as PendingCardState.Ready).progress)
     }
 
-    @Test fun installedOnceTheInstallerHasItOrThePhoneRunsIt() {
+    @Test fun installedOnlyWhenThePhoneRunsTheVersion() {
         val p = parse(pendingJson(changes = "[]", build = buildJson("done", offer = pendingOfferJson())))
         assertTrue(pendingCardState(p, PendingLocal(), installedVersion = { 86L }) is PendingCardState.Installed)
-        assertTrue(
-            pendingCardState(p, PendingLocal(), progress = mapOf(PENDING_OFFER to OfferProgress.HandedToInstaller)) is PendingCardState.Installed,
-        )
-        // Keep working / Wrap up: the card goes; changes merged during the build wait as usual.
-        assertNull(pendingCardState(p, PendingLocal(finishedOffer = PENDING_OFFER), installedVersion = { 86L }))
-        val more = parse(pendingJson(build = buildJson("done", offer = pendingOfferJson())))
-        assertTrue(pendingCardState(more, PendingLocal(finishedOffer = PENDING_OFFER)) is PendingCardState.Waiting)
+        assertTrue(pendingCardState(p, PendingLocal(), installedVersion = { 90L }) is PendingCardState.Installed)
+        // Handing the file to Android's installer is not installing it (the .96 chooser bug).
+        val handed = pendingCardState(p, PendingLocal(), installedVersion = { 85L }, progress = mapOf(PENDING_OFFER to OfferProgress.HandedToInstaller))
+        assertTrue(handed is PendingCardState.Ready)
+        assertEquals(OfferProgress.HandedToInstaller, (handed as PendingCardState.Ready).progress)
+        // Not installed at all.
+        assertTrue(pendingCardState(p, PendingLocal(), installedVersion = { null }) is PendingCardState.Ready)
     }
 
-    @Test fun failedShowsTheStepAndErrorUntilNotYet() {
+    @Test fun keepWorkingOnlyLeavesNeedsYouAndWrapUpStays() {
+        val p = parse(pendingJson(changes = "[]", build = buildJson("done", offer = pendingOfferJson())))
+        val local = PendingLocal(finishedOffer = PENDING_OFFER)
+        val s = pendingCardState(p, local, installedVersion = { 86L })
+        assertTrue(s is PendingCardState.Installed)
+        assertFalse((s as PendingCardState.Installed).wrapped)
+        assertFalse(listedInNeedsYou(s, local))
+        assertTrue(listedInNeedsYou(s, PendingLocal()))
+        // An old Keep working (the .96 bug) never hides a build this phone does not run.
+        val ready = pendingCardState(p, local, installedVersion = { 85L })
+        assertTrue(ready is PendingCardState.Ready)
+        assertTrue(listedInNeedsYou(ready, local))
+    }
+
+    @Test fun wrappedComesFromTheServerOrThisPhonesCache() {
+        val wrapped = parse(pendingJson(changes = "[]", build = buildJson("done", offer = pendingOfferJson(wrappedAt = 1797401000.0))))
+        val s = pendingCardState(wrapped, PendingLocal(), installedVersion = { 86L }) as PendingCardState.Installed
+        assertTrue(s.wrapped)
+        assertFalse(listedInNeedsYou(s, PendingLocal()))
+        val p = parse(pendingJson(changes = "[]", build = buildJson("done", offer = pendingOfferJson())))
+        assertTrue((pendingCardState(p, PendingLocal(wrappedOffer = PENDING_OFFER), installedVersion = { 86L }) as PendingCardState.Installed).wrapped)
+    }
+
+    @Test fun changesMergedAfterAnInstalledBuildWaitWithItsWrapUp() {
+        val more = parse(pendingJson(build = buildJson("done", offer = pendingOfferJson())))
+        val s = pendingCardState(more, PendingLocal(), installedVersion = { 86L })
+        assertTrue(s is PendingCardState.Waiting)
+        assertEquals(PENDING_OFFER, (s as PendingCardState.Waiting).unwrapped?.id)
+        val wrapped = parse(pendingJson(build = buildJson("done", offer = pendingOfferJson(wrappedAt = 1.0))))
+        assertNull((pendingCardState(wrapped, PendingLocal(), installedVersion = { 86L }) as PendingCardState.Waiting).unwrapped)
+    }
+
+    @Test fun aHiddenReadyBuildIsHiddenOnlyForThisSession() {
+        val p = parse(pendingJson(changes = "[]", build = buildJson("done", offer = pendingOfferJson())))
+        val s = pendingCardState(p, PendingLocal(), installedVersion = { 85L })
+        assertTrue(listedInNeedsYou(s, PendingLocal()))
+        assertFalse(listedInNeedsYou(s, PendingLocal(), hiddenReady = setOf(PENDING_OFFER)))
+    }
+
+    @Test fun readyCountsInNeedsYouUnlessItIsWorking() {
+        val p = parse(pendingJson(changes = "[]", build = buildJson("done", offer = pendingOfferJson())))
+        assertTrue(pendingCardState(p, PendingLocal(), installedVersion = { 85L })!!.needsOwner)
+        val busy = pendingCardState(p, PendingLocal(), installedVersion = { 85L }, progress = mapOf(PENDING_OFFER to OfferProgress.Downloading()))
+        assertFalse(busy!!.needsOwner)
+    }
+
+    @Test fun theFallbackNoteRidesOnTheReadyCard() {
+        val p = parse(pendingJson(changes = "[]", build = buildJson("done", offer = pendingOfferJson())))
+        val s = pendingCardState(p, PendingLocal(), notes = mapOf(PENDING_OFFER to GITHUB_FALLBACK_NOTE)) as PendingCardState.Ready
+        assertEquals(GITHUB_FALLBACK_NOTE, s.note)
+    }
+
+    @Test fun parsesTheReleaseFieldsWhenPresent() {
+        val o = parse(pendingJson(build = buildJson("done", offer = pendingOfferJson(apkUrl = GITHUB_APK, releaseUrl = RELEASE_PAGE, wrappedAt = 1797401000.5)))).build!!.offer!!
+        assertEquals(GITHUB_APK, o.apkUrl)
+        assertEquals(RELEASE_PAGE, o.releaseUrl)
+        assertEquals(1797401000.5, o.wrappedAt!!, 0.0)
+        val bare = parse(pendingJson(build = buildJson("done", offer = pendingOfferJson()))).build!!.offer!!
+        assertNull(bare.apkUrl)
+        assertNull(bare.releaseUrl)
+        assertNull(bare.wrappedAt)
+        // An older plugin has no such keys at all.
+        assertNull(offer().apkUrl)
+        // Only https: an offer must not send the phone to plain http.
+        val http = parse(pendingJson(build = buildJson("done", offer = pendingOfferJson(apkUrl = "http://example.com/a.apk", releaseUrl = "http://example.com/r")))).build!!.offer!!
+        assertNull(http.apkUrl)
+        assertNull(http.releaseUrl)
+    }
+
+    @Test fun failedShowsTheStepAndErrorAndNotYetOnlyLeavesNeedsYou() {
         val p = parse(pendingJson(build = buildJson("failed", step = "checks", error = "checks failed: lint")))
         val s = pendingCardState(p, PendingLocal())
         assertTrue(s is PendingCardState.Failed)
         assertEquals("checks failed: lint", (s as PendingCardState.Failed).run.error)
-        assertNull(pendingCardState(p, PendingLocal(dismissedMain = MAIN)))
+        val local = PendingLocal(dismissedMain = MAIN)
+        assertTrue(pendingCardState(p, local) is PendingCardState.Failed)
+        assertFalse(listedInNeedsYou(pendingCardState(p, local), local))
     }
 
     @Test fun startingAndAStartErrorShowOnTheWaitingCard() {

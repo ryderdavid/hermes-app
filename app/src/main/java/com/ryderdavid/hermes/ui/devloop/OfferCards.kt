@@ -20,6 +20,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -32,8 +33,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.ryderdavid.hermes.data.devloop.AndroidOfferDevice
 import com.ryderdavid.hermes.data.devloop.BuildPhase
@@ -45,6 +49,7 @@ import com.ryderdavid.hermes.data.devloop.PendingCardState
 import com.ryderdavid.hermes.data.devloop.PendingChange
 import com.ryderdavid.hermes.data.devloop.PhaseStatus
 import com.ryderdavid.hermes.data.devloop.installLine
+import com.ryderdavid.hermes.data.devloop.installTarget
 import com.ryderdavid.hermes.data.devloop.pendingWrapUpPrompt
 import com.ryderdavid.hermes.data.devloop.phases
 import com.ryderdavid.hermes.ui.theme.LocalHermesColors
@@ -116,7 +121,7 @@ fun OfferApprovalCard(
             when (p) {
                 OfferProgress.Approving -> Busy("Approving…")
                 OfferProgress.Refusing -> Busy("Refusing…")
-                OfferProgress.Downloading -> Busy("Downloading…")
+                is OfferProgress.Downloading -> Busy("Downloading…")
                 OfferProgress.Verifying -> Busy("Checking the download…")
                 OfferProgress.HandedToInstaller -> Text(
                     "Approved. Android's installer asks you to confirm.",
@@ -200,11 +205,15 @@ fun lateLine(late: List<PendingChange>): String? = when (late.size) {
 }
 
 /**
- * The one pending build card (spec batched-app-delivery; approved mock round 1): everything merged
- * into `main` since the build on this phone, built and installed with one tap. States: waiting
- * (Not yet, Build and install), building (steps; you can leave), ready (download, sha256 and
- * Android's installer, no second tap), installed (Keep working, Wrap up all N) and failed (Not yet,
- * Try again). While it is on screen the build is polled every 5 s and no notification is posted.
+ * The one pending build card (specs batched-app-delivery, pending-build-install-button; mock
+ * rounds on the card's board): everything merged into `main` since the build on this phone. States:
+ * waiting (Not yet, Build and install), building (steps; you can leave), ready ("Install the new
+ * version": GitHub's copy or Hermes's, checked, then Android's own installer; nothing happens
+ * before the tap), installed (Keep working, Wrap up all N), wrapped, and failed (Not yet, Try
+ * again). [listed]: Home's Needs you lists it, so Keep working / Not yet / Hide can take it out;
+ * More > Development shows it whatever the owner dismissed. [onOpenDevelopment] adds Home's quiet
+ * link there. While it is on screen the build is polled every 5 s, no notification is posted, and
+ * the installed version is read again on every resume.
  */
 @Composable
 fun PendingBuildCard(
@@ -213,13 +222,25 @@ fun PendingBuildCard(
     device: OfferDevice,
     onWrapUp: (String) -> Unit,
     modifier: Modifier = Modifier,
+    listed: Boolean = true,
+    onOpenDevelopment: (() -> Unit)? = null,
 ) {
     LifecycleStartEffect(devLoop, device) {
         val detach = devLoop.attachPendingCard(device)
         onStopOrDispose { detach() }
     }
+    LifecycleResumeEffect(devLoop) {
+        devLoop.recheckInstalled()
+        onPauseOrDispose { }
+    }
     val haptics = com.ryderdavid.hermes.ui.util.LocalHaptics.current
+    val uri = LocalUriHandler.current
     val since = state.pending.base?.version?.takeIf(String::isNotBlank)
+    val wrapUp: (com.ryderdavid.hermes.data.devloop.DevOffer) -> Unit = { offer ->
+        haptics.confirm()
+        onWrapUp(pendingWrapUpPrompt(offer))
+        devLoop.wrapUp(offer)
+    }
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
@@ -239,7 +260,7 @@ fun PendingBuildCard(
                     if (state.starting) Busy("Starting the build…")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(
-                            onClick = { haptics.reject(); devLoop.notYet() }, enabled = !state.starting,
+                            onClick = { haptics.reject(); devLoop.notYet() }, enabled = !state.starting && listed,
                             modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes(),
                         ) { Text("Not yet") }
                         Button(
@@ -247,6 +268,10 @@ fun PendingBuildCard(
                             modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes(),
                         ) { Text("Build and install") }
                     }
+                    state.unwrapped?.let { done ->
+                        TextButton(onClick = { wrapUp(done) }) { Text("Wrap up ${done.version}") }
+                    }
+                    FooterLinks(null, onOpenDevelopment)
                 }
                 is PendingCardState.Building -> {
                     Header("Building the next version")
@@ -263,51 +288,59 @@ fun PendingBuildCard(
                 }
                 is PendingCardState.Ready -> {
                     val offer = state.offer
+                    val p = state.progress
                     Header("${offer.version} is ready")
                     Meta(listOfNotNull(changesLine(offer.changes.size.takeIf { it > 0 } ?: state.run.changes.size), offer.shortCommit?.let { "commit $it" }).joinToString(" · "))
                     Text(installLine(offer, devLoop.runningPackage), style = MaterialTheme.typography.bodySmall)
                     ChangeList(state.run.changes, Icons.Rounded.Check)
-                    when (val p = state.progress) {
-                        OfferProgress.Downloading -> Busy("Downloading…")
-                        OfferProgress.Verifying -> Busy("Checking the download…")
-                        OfferProgress.Approving, OfferProgress.Idle -> Busy("Getting it ready…")
-                        is OfferProgress.Failed -> {
-                            ErrorLine(p.reason)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                TextButton(onClick = { devLoop.finishPending(offer.id) }, modifier = Modifier.weight(1f)) { Text("Dismiss") }
-                                OutlinedButton(
-                                    onClick = { haptics.confirm(); devLoop.installPending(offer, device) },
-                                    modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes(),
-                                ) { Text("Try again") }
-                            }
-                        }
+                    state.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    when (p) {
+                        is OfferProgress.Failed -> ErrorLine(p.reason)
+                        OfferProgress.HandedToInstaller ->
+                            Text("Android's installer was opened; this phone still runs an older version.", style = MaterialTheme.typography.bodySmall)
                         else -> Unit
                     }
+                    Button(
+                        onClick = { haptics.confirm(); devLoop.installPending(offer, device) },
+                        enabled = !p.busy && installTarget(offer.packageName, devLoop.runningPackage) != null,
+                        modifier = Modifier.fillMaxWidth().testTag(INSTALL_BUTTON_TAG), shapes = ButtonDefaults.shapes(),
+                    ) {
+                        if (p.busy) {
+                            LoadingIndicator(Modifier.size(18.dp), color = LocalContentColor.current)
+                            Spacer(Modifier.size(8.dp))
+                        }
+                        Text(installButtonLabel(p))
+                    }
+                    if (p is OfferProgress.Failed && listed) {
+                        TextButton(onClick = { haptics.reject(); devLoop.hideReady(offer.id) }) { Text("Hide from Needs you") }
+                    }
+                    FooterLinks(offer.releaseUrl?.let { url -> { uri.openUri(url) } }, onOpenDevelopment)
                 }
                 is PendingCardState.Installed -> {
                     val offer = state.offer
                     val n = offer.changes.size.takeIf { it > 0 } ?: state.run.changes.size
                     Header("${offer.version} installed")
                     Meta(listOfNotNull(changesLine(n), offer.shortCommit?.let { "commit $it" }).joinToString(" · "))
-                    Text("Approved. Android's installer asked you to confirm.", style = MaterialTheme.typography.bodyMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = { devLoop.finishPending(offer.id) },
-                            modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes(),
-                        ) { Text("Keep working") }
-                        Button(
-                            onClick = {
-                                haptics.confirm()
-                                onWrapUp(pendingWrapUpPrompt(offer))
-                                devLoop.finishPending(offer.id)
-                            },
-                            modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes(),
-                        ) {
-                            Icon(Icons.Rounded.Archive, null, Modifier.size(18.dp))
-                            Spacer(Modifier.size(6.dp))
-                            Text("Wrap up all $n")
+                    if (state.wrapped) {
+                        Text("Wrapped up. New changes merged into main show here as the next build.", style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        Text("This phone runs it now.", style = MaterialTheme.typography.bodyMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = { devLoop.keepWorking(offer.id) }, enabled = listed,
+                                modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes(),
+                            ) { Text("Keep working") }
+                            Button(
+                                onClick = { wrapUp(offer) },
+                                modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes(),
+                            ) {
+                                Icon(Icons.Rounded.Archive, null, Modifier.size(18.dp))
+                                Spacer(Modifier.size(6.dp))
+                                Text("Wrap up all $n")
+                            }
                         }
                     }
+                    FooterLinks(offer.releaseUrl?.let { url -> { uri.openUri(url) } }, onOpenDevelopment)
                 }
                 is PendingCardState.Failed -> {
                     val changes = state.pending.changes
@@ -316,15 +349,38 @@ fun PendingBuildCard(
                     ErrorLine(listOfNotNull(state.run.step, state.run.error).joinToString(": ").ifEmpty { "The build stopped." })
                     ChangeList(changes, Icons.Rounded.CallMerge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        TextButton(onClick = { haptics.reject(); devLoop.notYet() }, modifier = Modifier.weight(1f)) { Text("Not yet") }
+                        TextButton(onClick = { haptics.reject(); devLoop.notYet() }, enabled = listed, modifier = Modifier.weight(1f)) { Text("Not yet") }
                         OutlinedButton(
                             onClick = { haptics.confirm(); devLoop.startBuild() },
                             modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes(),
                         ) { Text("Try again") }
                     }
+                    FooterLinks(null, onOpenDevelopment)
                 }
             }
         }
+    }
+}
+
+/** Test tag of the pending card's "Install the new version" button. */
+const val INSTALL_BUTTON_TAG = "pending-install"
+
+/** What the Ready card's one button says: its label, or where this tap is. */
+fun installButtonLabel(p: OfferProgress): String = when (p) {
+    OfferProgress.Approving -> "Getting it ready…"
+    is OfferProgress.Downloading -> if (p.fromGitHub) "Downloading from GitHub…" else "Downloading from Hermes…"
+    OfferProgress.Verifying -> "Checking the download…"
+    else -> "Install the new version"
+}
+
+/** "Release notes" (the GitHub release) on the left, Home's "Open in Development" on the right. */
+@Composable
+private fun FooterLinks(onReleaseNotes: (() -> Unit)?, onOpenDevelopment: (() -> Unit)?) {
+    if (onReleaseNotes == null && onOpenDevelopment == null) return
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        onReleaseNotes?.let { TextButton(onClick = it) { Text("Release notes") } }
+        Spacer(Modifier.weight(1f))
+        onOpenDevelopment?.let { TextButton(onClick = it) { Text("Open in Development") } }
     }
 }
 

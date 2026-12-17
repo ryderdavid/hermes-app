@@ -41,7 +41,7 @@ class OfferInstallFlowTest {
         assertEquals(1, device.launched.size)
         assertEquals(sha256Of(APK_BYTES), Sha256.of(device.launched.single()))
         assertEquals(
-            listOf(OfferProgress.Approving, OfferProgress.Downloading, OfferProgress.Verifying, OfferProgress.HandedToInstaller),
+            listOf(OfferProgress.Approving, OfferProgress.Downloading(note = GITHUB_FALLBACK_NOTE), OfferProgress.Verifying, OfferProgress.HandedToInstaller),
             seen,
         )
     }
@@ -128,5 +128,60 @@ class OfferInstallFlowTest {
         val release = offer()
         val server2 = FakeDevLoop(mutableListOf(release))
         assertEquals(OfferProgress.HandedToInstaller, run(server2, release, running = DEV).first)
+    }
+
+    private fun released(sha: String = sha256Of(APK_BYTES)) = offer(OfferState.Approved, sha = sha).copy(apkUrl = GITHUB_APK)
+
+    @Test fun theGitHubAssetIsUsedFirstAndCheckedAgainstTheOffer() {
+        val o = released()
+        val server = FakeDevLoop(mutableListOf(o))
+        val (final, seen) = run(server, o)
+        assertEquals(OfferProgress.HandedToInstaller, final)
+        assertEquals(listOf("github:$GITHUB_APK"), server.calls)
+        assertEquals(listOf(OfferProgress.Downloading(fromGitHub = true), OfferProgress.Verifying, OfferProgress.HandedToInstaller), seen)
+        assertEquals(sha256Of(APK_BYTES), Sha256.of(device.launched.single()))
+    }
+
+    @Test fun aGitHubCopyThatFailsItsCheckFallsBackToHermes() {
+        val o = released()
+        val server = FakeDevLoop(mutableListOf(o), githubBytes = "PK not the build".toByteArray())
+        val (final, seen) = run(server, o)
+        assertEquals(OfferProgress.HandedToInstaller, final)
+        assertEquals(listOf("github:$GITHUB_APK", "download:${o.id}"), server.calls)
+        assertTrue(seen.contains(OfferProgress.Downloading(fromGitHub = false, note = GITHUB_FALLBACK_NOTE)))
+        assertEquals(sha256Of(APK_BYTES), Sha256.of(device.launched.single()))
+    }
+
+    @Test fun anUnreachableGitHubCopyFallsBackToHermes() {
+        val o = released()
+        val server = FakeDevLoop(mutableListOf(o), githubBytes = null)
+        assertEquals(OfferProgress.HandedToInstaller, run(server, o).first)
+        assertEquals(listOf("github:$GITHUB_APK", "download:${o.id}"), server.calls)
+    }
+
+    @Test fun anotherPackageOnGitHubFallsBackToHermesWhichIsCheckedToo() {
+        val o = released()
+        device.archivePackage = "com.example.other"
+        val (final, _) = run(FakeDevLoop(mutableListOf(o)), o)
+        assertTrue(final is OfferProgress.Failed)
+        assertTrue(device.launched.isEmpty())
+        noFilesLeft()
+    }
+
+    @Test fun withoutAnApkUrlOnlyHermesIsAsked() {
+        val o = offer(OfferState.Approved)
+        val server = FakeDevLoop(mutableListOf(o))
+        val (_, seen) = run(server, o)
+        assertEquals(listOf("download:${o.id}"), server.calls)
+        assertEquals(OfferProgress.Downloading(fromGitHub = false, note = GITHUB_FALLBACK_NOTE), seen.first())
+    }
+
+    @Test fun aVerifiedFileFromAnEarlierTapIsReused() {
+        val o = released()
+        val server = FakeDevLoop(mutableListOf(o))
+        run(server, o)
+        run(server, o)
+        assertEquals(listOf("github:$GITHUB_APK"), server.calls)
+        assertEquals(2, device.launched.size)
     }
 }

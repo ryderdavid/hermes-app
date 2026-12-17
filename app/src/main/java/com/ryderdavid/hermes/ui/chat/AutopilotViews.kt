@@ -265,7 +265,7 @@ private fun ProgressLine(p: OfferProgress) {
         OfferProgress.Idle -> return
         OfferProgress.Approving -> "Approving…"
         OfferProgress.Refusing -> "Sending back…"
-        OfferProgress.Downloading -> "Downloading…"
+        is OfferProgress.Downloading -> "Downloading…"
         OfferProgress.Verifying -> "Checking the download…"
         OfferProgress.HandedToInstaller -> "Approved. Android's installer asks you to confirm."
         is OfferProgress.Failed -> p.reason

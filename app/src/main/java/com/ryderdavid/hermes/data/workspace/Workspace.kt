@@ -242,7 +242,7 @@ class Workspace(
      * share (spec chat-needs-you): chats, worker questions, build offers and the pending build.
      */
     val needsYouSummary: StateFlow<com.ryderdavid.hermes.data.needsyou.NeedsYouSummary> by lazy {
-        combine(needsYou, workerQuestions, devLoop.cards, devLoop.pendingCard) { chats, workers, offers, pending ->
+        combine(needsYou, workerQuestions, devLoop.cards, devLoop.pendingNeedsYou) { chats, workers, offers, pending ->
             com.ryderdavid.hermes.data.needsyou.needsYouSummary(chats, workers, offers, pending)
         }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), com.ryderdavid.hermes.data.needsyou.NeedsYouSummary())
     }
@@ -325,7 +325,7 @@ class Workspace(
         scope.launch {
             runCatching { androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentStateFlow }.getOrNull()
                 ?.map { it.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) }?.distinctUntilChanged()
-                ?.collect { front -> if (front) { devLoop.refreshOffers(); devLoop.refreshPending() } }
+                ?.collect { front -> if (front) devLoop.onFront()?.let { featureGate.set(com.ryderdavid.hermes.core.network.GatewayFeature.DevLoop, it) } }
         }
         // Autopilot cards are read on a timer while the app is in front (and once when it returns).
         scope.launch {

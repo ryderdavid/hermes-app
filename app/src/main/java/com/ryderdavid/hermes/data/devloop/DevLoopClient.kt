@@ -5,6 +5,8 @@ import com.ryderdavid.hermes.core.json.objAt
 import com.ryderdavid.hermes.core.json.str
 import com.ryderdavid.hermes.core.network.DashboardApi
 import com.ryderdavid.hermes.core.network.HttpException
+import com.ryderdavid.hermes.core.network.await
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.ryderdavid.hermes.data.kanban.DashboardRequester
 import com.ryderdavid.hermes.data.kanban.requester
 import kotlinx.serialization.json.JsonObject
@@ -34,6 +36,32 @@ interface DevLoopSource {
     suspend fun pending(): PendingBuild
     /** `POST /pending/build` (Build and install): the started build, or null when one already runs (409). */
     suspend fun startBuild(by: String): BuildRun?
+    /** Streams a GitHub release asset ([DevOffer.apkUrl]) to [target], without the dashboard's auth. */
+    suspend fun downloadReleaseApk(url: String, target: File): Unit = throw UnsupportedOperationException("no release downloads")
+    /** `POST /offers/{id}/wrapped` (dev-loop 0.7.0): the wrap-up for this build was sent. */
+    suspend fun markWrapped(offerId: String, by: String) {}
+    /** `POST /offers/{id}/installed` (dev-loop 0.7.0): this phone runs the build. */
+    suspend fun markInstalled(offerId: String, by: String, device: String, versionCode: Long?) {}
+}
+
+/** A plain HTTPS GET to a file (GitHub's release asset, which redirects to its object store). */
+fun interface UrlDownloader {
+    suspend fun download(url: String, target: File)
+}
+
+/** [UrlDownloader] over the app's streaming OkHttp client; no credentials are sent. */
+object PlainUrlDownloader : UrlDownloader {
+    override suspend fun download(url: String, target: File) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val request = okhttp3.Request.Builder().url(url).header("Accept", "application/octet-stream").get().build()
+        com.ryderdavid.hermes.core.network.Http.streaming.newCall(request).await().use { r ->
+            if (!r.isSuccessful) throw HttpException(r.code, "GitHub answered HTTP ${r.code}")
+            // Where the bytes came from (github.com redirects to its object store), for the device log.
+            runCatching { android.util.Log.i("DevLoop", "release APK from ${r.request.url.host} (asked ${url.toHttpUrlOrNull()?.host})") }
+            target.parentFile?.mkdirs()
+            r.body.byteStream().use { input -> target.outputStream().use { out -> input.copyTo(out, 64 * 1024) } }
+        }
+        Unit
+    }
 }
 
 /**
@@ -41,7 +69,11 @@ interface DevLoopSource {
  * auth. Stock Hermes answers 404 for a plugin that is not installed: then the app shows nothing
  * of the loop (spec app-on-stock-hermes: "Features without a backend are hidden").
  */
-class DevLoopClient(private val http: DashboardRequester, private val downloader: ApkDownloader) : DevLoopSource {
+class DevLoopClient(
+    private val http: DashboardRequester,
+    private val downloader: ApkDownloader,
+    private val urlDownloader: UrlDownloader = PlainUrlDownloader,
+) : DevLoopSource {
     constructor(dashboard: DashboardApi) : this(
         dashboard.requester(),
         ApkDownloader { endpoint, target -> dashboard.download(endpoint, target)[SHA_HEADER] },
@@ -90,6 +122,20 @@ class DevLoopClient(private val http: DashboardRequester, private val downloader
             ?: throw HttpException(502, "dev-loop: no build in the answer")
     } catch (e: HttpException) {
         if (e.code == 409) null else throw e
+    }
+
+    override suspend fun downloadReleaseApk(url: String, target: File) = urlDownloader.download(url, target)
+
+    override suspend fun markWrapped(offerId: String, by: String) {
+        post("offers/${seg(offerId)}/wrapped", buildJsonObject { put("by", by) })
+    }
+
+    override suspend fun markInstalled(offerId: String, by: String, device: String, versionCode: Long?) {
+        post("offers/${seg(offerId)}/installed", buildJsonObject {
+            put("by", by)
+            put("device", device)
+            versionCode?.let { put("versionCode", it) }
+        })
     }
 
     companion object {

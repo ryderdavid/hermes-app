@@ -71,10 +71,19 @@ data class DevOffer(
     val cards: List<OfferCardRef> = emptyList(),
     /** A pending build's offer: the `main` commit it was built from. */
     val main: String? = null,
+    /** The GitHub release asset (dev-loop 0.7.0), set only once the plugin checked its sha256; https only. */
+    val apkUrl: String? = null,
+    /** The GitHub release page; https only. */
+    val releaseUrl: String? = null,
+    /** When the wrap-up for this build was sent (`POST /offers/{id}/wrapped`); null until then. */
+    val wrappedAt: Double? = null,
 ) {
     val shortCommit: String? get() = commit?.take(10)
 
     companion object {
+        /** An offer's link, kept only when it is https. */
+        private fun https(url: String?): String? = url?.trim()?.takeIf { it.startsWith("https://", ignoreCase = true) && it.length > 8 }
+
         /** Null for a record without the fields an approval needs (id, package, sha256). */
         fun parse(o: JsonObject): DevOffer? {
             val id = o.str("id") ?: return null
@@ -103,6 +112,9 @@ data class DevOffer(
                     OfferCardRef(card, c.str("bead"), c.str("title") ?: card)
                 }.orEmpty(),
                 main = o.str("main"),
+                apkUrl = https(o.str("apk_url")),
+                releaseUrl = https(o.str("release_url")),
+                wrappedAt = o.double("wrapped_at"),
             )
         }
 
