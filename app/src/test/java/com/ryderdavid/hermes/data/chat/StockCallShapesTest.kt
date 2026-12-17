@@ -245,5 +245,52 @@ class StockCallShapesTest {
         transport.answer(request, RequestAnswer.Approval("once"))
         assertEquals("6", fake.calls("approval.respond").single().s("execution_generation"))
     }
+
+    /** hermes-app-awg: a turn lost across a restart, as stock's `session.resume` lists it. */
+    private fun pausedSnapshot() = """"result":{"session_id":"$sid","stored_session_id":"$sid","messages":[],"message_count":4,"running":false,
+        "revision":2,"execution_generation":3,"queue_held":false,"prompts":[],"open_requests":[],"pending":[
+        {"admission_id":"adm-lost","ref":{"profile_id":"default","session_id":"$sid"},"sequence":7,"status":"unknown","outcome":null,"authority_epoch":5,"execution_generation":3,"input_id":"i1","text":"build it"},
+        {"admission_id":"adm-held","ref":{"profile_id":"default","session_id":"$sid"},"sequence":8,"status":"queued","outcome":null,"authority_epoch":5,"execution_generation":null,"input_id":"i2","text":"Are you stuck?"}]}"""
+
+    private suspend fun rebindPaused() {
+        val base = fake.answer
+        fake.answer = { method, params -> if (method == "session.resume") pausedSnapshot() else base(method, params) }
+        transport.close()
+        transport = SocketChatTransport(socket)
+        scope.launch { transport.events().collect { events.emit(it) } }
+        delay(100)
+        transport.bind(sid, null, null)
+    }
+
+    @Test fun aLostTurnOnResumePausesTheChatAndDiscardSendsWhatStockTakes() = runBlocking {
+        rebindPaused()
+        val lost = (withTimeout(3_000) { events.first { it is ChatEvent.Paused && it.lost != null } } as ChatEvent.Paused).lost!!
+        assertEquals(LostTurn("adm-lost", 3, held = 1), lost)
+
+        transport.resolveLostTurn(lost)
+        val call = fake.calls("prompt.resolve_unknown").single()
+        assertEquals(setOf("session_id", "admission_id", "execution_generation"), call.sentKeys())
+        assertEquals(listOf(sid, "adm-lost", "3"), listOf(call.s("session_id"), call.s("admission_id"), call.s("execution_generation")))
+    }
+
+    @Test fun aSendThatNoTurnPicksUpReadsThePauseAgain() = runBlocking {
+        rebindPaused()
+        withTimeout(3_000) { events.first { it is ChatEvent.Paused && it.lost != null } }
+        val resumesBefore = fake.calls("session.resume").size
+        transport.send("still there?", emptyList(), emptyList(), null)
+        withTimeout(SocketChatTransport.PAUSE_CHECK_DELAY_MS + 3_000) {
+            while (events.replayCache.count { it is ChatEvent.Paused && it.lost != null } < 2) delay(50)
+        }
+        assertEquals(resumesBefore + 1, fake.calls("session.resume").size)
+    }
+
+    @Test fun aSendWhoseTurnStartsDoesNotReadTheSnapshot() = runBlocking {
+        val resumesBefore = fake.calls("session.resume").size
+        transport.send("hi", emptyList(), emptyList(), null)
+        fake.event("message.start", sid, "{}")
+        delay(SocketChatTransport.PAUSE_CHECK_DELAY_MS + 500)
+        assertEquals(resumesBefore, fake.calls("session.resume").size)
+        assertTrue(events.replayCache.none { it is ChatEvent.Paused && it.lost != null })
+    }
 }
 

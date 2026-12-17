@@ -58,4 +58,23 @@ class LiveSessionsTest {
         assertFalse(unknown.isLive("y", recentlyActive = false))
         assertTrue(known.isLive("z", recentlyActive = false).not())
     }
+
+    /** hermes-app-awg: a paused chat has queued input, which `session.active_list` reports `starting`. */
+    @Test fun aPausedChatIsNotWorkingThoughTheGatewaySaysStarting() {
+        val a = sessionActivity(
+            localWorking = emptySet(),
+            localWaiting = emptySet(),
+            gateway = mapOf("local-paused" to LiveStatus.Working, "local-busy" to LiveStatus.Working),
+            localPaused = setOf("chat-key", "local-paused"),
+        )
+        assertFalse(a.isWorking("local-paused"))
+        assertFalse(a.isWorking("chat-key"))
+        assertFalse(a.isLive("local-paused", recentlyActive = true))
+        assertTrue(a.isWorking("local-busy"))
+    }
+
+    @Test fun aPausedChatIsNotLiveFromRecentActivityEither() {
+        val a = sessionActivity(emptySet(), emptySet(), null, localPaused = setOf("p"))
+        assertFalse(a.isLive("p", recentlyActive = true))
+    }
 }

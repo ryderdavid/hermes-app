@@ -143,19 +143,23 @@ class Workspace(
     val activity: StateFlow<SessionActivity> = combine(
         _chatList.flatMapLatest { list ->
             if (list.isEmpty()) flowOf(emptyList())
-            else combine(list.map { c -> c.state.map { s -> Triple(c.key, s.sessionId, s.running to s.pendingRequests.isNotEmpty()) } }) { it.toList() }
+            else combine(list.map { c -> c.state.map { s -> LocalLive(c.key, s.sessionId, s.running, s.pendingRequests.isNotEmpty(), s.paused != null) } }) { it.toList() }
         },
         gatewayLive,
     ) { local, gateway ->
         val working = HashSet<String>()
         val waiting = HashSet<String>()
-        for ((key, sid, flags) in local) {
-            val (running, asking) = flags
-            val ids = listOfNotNull(key, sid)
-            if (asking) waiting += ids else if (running) working += ids
+        val paused = HashSet<String>()
+        for (c in local) {
+            val ids = listOfNotNull(c.key, c.sessionId)
+            if (c.asking) waiting += ids else if (c.running) working += ids
+            if (c.paused) paused += ids
         }
-        sessionActivity(working, waiting, gateway)
+        sessionActivity(working, waiting, gateway, paused)
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), SessionActivity())
+
+    /** One open chat's own live flags, for [activity]. */
+    private data class LocalLive(val key: String, val sessionId: String?, val running: Boolean, val asking: Boolean, val paused: Boolean)
 
     /** Every unanswered request across open chats, then every autopilot chat whose card needs the owner. */
     val attention: StateFlow<List<AttentionItem>> by lazy {
@@ -211,7 +215,7 @@ class Workspace(
             // Autopilot entries carry no request: the chat still needs the owner, without prompt text.
             prompts = att.map { com.ryderdavid.hermes.data.needsyou.PromptChat(it.chatKey, it.sessionId, it.request?.let(::promptText)) },
             waiting = act.waiting,
-            working = act.working - act.waiting,
+            working = act.working - act.waiting - act.paused,
             handled = handled,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), com.ryderdavid.hermes.data.needsyou.NeedsYouState()) }

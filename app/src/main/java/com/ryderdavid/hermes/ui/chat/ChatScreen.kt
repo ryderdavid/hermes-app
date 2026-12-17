@@ -569,7 +569,17 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        if (state.running) {
+                        val lost = state.paused
+                        if (lost != null) {
+                            item(key = "paused") {
+                                PausedCard(
+                                    lost, state.discarding,
+                                    onDiscard = vm.controller::discardLostTurn,
+                                    onNewChat = { onNavigate(com.ryderdavid.hermes.ui.navigation.ChatRoute(projectId = vm.controller.projectId)) },
+                                    modifier = Modifier.widthIn(max = 840.dp),
+                                )
+                            }
+                        } else if (state.running) {
                             item(key = "status") {
                                 WorkingLine(if (state.triaging) "Choosing a route" else state.status, state.turnStartedAt, Modifier.widthIn(max = 840.dp))
                             }
