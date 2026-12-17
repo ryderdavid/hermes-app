@@ -20,4 +20,4 @@
 ## 3. Verify
 
 - [x] 3.1 `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`
-- [ ] 3.2 Test phone RFCX40K712T: no chooser with a second APK handler; back out keeps the button; install flips to Installed
+- [x] 3.2 Test phone RFCX40K712T: no chooser with a second APK handler; back out keeps the button; install flips to Installed
