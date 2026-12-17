@@ -29,6 +29,12 @@ sealed interface ChatEvent {
     /** The chat's session was resumed on a (new) socket: whether a turn still runs there, or how it failed. */
     data class Reattached(val running: Boolean, val error: String?) : ChatEvent
     /**
+     * What the gateway's snapshot says about a lost turn: [lost] when the chat is paused behind one
+     * (`unknown_execution`), null when it is not. The gateway sends no event when it pauses, so the
+     * transport reads this from `session.resume` on every bind and reconnect, and after each send.
+     */
+    data class Paused(val lost: LostTurn?) : ChatEvent
+    /**
      * A thread (background subagent) event of this chat (`subagent.*`, `session.info`), or
      * [SESSION_BOUND] after a bind or resume, carrying the runtime `session_id` and its `info`.
      * The transcript ignores these; the threads controller consumes them.
@@ -68,6 +74,11 @@ interface ChatTransport {
     suspend fun interrupt()
     /** Injects mid-turn steer guidance without interrupting the running turn (`session.steer`). */
     suspend fun steer(text: String): Boolean = false
+    /**
+     * Drops [lost] (`prompt.resolve_unknown`, never re-running it); the messages held behind it then
+     * run. Throws when the gateway refuses or the transport cannot.
+     */
+    suspend fun resolveLostTurn(lost: LostTurn): Unit = throw UnsupportedOperationException("This connection cannot discard a lost turn")
     suspend fun answer(request: PendingRequest, answer: RequestAnswer)
     suspend fun setModel(provider: String?, model: String)
     /**

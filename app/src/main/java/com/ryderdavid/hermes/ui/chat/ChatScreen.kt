@@ -366,6 +366,12 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
 
     val compact = !currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     val atBottom by remember { derivedStateOf { listState.firstVisibleItemIndex <= 1 } }
+    // The paused card joins the list's bottom after it has laid out; the list keeps its anchor, so
+    // bring the card into view when the owner was reading the end of the chat (hermes-app-awg).
+    val isPaused = state.paused != null
+    LaunchedEffect(isPaused) {
+        if (isPaused && atBottom) listState.animateScrollToItem(0)
+    }
     val threadsRaw = com.ryderdavid.hermes.ui.threads.rememberChatThreads(vm.controller, state.title, onNavigate, snackbar, sendPrompt = vm::send)
     val kanbanTaskIds = threadsRaw?.state?.kanban?.map { it.taskId }.orEmpty()
     LaunchedEffect(kanbanTaskIds) { vm.setKanbanTasks(kanbanTaskIds) }
@@ -569,7 +575,17 @@ fun ChatScreen(route: ChatRoute, onBack: () -> Unit, onNavigate: (NavKey) -> Uni
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        if (state.running) {
+                        val lost = state.paused
+                        if (lost != null) {
+                            item(key = "paused") {
+                                PausedCard(
+                                    lost, state.discarding,
+                                    onDiscard = vm.controller::discardLostTurn,
+                                    onNewChat = { onNavigate(com.ryderdavid.hermes.ui.navigation.ChatRoute(projectId = vm.controller.projectId)) },
+                                    modifier = Modifier.widthIn(max = 840.dp),
+                                )
+                            }
+                        } else if (state.running) {
                             item(key = "status") {
                                 WorkingLine(if (state.triaging) "Choosing a route" else state.status, state.turnStartedAt, Modifier.widthIn(max = 840.dp))
                             }

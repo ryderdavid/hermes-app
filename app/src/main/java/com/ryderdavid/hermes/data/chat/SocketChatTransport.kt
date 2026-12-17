@@ -38,6 +38,8 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
     private val runtimeId: String? get() = binding.runtimeId
     private val storedId: String? get() = binding.storedId
     private var sink: ((ChatEvent) -> Unit)? = null
+    /** Turns that started on this chat (`message.start`): a send followed by none may be held by a pause. */
+    @Volatile private var turnStarts = 0L
 
     init {
         scope.launch {
@@ -68,6 +70,7 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
             socket.events.collect { e ->
                 val mine = e.sessionId != null && (e.sessionId == runtimeId || e.sessionId == storedId)
                 if (mine) {
+                    if (e.type == "message.start") turnStarts++
                     fences.adoptEvent(e.type, e.generation, e.payload)
                     mapGatewayEvent(e.type, e.payload).forEach { trySend(it) }
                 }
@@ -146,6 +149,8 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
             sink?.invoke(ChatEvent.TurnError(inflight.str("error")!!))
         }
         sink?.invoke(ChatEvent.Reattached(running = r.bool("running") == true, error = inflight?.str("error")))
+        // A turn lost across a restart pauses the chat; the gateway sends no event for it (hermes-app-awg).
+        sink?.invoke(ChatEvent.Paused(parseLostTurn(r)))
         signalBound(r)
     }
 
@@ -201,6 +206,42 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
             } catch (e: TimeoutCancellationException) {
                 throw PromptOutcomeUnknown(e)
             }
+            // A paused chat admits the message and holds it behind the lost turn: no agent runs and no
+            // event says so. When no turn starts shortly after the submit, read the snapshot; only an
+            // unknown row is reported, so a message queued behind a running turn changes nothing.
+            val startsBefore = turnStarts
+            scope.launch {
+                kotlinx.coroutines.delay(PAUSE_CHECK_DELAY_MS)
+                if (turnStarts == startsBefore) checkPaused(sid)
+            }
+        }
+    }
+
+    /** Reads the session's snapshot and reports a lost turn, if there is one. A failed read reports nothing. */
+    private suspend fun checkPaused(sid: String) {
+        val r = try {
+            socket.call(
+                "session.resume",
+                buildJsonObject { put("session_id", storedId ?: sid); put("omit_messages", true); put("defer_history", true) },
+            ).obj ?: return
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return
+        }
+        fences.adoptSnapshot(r)
+        parseLostTurn(r)?.let { sink?.invoke(ChatEvent.Paused(it)) }
+    }
+
+    /** `prompt.resolve_unknown`: Desktop's Discard. The lost input is never re-run; the held messages then run. */
+    override suspend fun resolveLostTurn(lost: LostTurn) {
+        withSession { sid ->
+            socket.call(
+                "prompt.resolve_unknown",
+                buildJsonObject {
+                    put("session_id", sid); put("admission_id", lost.admissionId); put("execution_generation", lost.generation)
+                },
+            )
         }
     }
 
@@ -408,4 +449,9 @@ class SocketChatTransport(private val socket: GatewaySocket) : ChatTransport {
 
     override suspend fun rpc(method: String, params: JsonObject, timeoutMs: Long): kotlinx.serialization.json.JsonElement? =
         withSession { sid -> socket.call(method, JsonObject(params + ("session_id" to kotlinx.serialization.json.JsonPrimitive(sid))), timeoutMs = timeoutMs) }
+
+    companion object {
+        /** How long a send waits for its turn to start before it checks whether the chat is paused. */
+        const val PAUSE_CHECK_DELAY_MS = 2_500L
+    }
 }

@@ -40,20 +40,27 @@ data class SessionActivity(
     val waiting: Set<String> = emptySet(),
     /** The gateway answered `session.active_list`: its silence about a chat means idle. */
     val gatewayKnown: Boolean = false,
+    /** Chats this app knows are paused behind a lost turn: never working, whatever the gateway says. */
+    val paused: Set<String> = emptySet(),
 ) {
     fun isWaiting(id: String?): Boolean = id != null && id in waiting
-    fun isWorking(id: String?): Boolean = id != null && id in working && id !in waiting
+    fun isWorking(id: String?): Boolean = id != null && id in working && id !in waiting && id !in paused
 
     /** The Live state: working or waiting; without gateway status, recent activity (the old rule). */
     fun isLive(id: String?, recentlyActive: Boolean): Boolean =
-        isWorking(id) || isWaiting(id) || (!gatewayKnown && recentlyActive)
+        isWorking(id) || isWaiting(id) || (!gatewayKnown && recentlyActive && id !in paused)
 }
 
-/** [localWorking]/[localWaiting] hold both controller keys and session ids of this app's chats. */
+/**
+ * [localWorking]/[localWaiting]/[localPaused] hold both controller keys and session ids of this app's
+ * chats. A paused chat has input queued behind its lost turn, which `session.active_list` reports
+ * `starting` (hermes-app-awg): [localPaused] overrides that.
+ */
 fun sessionActivity(
     localWorking: Set<String>,
     localWaiting: Set<String>,
     gateway: Map<String, LiveStatus>?,
+    localPaused: Set<String> = emptySet(),
 ): SessionActivity {
     val working = HashSet(localWorking)
     val waiting = HashSet(localWaiting)
@@ -64,7 +71,7 @@ fun sessionActivity(
             LiveStatus.Idle -> Unit
         }
     }
-    return SessionActivity(working, waiting, gatewayKnown = gateway != null)
+    return SessionActivity(working, waiting, gatewayKnown = gateway != null, paused = localPaused)
 }
 
 private fun JsonObject.str(key: String): String? =

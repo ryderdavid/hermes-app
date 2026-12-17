@@ -36,6 +36,10 @@ data class ChatState(
     val recovering: Boolean = false,
     /** The judge is deciding where the message just sent should run. */
     val triaging: Boolean = false,
+    /** The gateway paused this chat behind a turn it lost across a restart; nothing runs until it is discarded. */
+    val paused: LostTurn? = null,
+    /** A Discard of [paused] is on its way to the gateway. */
+    val discarding: Boolean = false,
 ) {
     /** The chat's title, or its first message until the gateway has named it. */
     val displayTitle: String?
@@ -574,7 +578,7 @@ class ChatController(
 
     private fun reduce(event: ChatEvent) {
         when (event) {
-            ChatEvent.MessageStart -> _state.update { it.copy(running = true, turnStartedAt = it.turnStartedAt ?: System.currentTimeMillis()) }
+            ChatEvent.MessageStart -> _state.update { it.copy(running = true, turnStartedAt = it.turnStartedAt ?: System.currentTimeMillis(), paused = null) }
             is ChatEvent.TextDelta -> appendText(event.text)
             is ChatEvent.Interim -> {
                 event.text?.let { replaceCurrentText(it) }
@@ -639,6 +643,7 @@ class ChatController(
             is ChatEvent.Bound -> _state.update { it.copy(sessionId = event.storedSessionId) }
             ChatEvent.Detached -> onDetached()
             is ChatEvent.Reattached -> onReattached(event)
+            is ChatEvent.Paused -> onPaused(event.lost)
             is ChatEvent.ThreadSignal -> if (event.type == ChatEvent.ThreadSignal.SESSION_BOUND) {
                 val sid = (event.payload["session_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                 _gatewayBinding.update { GatewayBinding(sid, event.payload["info"], (it?.generation ?: 0) + 1) }
@@ -763,6 +768,53 @@ class ChatController(
     fun close() {
         resyncJob?.cancel()
         transport.close()
+    }
+
+    // ---- A turn lost across a gateway restart (hermes-app-awg) ----
+
+    /**
+     * The gateway's word on a lost turn. Paused: no agent runs, so the turn this chat thought was
+     * running stops (no working line, no timer, no "finished" notification) and the paused card shows
+     * instead; what was sent stays saved on the gateway. Not paused: only a pause shown here clears.
+     */
+    private fun onPaused(lost: LostTurn?) {
+        if (lost == null) {
+            if (_state.value.paused != null) _state.update { it.copy(paused = null) }
+            return
+        }
+        sealMessage()
+        currentToolsKey = null
+        settleRecovery()
+        _state.update {
+            it.copy(paused = lost, running = false, turnStartedAt = null, status = null, recovering = false, triaging = false)
+        }
+    }
+
+    /**
+     * Drops the lost turn (`prompt.resolve_unknown`; it is never re-run). The messages held behind it
+     * then run, so the chat shows working until their turn ends. A refusal keeps the pause and says why.
+     */
+    fun discardLostTurn() {
+        val lost = _state.value.paused ?: return
+        if (_state.value.discarding) return
+        _state.update { it.copy(discarding = true) }
+        scope.launch {
+            try {
+                transport.resolveLostTurn(lost)
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _state.update { it.copy(discarding = false, error = "Could not discard the lost turn: ${e.friendlyMessage()}") }
+                return@launch
+            }
+            val runsNext = lost.held > 0
+            _state.update {
+                it.copy(
+                    paused = null, discarding = false,
+                    running = it.running || runsNext,
+                    turnStartedAt = if (runsNext) it.turnStartedAt ?: clock() else it.turnStartedAt,
+                )
+            }
+        }
     }
 
     // ---- Turn recovery ----
