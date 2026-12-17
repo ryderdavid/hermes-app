@@ -3,15 +3,17 @@
 ### Requirement: The owner installs a finished build with one button
 When the pending build is done and this phone runs an older version of the offer's package, the
 pending build card SHALL show one primary button labelled "Install the new version". The app SHALL
-NOT download or install anything until the owner taps it. One tap SHALL download the APK from the
-offer's `apk_url` when it is set and otherwise, or when that download or its check fails, from the
-plugin's `GET /offers/{id}/apk`, saying so in one line. Nothing SHALL reach the installer unless its
-SHA-256 equals the offer's and it is the offer's package. The verified APK SHALL be handed to the
-system package installer directly, never to an app chooser.
+NOT download or install anything until the owner taps it.
 
 #### Scenario: Build done
 - **WHEN** `GET /pending` reports a done build whose offer's versionCode is above the installed one
 - **THEN** the card shows "Install the new version" and nothing is downloaded
+
+### Requirement: The install comes from GitHub and is checked
+One tap SHALL download the APK from the offer's `apk_url` when it is set, and otherwise (or when that
+download or its check fails) from the plugin's `GET /offers/{id}/apk`, saying so in one line.
+Nothing SHALL reach the installer unless its SHA-256 equals the offer's and it is the offer's
+package. The APK SHALL go to the system package installer directly, never to an app chooser.
 
 #### Scenario: GitHub copy unavailable
 - **WHEN** the offer has no `apk_url`, or the GitHub download fails its check
