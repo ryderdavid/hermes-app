@@ -156,6 +156,7 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
             if (t != null && (t.needsYouCount > 0 || t.runningCount > 0)) c to t else null
         }
     }
+    val autopilotCards by workspace.autopilot.cards.collectAsStateWithLifecycle()
     val socket by workspace.socketState.collectAsStateWithLifecycle()
     val extensions = LocalExtensions.current
     val starters = remember(extensions) { extensions.starters.filterNot { it.starter.ongoing } }
@@ -329,9 +330,26 @@ fun HomeScreen(onNavigate: (NavKey) -> Unit) {
                     }
                     val runningChats = running.mapNotNull { workspace.chatByKey(it) }
                     val workersRunning = workers.filter { (c, t) -> t.runningCount > 0 && c.key !in running }
-                    if (runningChats.isNotEmpty() || workersRunning.isNotEmpty()) {
+                    // Autopilot cards a worker is on: the chat's own turn is usually over by now.
+                    val listedSessions = (runningChats + workersRunning.map { it.first })
+                        .mapNotNull { it.state.value.sessionId }.toSet()
+                    val autopilotRunning = homeRunningAutopilot(autopilotCards, listedSessions)
+                    if (runningChats.isNotEmpty() || workersRunning.isNotEmpty() || autopilotRunning.isNotEmpty()) {
                         item(key = "running") {
                             ListGroup(column, title = "Running") {
+                                autopilotRunning.forEach { card ->
+                                    item {
+                                        val title = sessions.firstOrNull { it.id == card.link.sessionId }?.title?.takeIf { it.isNotBlank() }
+                                        RunningRow(
+                                            title = title ?: card.link.title,
+                                            status = autopilotRunningStatus(card),
+                                            startedAt = card.link.createdAt,
+                                            workers = null,
+                                            waiting = false,
+                                            onClick = { onNavigate(ChatRoute(sessionId = card.link.sessionId)) },
+                                        )
+                                    }
+                                }
                                 workersRunning.forEach { (c, t) ->
                                     item {
                                         val s by c.state.collectAsStateWithLifecycle()
