@@ -41,7 +41,7 @@ class OfferInstallFlowTest {
         assertEquals(1, device.launched.size)
         assertEquals(sha256Of(APK_BYTES), Sha256.of(device.launched.single()))
         assertEquals(
-            listOf(OfferProgress.Approving, OfferProgress.Downloading(), OfferProgress.Verifying, OfferProgress.HandedToInstaller),
+            listOf(OfferProgress.Approving, OfferProgress.Downloading(note = GITHUB_FALLBACK_NOTE), OfferProgress.Verifying, OfferProgress.HandedToInstaller),
             seen,
         )
     }
@@ -173,7 +173,7 @@ class OfferInstallFlowTest {
         val server = FakeDevLoop(mutableListOf(o))
         val (_, seen) = run(server, o)
         assertEquals(listOf("download:${o.id}"), server.calls)
-        assertEquals(OfferProgress.Downloading(fromGitHub = false, note = null), seen.first())
+        assertEquals(OfferProgress.Downloading(fromGitHub = false, note = GITHUB_FALLBACK_NOTE), seen.first())
     }
 
     @Test fun aVerifiedFileFromAnEarlierTapIsReused() {

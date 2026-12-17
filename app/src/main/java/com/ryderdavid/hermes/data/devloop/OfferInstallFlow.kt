@@ -96,7 +96,7 @@ class OfferInstallFlow(private val source: DevLoopSource, private val runningPac
         }
 
         val github = offer.apkUrl ?: current.apkUrl
-        emit(OfferProgress.Downloading(fromGitHub = github != null))
+        emit(OfferProgress.Downloading(fromGitHub = github != null, note = if (github == null) GITHUB_FALLBACK_NOTE else null))
         device.dir.mkdirs()
         val file = File(device.dir, safeName(offer.id) + ".apk")
         // One download at a time: older ones are of no use.
